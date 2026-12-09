@@ -1,0 +1,147 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace StrikeZone
+{
+    /// <summary>
+    /// Centralized audio manager with pooled 2D/3D sources and static MusicVol/SFXVol gain layer.
+    /// </summary>
+    public class AudioManager : MonoBehaviour
+    {
+        public static AudioManager Instance { get; private set; }
+
+        [Header("Imported Asset Store Audio Clips")]
+        [SerializeField] private AudioClip rifleShotClip;
+        [SerializeField] private AudioClip pistolShotClip;
+
+        [Range(0f, 1f)] public float musicVol = 0.65f;
+        [Range(0f, 1f)] public float sfxVol = 0.85f;
+
+        private AudioSource _ambientSource;
+        private AudioSource _uiSource;
+        private readonly List<AudioSource> _worldPool = new List<AudioSource>();
+
+        private AudioClip _blipClip;
+        private AudioClip _headshotClip;
+        private AudioClip _hitmarkerClip;
+        private AudioClip _knifeLightClip;
+        private AudioClip _knifeHeavyClip;
+        private AudioClip _reloadClip;
+        private AudioClip _winStingClip;
+        private AudioClip _loseStingClip;
+        private AudioClip _ambientClip;
+        private AudioClip _uiClickClip;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+
+            musicVol = PlayerPrefs.GetFloat("StrikeZone_MusicVol", 0.65f);
+            sfxVol = PlayerPrefs.GetFloat("StrikeZone_SFXVol", 0.85f);
+
+            _blipClip = AudioSynth.CreateBlip();
+            _headshotClip = AudioSynth.CreateHeadshotDink();
+            _hitmarkerClip = AudioSynth.CreateHitmarker();
+            _knifeLightClip = AudioSynth.CreateKnifeSlash(false);
+            _knifeHeavyClip = AudioSynth.CreateKnifeSlash(true);
+            _reloadClip = AudioSynth.CreateReloadClick();
+            _winStingClip = AudioSynth.CreateMilestoneSting(true);
+            _loseStingClip = AudioSynth.CreateMilestoneSting(false);
+            _ambientClip = AudioSynth.CreateAmbientDepotLoop();
+            _uiClickClip = AudioSynth.CreateUiClick();
+
+            _ambientSource = gameObject.AddComponent<AudioSource>();
+            _ambientSource.clip = _ambientClip;
+            _ambientSource.loop = true;
+            _ambientSource.spatialBlend = 0f;
+            _ambientSource.volume = 0.25f * musicVol;
+            _ambientSource.Play();
+
+            _uiSource = gameObject.AddComponent<AudioSource>();
+            _uiSource.spatialBlend = 0f;
+
+            for (int i = 0; i < 16; i++)
+            {
+                GameObject srcObj = new GameObject($"WorldAudio_{i}");
+                srcObj.transform.SetParent(transform);
+                AudioSource src = srcObj.AddComponent<AudioSource>();
+                src.spatialBlend = 1f;
+                src.minDistance = 4f;
+                src.maxDistance = 48f;
+                src.rolloffMode = AudioRolloffMode.Linear;
+                _worldPool.Add(src);
+            }
+        }
+
+        public void SetMusicVolume(float value)
+        {
+            musicVol = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat("StrikeZone_MusicVol", musicVol);
+            if (_ambientSource != null)
+                _ambientSource.volume = 0.25f * musicVol;
+        }
+
+        public void SetSfxVolume(float value)
+        {
+            sfxVol = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat("StrikeZone_SFXVol", sfxVol);
+        }
+
+        public void PlayUiClick() => Play2D(_uiClickClip, 0.7f, 1.0f);
+        public void PlayBuyConfirm() => Play2D(_blipClip, 0.75f, Random.Range(0.95f, 1.06f));
+        public void PlayHitmarker(bool headshot) => Play2D(headshot ? _headshotClip : _hitmarkerClip, headshot ? 0.9f : 0.7f, Random.Range(0.96f, 1.04f));
+        public void PlayReload() => Play2D(_reloadClip, 0.65f, Random.Range(0.94f, 1.06f));
+        public void PlayMilestone(bool victory) => Play2D(victory ? _winStingClip : _loseStingClip, 0.85f, 1f);
+
+        public void PlayWeaponFire(WeaponKind kind, Vector3 pos, bool isPlayer)
+        {
+            AudioClip clip = kind switch
+            {
+                WeaponKind.Pistol => pistolShotClip != null ? pistolShotClip : _blipClip,
+                WeaponKind.Knife => _knifeLightClip,
+                _ => rifleShotClip != null ? rifleShotClip : _blipClip
+            };
+            float vol = kind == WeaponKind.Rifle ? 0.55f : 0.65f;
+            float pitch = Random.Range(0.92f, 1.08f);
+            if (isPlayer) Play2D(clip, vol, pitch);
+            else Play3D(clip, pos, vol * 0.72f, pitch);
+        }
+
+        public void PlayKnifeStab(bool heavy, Vector3 pos, bool isPlayer)
+        {
+            AudioClip clip = heavy ? _knifeHeavyClip : _knifeLightClip;
+            if (isPlayer) Play2D(clip, 0.8f, Random.Range(0.92f, 1.08f));
+            else Play3D(clip, pos, 0.6f, Random.Range(0.92f, 1.08f));
+        }
+
+        public void Play2D(AudioClip clip, float baseVolume, float pitch = 1f)
+        {
+            if (clip == null || _uiSource == null) return;
+            _uiSource.pitch = pitch;
+            _uiSource.PlayOneShot(clip, baseVolume * sfxVol);
+        }
+
+        public void Play3D(AudioClip clip, Vector3 worldPos, float baseVolume, float pitch = 1f)
+        {
+            if (clip == null) return;
+            AudioSource src = AcquireWorldSource();
+            src.transform.position = worldPos;
+            src.pitch = pitch;
+            src.volume = baseVolume * sfxVol;
+            src.clip = clip;
+            src.Play();
+        }
+
+        private AudioSource AcquireWorldSource()
+        {
+            for (int i = 0; i < _worldPool.Count; i++)
+                if (!_worldPool[i].isPlaying) return _worldPool[i];
+            return _worldPool[0];
+        }
+    }
+}
