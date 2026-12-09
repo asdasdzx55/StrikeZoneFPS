@@ -67,6 +67,7 @@ namespace StrikeZone
         public event Action<KillFeedEntry> KillLogged;
         public event Action<bool> BuyMenuToggled;
         public event Action<string, Color> FloatingBannerRequested;
+        public event Action<PlayerFPSController> PlayerRegistered;
 
         public PlayerFPSController Player { get; private set; }
 
@@ -86,6 +87,7 @@ namespace StrikeZone
         public void RegisterPlayer(PlayerFPSController player)
         {
             Player = player;
+            PlayerRegistered?.Invoke(player);
         }
 
         private void Update()
@@ -235,6 +237,11 @@ namespace StrikeZone
             if (team == TeamSide.Swat) SwatScore++;
             else HostileScore++;
             ScoresChanged?.Invoke();
+        }
+
+        public void NotifyPickup(string msg, Color color)
+        {
+            FloatingBannerRequested?.Invoke(msg, color);
         }
 
         private void SetState(GameState next)

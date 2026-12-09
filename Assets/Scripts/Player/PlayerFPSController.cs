@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 namespace StrikeZone
 {
     /// <summary>
-    /// Counter-Strike style first-person controller using CharacterController,
-    /// Input System, Cinemachine 3.x camera switching, and Cinemachine Impulse recoil/hit kicks.
+    /// Counter-Strike style first-person controller supporting both Desktop (Keyboard/Mouse)
+    /// and Mobile Touch Controls (MobileTouchInput), with Cinemachine 3.x cameras and death fall animation.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class PlayerFPSController : MonoBehaviour
@@ -19,6 +19,7 @@ namespace StrikeZone
         [SerializeField] private float jumpHeight = 1.25f;
         [SerializeField] private float gravity = -20f;
         [SerializeField] private float mouseSensitivity = 0.16f;
+        [SerializeField] private float touchLookSensitivity = 0.24f;
 
         [Header("Health & Armor")]
         [SerializeField] private int maxHealth = 100;
@@ -38,23 +39,25 @@ namespace StrikeZone
         public int MaxArmor => maxArmor;
         public bool IsDead { get; private set; }
         public float SpeedNorm { get; private set; }
+        public float RespawnTimeRemaining => Mathf.Max(0f, _respawnTimer);
         public WeaponArsenal Arsenal => arsenal;
 
         private CharacterController _cc;
         private float _yaw;
         private float _pitch;
+        private float _deathRoll;
         private float _verticalVel;
         private float _recoilRecoveryPitch;
         private float _respawnTimer;
         private Vector3 _spawnPos;
         private Quaternion _spawnRot;
 
-        // Optional automated verification input override (never active unless invoked via script)
         private Vector2 _injectedMove;
         private bool _hasInjectedMove;
 
         public event Action VitalsChanged;
         public event Action DamageTaken;
+        public event Action DeathStateChanged;
 
         private void Awake()
         {
@@ -64,7 +67,7 @@ namespace StrikeZone
             _yaw = transform.eulerAngles.y;
 
             Health = maxHealth;
-            Armor = 50;
+            Armor = 25;
 
             if (impulseSource == null)
                 impulseSource = GetComponent<CinemachineImpulseSource>();
@@ -72,9 +75,11 @@ namespace StrikeZone
 
         private void Start()
         {
+            if (fpsCamera != null)
+                fpsCamera.Lens.FieldOfView = 68f;
             GameLoop.Instance?.RegisterPlayer(this);
             if (arsenal != null && weaponMount != null)
-                arsenal.Initialize(this, weaponMount, Camera.main);
+                arsenal.Initialize(this, weaponMount, Camera.main, eyeAnchor);
 
             if (GameLoop.Instance != null)
             {
@@ -95,7 +100,19 @@ namespace StrikeZone
             bool playing = state == GameState.Playing;
             if (fpsCamera != null) fpsCamera.Priority = playing ? 20 : 5;
             if (titleOrbitCamera != null) titleOrbitCamera.Priority = playing ? 5 : 20;
-            if (weaponMount != null) weaponMount.gameObject.SetActive(playing && !IsDead);
+            bool showViewmodel = playing && !IsDead;
+            if (weaponMount != null) weaponMount.gameObject.SetActive(showViewmodel);
+            arsenal?.SetHandsVisible(showViewmodel);
+            SyncCursorState();
+        }
+
+        public void SyncCursorState()
+        {
+            if (GameLoop.Instance == null) return;
+            bool touchOn = MobileTouchInput.Instance != null && MobileTouchInput.Instance.IsTouchActive;
+            bool lockCursor = !touchOn && GameLoop.Instance.State == GameState.Playing && !GameLoop.Instance.BuyMenuOpen;
+            Cursor.lockState = lockCursor ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !lockCursor;
         }
 
         private void Update()
@@ -104,6 +121,8 @@ namespace StrikeZone
 
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
+            MobileTouchInput touch = MobileTouchInput.Instance;
+            bool touchMode = touch != null && touch.IsTouchActive;
 
             if (GameLoop.Instance.State == GameState.Title)
             {
@@ -145,9 +164,19 @@ namespace StrikeZone
                 return;
             }
 
+            // Player death camera collapse animation
             if (IsDead)
             {
                 _respawnTimer -= Time.deltaTime;
+                if (eyeAnchor != null)
+                {
+                    Vector3 ep = eyeAnchor.localPosition;
+                    ep.y = Mathf.Lerp(ep.y, 0.26f, Time.deltaTime * 6f);
+                    eyeAnchor.localPosition = ep;
+                    _deathRoll = Mathf.Lerp(_deathRoll, 58f, Time.deltaTime * 6f);
+                    _pitch = Mathf.Lerp(_pitch, -22f, Time.deltaTime * 5f);
+                    eyeAnchor.localRotation = Quaternion.Euler(_pitch, 0f, _deathRoll);
+                }
                 if (_respawnTimer <= 0f)
                     Respawn();
                 return;
@@ -155,15 +184,26 @@ namespace StrikeZone
 
             bool menuOpen = GameLoop.Instance.BuyMenuOpen;
 
-            // Mouse look
-            if (!menuOpen && mouse != null)
+            // Mouse & Touch Look
+            if (!menuOpen)
             {
-                Vector2 delta = mouse.delta.ReadValue();
-                _yaw += delta.x * mouseSensitivity;
-                _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, -82f, 82f);
+                if (!touchMode && mouse != null)
+                {
+                    Vector2 delta = mouse.delta.ReadValue();
+                    _yaw += delta.x * mouseSensitivity;
+                    _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, -82f, 82f);
+                }
+                if (touch != null)
+                {
+                    Vector2 tDelta = touch.ConsumeLookDelta();
+                    if (tDelta.sqrMagnitude > 0.0001f)
+                    {
+                        _yaw += tDelta.x * touchLookSensitivity;
+                        _pitch = Mathf.Clamp(_pitch - tDelta.y * touchLookSensitivity, -82f, 82f);
+                    }
+                }
             }
 
-            // Smooth recoil recovery
             if (_recoilRecoveryPitch > 0.01f)
             {
                 float rec = Mathf.Min(_recoilRecoveryPitch, Time.deltaTime * 10f);
@@ -171,37 +211,44 @@ namespace StrikeZone
                 _recoilRecoveryPitch -= rec;
             }
 
+            bool crouchKb = !menuOpen && kb != null && (kb.leftCtrlKey.isPressed || kb.cKey.isPressed);
+            bool crouchTouch = !menuOpen && touch != null && touch.CrouchToggled;
+            bool isCrouch = crouchKb || crouchTouch;
+
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             if (eyeAnchor != null)
             {
-                bool crouch = !menuOpen && kb != null && (kb.leftCtrlKey.isPressed || kb.cKey.isPressed);
-                float targetEyeY = crouch ? 1.12f : 1.62f;
+                float targetEyeY = isCrouch ? 1.12f : 1.62f;
                 Vector3 ep = eyeAnchor.localPosition;
                 ep.y = Mathf.Lerp(ep.y, targetEyeY, Time.deltaTime * 12f);
                 eyeAnchor.localPosition = ep;
                 eyeAnchor.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
 
-                _cc.height = Mathf.Lerp(_cc.height, crouch ? 1.3f : 1.85f, Time.deltaTime * 12f);
+                _cc.height = Mathf.Lerp(_cc.height, isCrouch ? 1.3f : 1.85f, Time.deltaTime * 12f);
                 _cc.center = new Vector3(0f, _cc.height * 0.5f, 0f);
             }
 
-            // Movement
+            // Movement (Keyboard + Touch Joystick)
             Vector2 moveInput = Vector2.zero;
             if (_hasInjectedMove)
             {
                 moveInput = _injectedMove;
             }
-            else if (!menuOpen && kb != null)
+            else if (!menuOpen)
             {
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) moveInput.y += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) moveInput.y -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveInput.x += 1f;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveInput.x -= 1f;
+                if (kb != null)
+                {
+                    if (kb.wKey.isPressed || kb.upArrowKey.isPressed) moveInput.y += 1f;
+                    if (kb.sKey.isPressed || kb.downArrowKey.isPressed) moveInput.y -= 1f;
+                    if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveInput.x += 1f;
+                    if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveInput.x -= 1f;
+                }
+                if (touch != null && touch.MoveAxis.sqrMagnitude > 0.01f)
+                    moveInput += touch.MoveAxis;
             }
             if (moveInput.sqrMagnitude > 1f) moveInput.Normalize();
 
             bool isWalk = kb != null && kb.leftShiftKey.isPressed;
-            bool isCrouch = kb != null && (kb.leftCtrlKey.isPressed || kb.cKey.isPressed);
             float baseSpeed = isCrouch ? crouchSpeed : (isWalk ? walkSpeed : runSpeed);
             float weapMult = arsenal != null && arsenal.ActiveWeapon != null ? arsenal.ActiveWeapon.moveSpeedMult : 1f;
             float speed = baseSpeed * weapMult;
@@ -210,7 +257,9 @@ namespace StrikeZone
 
             if (_cc.isGrounded && _verticalVel < 0f)
                 _verticalVel = -2f;
-            if (!menuOpen && _cc.isGrounded && kb != null && kb.spaceKey.wasPressedThisFrame)
+
+            bool jumpPressed = !menuOpen && _cc.isGrounded && ((kb != null && kb.spaceKey.wasPressedThisFrame) || (touch != null && touch.ConsumeJumpPressed()));
+            if (jumpPressed)
                 _verticalVel = Mathf.Sqrt(jumpHeight * -2f * gravity);
 
             _verticalVel += gravity * Time.deltaTime;
@@ -219,7 +268,7 @@ namespace StrikeZone
 
             SpeedNorm = Mathf.Clamp01(horizMove.magnitude / runSpeed);
 
-            // Weapon controls
+            // Weapon Controls (Desktop + Touch)
             if (arsenal != null)
             {
                 if (!menuOpen && kb != null)
@@ -229,10 +278,10 @@ namespace StrikeZone
                     else if (kb.digit3Key.wasPressedThisFrame) arsenal.SelectSlot(2);
                 }
 
-                bool fireHeld = !menuOpen && mouse != null && mouse.leftButton.isPressed;
-                bool firePressed = !menuOpen && mouse != null && mouse.leftButton.wasPressedThisFrame;
-                bool altPressed = !menuOpen && mouse != null && mouse.rightButton.wasPressedThisFrame;
-                bool reloadPressed = !menuOpen && kb != null && kb.rKey.wasPressedThisFrame;
+                bool fireHeld = !menuOpen && ((!touchMode && mouse != null && mouse.leftButton.isPressed) || (touch != null && touch.FireHeld));
+                bool firePressed = !menuOpen && ((!touchMode && mouse != null && mouse.leftButton.wasPressedThisFrame) || (touch != null && touch.ConsumeFirePressed()));
+                bool altPressed = !menuOpen && !touchMode && mouse != null && mouse.rightButton.wasPressedThisFrame;
+                bool reloadPressed = !menuOpen && ((kb != null && kb.rKey.wasPressedThisFrame) || (touch != null && touch.ConsumeReloadPressed()));
                 arsenal.TickWeapon(SpeedNorm, _cc.isGrounded, isCrouch, fireHeld, firePressed, altPressed, reloadPressed);
             }
         }
@@ -251,13 +300,14 @@ namespace StrikeZone
             if (IsDead || attackerTeam == TeamSide.Swat) return false;
             if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return false;
 
-            int armorAbsorb = Mathf.Min(Armor, Mathf.RoundToInt(amount * 0.45f));
+            int armorAbsorb = Mathf.Min(Armor, Mathf.RoundToInt(amount * 0.35f));
             Armor -= armorAbsorb;
-            int hpLoss = Mathf.Max(1, amount - armorAbsorb);
+            int hpLoss = Mathf.Max(2, amount - armorAbsorb);
             Health = Mathf.Max(0, Health - hpLoss);
 
+            AudioManager.Instance?.PlayBodyHit();
             if (impulseSource != null)
-                impulseSource.GenerateImpulse(new Vector3(0.18f, 0.14f, -0.18f));
+                impulseSource.GenerateImpulse(new Vector3(0.22f, 0.16f, -0.22f));
 
             DamageTaken?.Invoke();
             VitalsChanged?.Invoke();
@@ -266,7 +316,10 @@ namespace StrikeZone
             {
                 IsDead = true;
                 _respawnTimer = 2.6f;
+                _deathRoll = 0f;
                 if (weaponMount != null) weaponMount.gameObject.SetActive(false);
+                arsenal?.SetHandsVisible(false);
+                DeathStateChanged?.Invoke();
                 GameLoop.Instance.RegisterKill(TeamSide.Hostile, attackerName, "YOU (SWAT)", "AK-47", headshot, false, true);
             }
             return true;
@@ -287,18 +340,26 @@ namespace StrikeZone
         public void Respawn()
         {
             IsDead = false;
+            _deathRoll = 0f;
             Health = maxHealth;
-            Armor = Mathf.Max(Armor, 50);
+            Armor = Mathf.Max(Armor, 25);
             _cc.enabled = false;
             transform.position = _spawnPos;
             transform.rotation = _spawnRot;
             _yaw = _spawnRot.eulerAngles.y;
             _pitch = 0f;
             _verticalVel = 0f;
+            if (eyeAnchor != null)
+            {
+                eyeAnchor.localPosition = new Vector3(0f, 1.62f, 0f);
+                eyeAnchor.localRotation = Quaternion.identity;
+            }
             _cc.enabled = true;
             arsenal?.RefillAllAmmo();
-            if (weaponMount != null && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
-                weaponMount.gameObject.SetActive(true);
+            bool showViewmodel = GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing;
+            if (weaponMount != null) weaponMount.gameObject.SetActive(showViewmodel);
+            arsenal?.SetHandsVisible(showViewmodel);
+            DeathStateChanged?.Invoke();
             VitalsChanged?.Invoke();
         }
 

@@ -12,11 +12,11 @@ namespace StrikeZone
         public SoldierBot ownerBot;
         public PlayerFPSController ownerPlayer;
 
-        public bool ApplyHit(int baseDamage, float headshotMult, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, bool attackerIsPlayer)
+        public bool ApplyHit(int baseDamage, float headshotMult, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, Vector3 hitDirection, bool attackerIsPlayer)
         {
             int finalDmg = Mathf.RoundToInt(baseDamage * (isHeadshot ? headshotMult : multiplier));
             if (ownerBot != null)
-                return ownerBot.TakeDamage(finalDmg, isHeadshot, attackerName, attackerTeam, hitPoint, hitNormal, attackerIsPlayer);
+                return ownerBot.TakeDamage(finalDmg, isHeadshot, attackerName, attackerTeam, hitPoint, hitNormal, hitDirection, attackerIsPlayer);
             if (ownerPlayer != null)
                 return ownerPlayer.TakeDamage(finalDmg, isHeadshot, attackerName, attackerTeam, hitPoint);
             return false;

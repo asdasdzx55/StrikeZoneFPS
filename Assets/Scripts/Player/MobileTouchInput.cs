@@ -1,0 +1,109 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace StrikeZone
+{
+    public enum TouchControlMode
+    {
+        Auto = 0,
+        On = 1,
+        Off = 2
+    }
+
+    /// <summary>
+    /// Shared input state driven by on-screen mobile controls (virtual joystick, look pad, fire, reload, jump, crouch).
+    /// Supports Auto-detect (mobile/touchscreen) plus manual ON/OFF toggle from Pause settings.
+    /// </summary>
+    public class MobileTouchInput : MonoBehaviour
+    {
+        public static MobileTouchInput Instance { get; private set; }
+
+        public TouchControlMode Mode { get; private set; } = TouchControlMode.Auto;
+
+        public Vector2 MoveAxis { get; set; }
+        public Vector2 LookDelta { get; private set; }
+        public bool FireHeld { get; set; }
+        public bool CrouchToggled { get; set; }
+
+        private bool _fireDownQueued;
+        private bool _reloadQueued;
+        private bool _jumpQueued;
+        private Vector2 _pendingLookDelta;
+
+        public bool IsTouchActive
+        {
+            get
+            {
+                if (Mode == TouchControlMode.On) return true;
+                if (Mode == TouchControlMode.Off) return false;
+                return Application.isMobilePlatform || Touchscreen.current != null;
+            }
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+            Mode = (TouchControlMode)PlayerPrefs.GetInt("StrikeZone_TouchMode", (int)TouchControlMode.Auto);
+        }
+
+        public void CycleMode()
+        {
+            Mode = (TouchControlMode)(((int)Mode + 1) % 3);
+            PlayerPrefs.SetInt("StrikeZone_TouchMode", (int)Mode);
+        }
+
+        public void AddLookDelta(Vector2 delta)
+        {
+            _pendingLookDelta += delta;
+        }
+
+        public void TriggerFireDown()
+        {
+            FireHeld = true;
+            _fireDownQueued = true;
+        }
+
+        public void TriggerFireUp()
+        {
+            FireHeld = false;
+        }
+
+        public void TriggerReload() => _reloadQueued = true;
+        public void TriggerJump() => _jumpQueued = true;
+        public void ToggleCrouch() => CrouchToggled = !CrouchToggled;
+
+        public bool ConsumeFirePressed()
+        {
+            bool v = _fireDownQueued;
+            _fireDownQueued = false;
+            return v;
+        }
+
+        public bool ConsumeReloadPressed()
+        {
+            bool v = _reloadQueued;
+            _reloadQueued = false;
+            return v;
+        }
+
+        public bool ConsumeJumpPressed()
+        {
+            bool v = _jumpQueued;
+            _jumpQueued = false;
+            return v;
+        }
+
+        public Vector2 ConsumeLookDelta()
+        {
+            Vector2 d = _pendingLookDelta;
+            _pendingLookDelta = Vector2.zero;
+            LookDelta = d;
+            return d;
+        }
+    }
+}

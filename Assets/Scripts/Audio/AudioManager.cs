@@ -27,6 +27,8 @@ namespace StrikeZone
         private AudioClip _knifeLightClip;
         private AudioClip _knifeHeavyClip;
         private AudioClip _reloadClip;
+        private AudioClip _dryFireClip;
+        private AudioClip _bodyHitClip;
         private AudioClip _winStingClip;
         private AudioClip _loseStingClip;
         private AudioClip _ambientClip;
@@ -50,6 +52,8 @@ namespace StrikeZone
             _knifeLightClip = AudioSynth.CreateKnifeSlash(false);
             _knifeHeavyClip = AudioSynth.CreateKnifeSlash(true);
             _reloadClip = AudioSynth.CreateReloadClick();
+            _dryFireClip = AudioSynth.CreateDryFireClick();
+            _bodyHitClip = AudioSynth.CreateBodyHitThump();
             _winStingClip = AudioSynth.CreateMilestoneSting(true);
             _loseStingClip = AudioSynth.CreateMilestoneSting(false);
             _ambientClip = AudioSynth.CreateAmbientDepotLoop();
@@ -95,7 +99,9 @@ namespace StrikeZone
         public void PlayUiClick() => Play2D(_uiClickClip, 0.7f, 1.0f);
         public void PlayBuyConfirm() => Play2D(_blipClip, 0.75f, Random.Range(0.95f, 1.06f));
         public void PlayHitmarker(bool headshot) => Play2D(headshot ? _headshotClip : _hitmarkerClip, headshot ? 0.9f : 0.7f, Random.Range(0.96f, 1.04f));
-        public void PlayReload() => Play2D(_reloadClip, 0.65f, Random.Range(0.94f, 1.06f));
+        public void PlayReload() => Play2D(_reloadClip, 0.72f, Random.Range(0.95f, 1.05f));
+        public void PlayDryFire() => Play2D(_dryFireClip, 0.78f, Random.Range(0.96f, 1.04f));
+        public void PlayBodyHit() => Play2D(_bodyHitClip, 0.85f, Random.Range(0.92f, 1.08f));
         public void PlayMilestone(bool victory) => Play2D(victory ? _winStingClip : _loseStingClip, 0.85f, 1f);
 
         public void PlayWeaponFire(WeaponKind kind, Vector3 pos, bool isPlayer)

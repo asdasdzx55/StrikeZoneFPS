@@ -79,7 +79,7 @@ namespace StrikeZone
 
         public static AudioClip CreateReloadClick()
         {
-            float duration = 0.18f;
+            float duration = 0.24f;
             int count = Mathf.CeilToInt(SampleRate * duration);
             float[] data = new float[count];
             float p1 = 0f, p2 = 0f;
@@ -87,12 +87,46 @@ namespace StrikeZone
             {
                 float t = (float)i / count;
                 p1 += (2f * Mathf.PI * 520f) / SampleRate;
-                p2 += (2f * Mathf.PI * 1180f) / SampleRate;
+                p2 += (2f * Mathf.PI * 1320f) / SampleRate;
                 float pulse1 = Mathf.Exp(-35f * t);
-                float pulse2 = t > 0.45f ? Mathf.Exp(-35f * (t - 0.45f)) : 0f;
-                data[i] = (Mathf.Sin(p1) * pulse1 + Mathf.Sin(p2) * pulse2) * Envelope(i, count) * 0.45f;
+                float pulse2 = t > 0.55f ? Mathf.Exp(-38f * (t - 0.55f)) : 0f;
+                data[i] = (Mathf.Sin(p1) * pulse1 + Mathf.Sin(p2) * pulse2) * Envelope(i, count) * 0.52f;
             }
             return BuildClip("SynthReload", data);
+        }
+
+        public static AudioClip CreateDryFireClick()
+        {
+            float duration = 0.055f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            float p1 = 0f, p2 = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                p1 += (2f * Mathf.PI * 1850f) / SampleRate;
+                p2 += (2f * Mathf.PI * 3100f) / SampleRate;
+                float env = Envelope(i, count) * Mathf.Exp(-45f * t);
+                data[i] = (Mathf.Sin(p1) * 0.65f + Mathf.Sin(p2) * 0.35f) * env * 0.55f;
+            }
+            return BuildClip("SynthDryFire", data);
+        }
+
+        public static AudioClip CreateBodyHitThump()
+        {
+            float duration = 0.14f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            float p = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                float freq = Mathf.Lerp(150f, 52f, t);
+                p += (2f * Mathf.PI * freq) / SampleRate;
+                float env = Envelope(i, count) * Mathf.Exp(-14f * t);
+                data[i] = Mathf.Sin(p) * env * 0.65f;
+            }
+            return BuildClip("SynthBodyHit", data);
         }
 
         public static AudioClip CreateMilestoneSting(bool victory)
