@@ -50,6 +50,22 @@ namespace StrikeZone
 
             Debug.Log("[BatchApkBuilder] Starting BuildPipeline.BuildPlayer for Android...");
             BuildReport report = BuildPipeline.BuildPlayer(scenes, outPath, BuildTarget.Android, BuildOptions.None);
+            ReportAndValidate(report);
+        }
+
+        public static void BuildWin64()
+        {
+            string outPath = "Build/StrikeZoneFPS.exe";
+            Directory.CreateDirectory("Build");
+            string[] scenes = { "Assets/Scenes/ArenaDepot.unity" };
+
+            Debug.Log("[BatchApkBuilder] Starting BuildPipeline.BuildPlayer for Win64...");
+            BuildReport report = BuildPipeline.BuildPlayer(scenes, outPath, BuildTarget.StandaloneWindows64, BuildOptions.None);
+            ReportAndValidate(report);
+        }
+
+        private static void ReportAndValidate(BuildReport report)
+        {
             Debug.Log($"[BatchApkBuilder] Result={report.summary.result} Errors={report.summary.totalErrors} Warnings={report.summary.totalWarnings} Size={report.summary.totalSize}");
 
             if (report.summary.result != BuildResult.Succeeded)
