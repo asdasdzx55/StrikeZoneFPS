@@ -39,7 +39,7 @@ namespace StrikeZone
             : 0f;
         public bool IsOutOfAmmo => ActiveWeapon != null && ActiveWeapon.magSize > 0 && _magAmmo[ActiveSlot] <= 0 && _reserveAmmo[ActiveSlot] <= 0;
         public float DynamicSpread { get; private set; }
-        public int GrenadeCount { get; private set; } = 2;
+        public int GrenadeCount { get; private set; } = 3;
 
         private float _nextFireTime;
         private float _nextDryFireSoundTime;
@@ -48,6 +48,7 @@ namespace StrikeZone
         private float _recoilZ;
         private float _recoilPitchVis;
         private float _knifeSwing;
+        private float _equipAnim;
         private float _bobTime;
         private float _strafeSway;
         private Vector3 _baseMountPos;
@@ -106,6 +107,14 @@ namespace StrikeZone
             ArsenalChanged?.Invoke();
         }
 
+        public void ApplyLoadout(WeaponConfig primary, WeaponConfig secondary)
+        {
+            if (primary != null) EquipWeaponConfig(primary, false);
+            if (secondary != null) EquipWeaponConfig(secondary, false);
+            GrenadeCount = 3;
+            SelectSlot(0);
+        }
+
         public void RefillAllAmmo()
         {
             for (int i = 0; i < 3; i++)
@@ -156,6 +165,7 @@ namespace StrikeZone
             ActiveSlot = slot;
             IsReloading = false;
             _reloadTimer = 0f;
+            _equipAnim = 1f;
             for (int i = 0; i < 3; i++)
                 if (_viewmodels[i] != null) _viewmodels[i].SetActive(i == ActiveSlot);
 
@@ -170,15 +180,18 @@ namespace StrikeZone
             ArsenalChanged?.Invoke();
         }
 
-        public void TickWeapon(float moveSpeedNorm, bool isGrounded, bool isCrouching, bool fireHeld, bool firePressed, bool altPressed, bool reloadPressed, float strafeInput = 0f, float landDip = 0f)
+        public void TickWeapon(float moveSpeedNorm, bool isGrounded, bool isCrouching, bool fireHeld, bool firePressed, bool altPressed, bool reloadPressed, float strafeInput = 0f, float landDip = 0f, float scopeBlend = 0f, bool hideViewmodelForScope = false)
         {
             if (ActiveWeapon == null) return;
 
-            float targetSpread = ActiveWeapon.baseSpread;
+            _equipAnim = Mathf.Max(0f, _equipAnim - Time.deltaTime * 4.5f);
+
+            float adsSpreadMult = Mathf.Lerp(1f, 0.28f, scopeBlend);
+            float targetSpread = ActiveWeapon.baseSpread * adsSpreadMult;
             if (isCrouching) targetSpread *= 0.65f;
-            targetSpread += moveSpeedNorm * ActiveWeapon.moveSpread;
-            if (!isGrounded) targetSpread += 0.045f;
-            DynamicSpread = Mathf.Lerp(DynamicSpread, targetSpread, Time.deltaTime * 10f);
+            targetSpread += moveSpeedNorm * ActiveWeapon.moveSpread * adsSpreadMult;
+            if (!isGrounded) targetSpread += 0.032f;
+            DynamicSpread = Mathf.Lerp(DynamicSpread, targetSpread, Time.deltaTime * 12f);
 
             // Reloading
             if (IsReloading)
@@ -223,38 +236,52 @@ namespace StrikeZone
                 }
             }
 
-            // Procedural viewmodel motion + reload tilt
-            _recoilZ = Mathf.Lerp(_recoilZ, 0f, Time.deltaTime * 14f);
-            _recoilPitchVis = Mathf.Lerp(_recoilPitchVis, 0f, Time.deltaTime * 12f);
+            // Procedural viewmodel motion + equip raise + ADS alignment + reload tilt
+            _recoilZ = Mathf.Lerp(_recoilZ, 0f, Time.deltaTime * 15f);
+            _recoilPitchVis = Mathf.Lerp(_recoilPitchVis, 0f, Time.deltaTime * 13f);
             _knifeSwing = Mathf.Lerp(_knifeSwing, 0f, Time.deltaTime * 14f);
             if (_muzzleLight != null) _muzzleLight.intensity = Mathf.Lerp(_muzzleLight.intensity, 0f, Time.deltaTime * 28f);
 
+            float swayScale = 1f - scopeBlend * 0.75f;
             _bobTime += Time.deltaTime * (moveSpeedNorm > 0.08f ? (isCrouching ? 6.2f : 9.2f) : 1.5f);
-            float bobX = Mathf.Sin(_bobTime * 0.5f) * (moveSpeedNorm > 0.08f ? 0.018f * moveSpeedNorm : 0.002f);
-            float bobY = moveSpeedNorm > 0.08f ? (Mathf.Sin(_bobTime) * 0.012f + Mathf.Cos(_bobTime * 2f) * 0.003f) * moveSpeedNorm : Mathf.Sin(_bobTime) * 0.0025f;
-            _strafeSway = Mathf.Lerp(_strafeSway, -strafeInput * 0.020f, Time.deltaTime * 10f);
+            float bobX = Mathf.Sin(_bobTime * 0.5f) * (moveSpeedNorm > 0.08f ? 0.018f * moveSpeedNorm : 0.002f) * swayScale;
+            float bobY = (moveSpeedNorm > 0.08f ? (Mathf.Sin(_bobTime) * 0.012f + Mathf.Cos(_bobTime * 2f) * 0.003f) * moveSpeedNorm : Mathf.Sin(_bobTime) * 0.0025f) * swayScale;
+            _strafeSway = Mathf.Lerp(_strafeSway, -strafeInput * 0.020f * swayScale, Time.deltaTime * 10f);
 
             float rProg = (IsReloading && ActiveWeapon.reloadDuration > 0.01f)
                 ? Mathf.Clamp01(1f - (_reloadTimer / ActiveWeapon.reloadDuration))
                 : 0f;
             float rArc = IsReloading ? Mathf.Sin(rProg * Mathf.PI) : 0f;
             float reloadDip = -0.09f * rArc;
+            float equipDip = -0.11f * Ease.OutCubic(_equipAnim);
+            float equipPitch = 16f * _equipAnim;
             float airOffset = isGrounded ? (landDip * 0.45f) : -0.018f;
 
-            float runCant = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld) ? -6.0f * moveSpeedNorm : 0f;
-            float runYaw = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld) ? -4.0f * moveSpeedNorm : 0f;
+            Vector3 adsPosOffset = ActiveSlot == 1
+                ? new Vector3(-0.048f, 0.020f, -0.040f)
+                : new Vector3(-0.026f, 0.012f, -0.032f);
+            Vector3 curAdsPos = IsReloading || ActiveSlot == 2 ? Vector3.zero : adsPosOffset * scopeBlend;
+            float adsYawPistol = (ActiveSlot == 1 && !IsReloading) ? 10.5f * scopeBlend : 0f;
 
-            weaponMount.localPosition = _baseMountPos + new Vector3(bobX + _strafeSway, bobY + reloadDip + airOffset, _recoilZ);
+            float runCant = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld && scopeBlend < 0.25f) ? -6.0f * moveSpeedNorm : 0f;
+            float runYaw = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld && scopeBlend < 0.25f) ? -4.0f * moveSpeedNorm : 0f;
+
+            weaponMount.localPosition = _baseMountPos + curAdsPos + new Vector3(bobX + _strafeSway, bobY + reloadDip + equipDip + airOffset, _recoilZ);
             weaponMount.localRotation = Quaternion.Euler(
-                _recoilPitchVis + (rArc * 16f) + _knifeSwing + (moveSpeedNorm * 2.5f),
-                _knifeSwing * 0.4f - (rArc * 14f) + runYaw,
+                _recoilPitchVis + (rArc * 16f) + _knifeSwing + equipPitch + (moveSpeedNorm * 2.5f * swayScale),
+                _knifeSwing * 0.4f - (rArc * 14f) + runYaw + adsYawPistol,
                 (rArc * 22f) + runCant + (_strafeSway * 110f)
             );
 
+            bool shouldShowModel = !hideViewmodelForScope;
+            if (_viewmodels[ActiveSlot] != null && _viewmodels[ActiveSlot].activeSelf != shouldShowModel)
+                _viewmodels[ActiveSlot].SetActive(shouldShowModel);
             if (_handsRig != null)
             {
+                if (_handsRig.gameObject.activeSelf != shouldShowModel)
+                    _handsRig.gameObject.SetActive(shouldShowModel);
                 _handsRig.SetReloadState(IsReloading, rProg);
-                _handsRig.SetLocomotion(moveSpeedNorm, _bobTime);
+                _handsRig.SetLocomotion(moveSpeedNorm * swayScale, _bobTime);
             }
         }
 
@@ -284,11 +311,12 @@ namespace StrikeZone
             _magAmmo[ActiveSlot]--;
             GameLoop.Instance?.RecordShotFired();
 
-            _recoilZ = -0.052f;
-            _recoilPitchVis = -4.2f;
-            DynamicSpread += 0.012f;
-            _owner?.ApplyRecoil(cfg.recoilPitch, UnityEngine.Random.Range(-cfg.recoilYaw, cfg.recoilYaw));
-            if (_muzzleLight != null) _muzzleLight.intensity = 4.5f;
+            float recoilMult = (_owner != null && _owner.IsScoped) ? 0.65f : 1f;
+            _recoilZ = -0.044f * recoilMult;
+            _recoilPitchVis = -3.4f * recoilMult;
+            DynamicSpread += 0.007f * recoilMult;
+            _owner?.ApplyRecoil(cfg.recoilPitch * recoilMult, UnityEngine.Random.Range(-cfg.recoilYaw, cfg.recoilYaw) * recoilMult);
+            if (_muzzleLight != null) _muzzleLight.intensity = 5.2f;
 
             Vector3 muzzlePos = viewCamera.transform.position + viewCamera.transform.forward * 0.65f + viewCamera.transform.right * 0.18f - viewCamera.transform.up * 0.14f;
             VfxPool.Instance?.SpawnMuzzleBurst(muzzlePos, viewCamera.transform.forward);
@@ -296,28 +324,49 @@ namespace StrikeZone
 
             Vector2 jitter = UnityEngine.Random.insideUnitCircle * DynamicSpread;
             Vector3 dir = (viewCamera.transform.forward + viewCamera.transform.right * jitter.x + viewCamera.transform.up * jitter.y).normalized;
-            Vector3 endPoint = viewCamera.transform.position + dir * cfg.range;
+            Vector3 camOrigin = viewCamera.transform.position;
+            Vector3 endPoint = camOrigin + dir * cfg.range;
 
             string pName = _owner != null ? _owner.PlayerLabel : "YOU (SWAT)";
             TeamSide pTeam = _owner != null ? _owner.Team : TeamSide.Swat;
 
-            if (Physics.Raycast(viewCamera.transform.position, dir, out RaycastHit hit, cfg.range, hitMask, QueryTriggerInteraction.Ignore))
+            bool rayHitEnv = Physics.Raycast(camOrigin, dir, out RaycastHit hit, cfg.range, hitMask, QueryTriggerInteraction.Ignore);
+            Hitbox directHb = rayHitEnv ? hit.collider.GetComponent<Hitbox>() : null;
+
+            if (directHb != null && directHb.ownerPlayer == null && directHb.ownerBot != null && directHb.ownerBot.Team != pTeam)
             {
                 endPoint = hit.point;
-                Hitbox hb = hit.collider.GetComponent<Hitbox>();
-                if (hb != null && hb.ownerPlayer == null)
+                if (directHb.ApplyHit(cfg.damage, cfg.headshotMultiplier, pName, pTeam, hit.point, hit.normal, dir, true))
                 {
-                    bool hitRegistered = hb.ApplyHit(cfg.damage, cfg.headshotMultiplier, pName, pTeam, hit.point, hit.normal, dir, true);
-                    if (hitRegistered)
-                    {
-                        GameLoop.Instance?.RecordShotHit();
-                        AudioManager.Instance?.PlayHitmarker(hb.isHeadshot);
-                        HitConfirmed?.Invoke(hb.isHeadshot);
-                    }
-                    VfxPool.Instance?.SpawnImpact(hit.point, hit.normal, true);
+                    GameLoop.Instance?.RecordShotHit();
+                    AudioManager.Instance?.PlayHitmarker(directHb.isHeadshot);
+                    HitConfirmed?.Invoke(directHb.isHeadshot);
                 }
-                else
+                VfxPool.Instance?.SpawnImpact(hit.point, hit.normal, true);
+            }
+            else
+            {
+                float maxCheckDist = rayHitEnv ? hit.distance + 0.25f : cfg.range;
+                bool assistMatched = false;
+                if (Physics.SphereCast(camOrigin, 0.14f, dir, out RaycastHit assistHit, maxCheckDist, hitMask, QueryTriggerInteraction.Ignore))
                 {
+                    Hitbox ahb = assistHit.collider.GetComponent<Hitbox>();
+                    if (ahb != null && ahb.ownerPlayer == null && ahb.ownerBot != null && ahb.ownerBot.Team != pTeam)
+                    {
+                        endPoint = assistHit.point;
+                        if (ahb.ApplyHit(cfg.damage, cfg.headshotMultiplier, pName, pTeam, assistHit.point, assistHit.normal, dir, true))
+                        {
+                            GameLoop.Instance?.RecordShotHit();
+                            AudioManager.Instance?.PlayHitmarker(ahb.isHeadshot);
+                            HitConfirmed?.Invoke(ahb.isHeadshot);
+                        }
+                        VfxPool.Instance?.SpawnImpact(assistHit.point, assistHit.normal, true);
+                        assistMatched = true;
+                    }
+                }
+                if (!assistMatched && rayHitEnv)
+                {
+                    endPoint = hit.point;
                     VfxPool.Instance?.SpawnImpact(hit.point, hit.normal, false);
                 }
             }

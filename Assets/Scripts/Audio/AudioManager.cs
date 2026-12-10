@@ -30,6 +30,10 @@ namespace StrikeZone
         private AudioClip _dryFireClip;
         private AudioClip _bodyHitClip;
         private AudioClip _zombieGrowlClip;
+        private AudioClip _zombieGrowlAltClip;
+        private AudioClip _bossRoarClip;
+        private AudioClip _zombieAttackClip;
+        private AudioClip _zombieDeathClip;
         private AudioClip _grenadeThrowClip;
         private AudioClip _explosionClip;
         private AudioClip _winStingClip;
@@ -57,7 +61,11 @@ namespace StrikeZone
             _reloadClip = AudioSynth.CreateReloadClick();
             _dryFireClip = AudioSynth.CreateDryFireClick();
             _bodyHitClip = AudioSynth.CreateBodyHitThump();
-            _zombieGrowlClip = AudioSynth.CreateZombieGrowl();
+            _zombieGrowlClip = AudioSynth.CreateZombieGrowl(0);
+            _zombieGrowlAltClip = AudioSynth.CreateZombieGrowl(1);
+            _bossRoarClip = AudioSynth.CreateBossZombieRoar();
+            _zombieAttackClip = AudioSynth.CreateZombieAttackBite();
+            _zombieDeathClip = AudioSynth.CreateZombieDeathGroan();
             _grenadeThrowClip = AudioSynth.CreateGrenadeThrow();
             _explosionClip = AudioSynth.CreateExplosionBoom();
             _winStingClip = AudioSynth.CreateMilestoneSting(true);
@@ -108,7 +116,9 @@ namespace StrikeZone
         public void PlayReload() => Play2D(_reloadClip, 0.72f, Random.Range(0.95f, 1.05f));
         public void PlayDryFire() => Play2D(_dryFireClip, 0.78f, Random.Range(0.96f, 1.04f));
         public void PlayBodyHit() => Play2D(_bodyHitClip, 0.85f, Random.Range(0.92f, 1.08f));
-        public void PlayZombieAttack(Vector3 pos) => Play3D(_zombieGrowlClip, pos, 0.72f, Random.Range(0.84f, 1.08f));
+        public void PlayZombieGroan(Vector3 pos, bool boss) => Play3D(boss ? _bossRoarClip : (Random.value > 0.5f ? _zombieGrowlClip : _zombieGrowlAltClip), pos, boss ? 0.92f : 0.68f, boss ? Random.Range(0.86f, 0.98f) : Random.Range(0.85f, 1.12f));
+        public void PlayZombieAttack(Vector3 pos, bool boss = false) => Play3D(boss ? _bossRoarClip : _zombieAttackClip, pos, boss ? 0.96f : 0.82f, boss ? 0.92f : Random.Range(0.88f, 1.10f));
+        public void PlayZombieDeath(Vector3 pos, bool boss) => Play3D(_zombieDeathClip, pos, boss ? 0.95f : 0.72f, boss ? 0.74f : Random.Range(0.88f, 1.08f));
         public void PlayGrenadeThrow() => Play2D(_grenadeThrowClip, 0.8f, Random.Range(0.95f, 1.06f));
         public void PlayExplosion(Vector3 pos) => Play3D(_explosionClip, pos, 1.0f, Random.Range(0.92f, 1.06f));
         public void PlayMilestone(bool victory) => Play2D(victory ? _winStingClip : _loseStingClip, 0.85f, 1f);

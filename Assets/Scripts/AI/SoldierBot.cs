@@ -63,6 +63,8 @@ namespace StrikeZone
         private GameObject _zombieBossObj;
         private Animator _activeZombieAnim;
         private Transform _botRifleMount;
+        private SoldierWeaponIK _weaponIk;
+        private float _nextZombieGroanTime;
         private static readonly int AttackParam = Animator.StringToHash("Attack");
         private static readonly int DeadParam = Animator.StringToHash("Dead");
         private readonly Dictionary<Renderer, Material[]> _origMats = new Dictionary<Renderer, Material[]>();
@@ -113,9 +115,9 @@ namespace StrikeZone
                 _botRifleMount = visualRoot.transform.Find("BotRifleMount");
                 if (_botRifleMount != null && _animator != null && _animator.isHuman)
                 {
-                    var weaponIk = _animator.gameObject.GetComponent<SoldierWeaponIK>();
-                    if (weaponIk == null) weaponIk = _animator.gameObject.AddComponent<SoldierWeaponIK>();
-                    weaponIk.Initialize(_animator, this, _botRifleMount, muzzlePoint);
+                    _weaponIk = _animator.gameObject.GetComponent<SoldierWeaponIK>();
+                    if (_weaponIk == null) _weaponIk = _animator.gameObject.AddComponent<SoldierWeaponIK>();
+                    _weaponIk.Initialize(_animator, this, _botRifleMount, muzzlePoint);
                 }
             }
 
@@ -214,7 +216,11 @@ namespace StrikeZone
                     engageRange = 2.65f;
                     fireInterval = 1.05f;
                     botDamage = 32;
-                    if (_agent != null) _agent.speed = 4.6f + (wave - 1) * 0.18f;
+                    if (_agent != null)
+                    {
+                        _agent.speed = 4.6f + (wave - 1) * 0.18f;
+                        _agent.stoppingDistance = 1.95f;
+                    }
                 }
                 else
                 {
@@ -225,7 +231,11 @@ namespace StrikeZone
                     engageRange = 2.15f;
                     fireInterval = 0.85f;
                     botDamage = 18;
-                    if (_agent != null) _agent.speed = 5.2f + (wave - 1) * 0.25f;
+                    if (_agent != null)
+                    {
+                        _agent.speed = 5.2f + (wave - 1) * 0.25f;
+                        _agent.stoppingDistance = 1.45f;
+                    }
                 }
                 if (_activeZombieAnim != null)
                 {
@@ -242,7 +252,11 @@ namespace StrikeZone
                 engageRange = 24f;
                 fireInterval = 0.25f;
                 botDamage = 15;
-                if (_agent != null) _agent.speed = _baseSpeed;
+                if (_agent != null)
+                {
+                    _agent.speed = _baseSpeed;
+                    _agent.stoppingDistance = 1.15f;
+                }
             }
 
             _healthBar?.SetTeamColor(team, _isBossZombie);
@@ -308,6 +322,13 @@ namespace StrikeZone
                 _agent.isStopped = false;
 
             _currentTarget = FindNearestVisibleEnemy();
+            _weaponIk?.SetAimTarget(_currentTarget);
+
+            if (_isZombie && Time.time >= _nextZombieGroanTime)
+            {
+                _nextZombieGroanTime = Time.time + UnityEngine.Random.Range(_isBossZombie ? 3.5f : 3.0f, 6.8f);
+                AudioManager.Instance?.PlayZombieGroan(transform.position, _isBossZombie);
+            }
 
             if (_currentTarget != null)
             {
@@ -405,7 +426,7 @@ namespace StrikeZone
         private void ZombieMeleeAttack(Transform target)
         {
             _nextFireTime = Time.time + fireInterval;
-            AudioManager.Instance?.PlayZombieAttack(transform.position);
+            AudioManager.Instance?.PlayZombieAttack(transform.position, _isBossZombie);
             if (_activeZombieAnim != null && _activeZombieAnim.enabled)
                 _activeZombieAnim.SetTrigger(AttackParam);
             Vector3 dir = (target.position - transform.position).normalized;
@@ -457,6 +478,7 @@ namespace StrikeZone
             Vector3 endPos = origin + dir * 45f;
             AudioManager.Instance?.PlayWeaponFire(WeaponKind.Rifle, origin, false);
             VfxPool.Instance?.SpawnMuzzleBurst(origin, dir);
+            _weaponIk?.RecordShotRecoil();
 
             RaycastHit[] hits = Physics.RaycastAll(origin, dir, 45f, sightMask, QueryTriggerInteraction.Ignore);
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
@@ -519,6 +541,8 @@ namespace StrikeZone
             _healthBar?.SetHealthRatio(0f, false);
 
             // Play Zombie Death animation when using 3D zombie prefab, or ragdoll soldier collapse!
+            if (_isZombie)
+                AudioManager.Instance?.PlayZombieDeath(transform.position, _isBossZombie);
             if (_activeZombieAnim != null && _activeZombieAnim.enabled)
                 _activeZombieAnim.SetBool(DeadParam, true);
             else if (_ragdoll != null)
@@ -591,9 +615,9 @@ namespace StrikeZone
             _botRifleMount = anchor;
             if (_animator != null && _animator.isHuman)
             {
-                var weaponIk = _animator.gameObject.GetComponent<SoldierWeaponIK>();
-                if (weaponIk == null) weaponIk = _animator.gameObject.AddComponent<SoldierWeaponIK>();
-                weaponIk.Initialize(_animator, this, _botRifleMount, muzzlePoint);
+                _weaponIk = _animator.gameObject.GetComponent<SoldierWeaponIK>();
+                if (_weaponIk == null) _weaponIk = _animator.gameObject.AddComponent<SoldierWeaponIK>();
+                _weaponIk.Initialize(_animator, this, _botRifleMount, muzzlePoint);
             }
         }
     }

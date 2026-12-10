@@ -43,6 +43,9 @@ namespace StrikeZone
         public float SpeedNorm { get; private set; }
         public float RespawnTimeRemaining => Mathf.Max(0f, _respawnTimer);
         public WeaponArsenal Arsenal => arsenal;
+        public bool IsScoped => _isScoped;
+        public bool IsSniperScope => _isScoped && arsenal != null && arsenal.ActiveWeapon != null && arsenal.ActiveWeapon.id == "awp_sniper";
+        public float ScopeBlend => _scopeBlend;
 
         private CharacterController _cc;
         private float _yaw;
@@ -58,6 +61,7 @@ namespace StrikeZone
         private float _strafeRoll;
         private bool _wasGrounded = true;
         private bool _isScoped;
+        private float _scopeBlend;
 
         private Vector2 _injectedMove;
         private bool _hasInjectedMove;
@@ -117,7 +121,7 @@ namespace StrikeZone
         {
             if (GameLoop.Instance == null) return;
             bool touchOn = MobileTouchInput.Instance != null && MobileTouchInput.Instance.IsTouchActive;
-            bool lockCursor = !touchOn && GameLoop.Instance.State == GameState.Playing && !GameLoop.Instance.BuyMenuOpen;
+            bool lockCursor = !touchOn && GameLoop.Instance.State == GameState.Playing;
             Cursor.lockState = lockCursor ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !lockCursor;
         }
@@ -150,14 +154,8 @@ namespace StrikeZone
             {
                 if (kb != null && kb.escapeKey.wasPressedThisFrame)
                 {
-                    if (GameLoop.Instance.BuyMenuOpen) GameLoop.Instance.SetBuyMenu(false);
-                    else GameLoop.Instance.Pause();
+                    GameLoop.Instance.Pause();
                     return;
-                }
-                if (kb != null && kb.bKey.wasPressedThisFrame)
-                {
-                    AudioManager.Instance?.PlayUiClick();
-                    GameLoop.Instance.ToggleBuyMenu();
                 }
             }
             else if (GameLoop.Instance.State == GameState.Paused)
@@ -189,37 +187,44 @@ namespace StrikeZone
                 return;
             }
 
-            bool menuOpen = GameLoop.Instance.BuyMenuOpen;
+            // Mouse & Touch Look + Soft Aim-Assist Friction & Magnetism
+            float curFov = fpsCamera != null ? fpsCamera.Lens.FieldOfView : 68f;
+            float fovSensScale = Mathf.Clamp(curFov / 68f, 0.30f, 1f);
+            float assistFriction = EvaluateAimAssist(out float assistYawStep, out float assistPitchStep);
 
-            // Mouse & Touch Look
-            if (!menuOpen)
+            if (!touchMode && mouse != null)
             {
-                if (!touchMode && mouse != null)
+                Vector2 delta = mouse.delta.ReadValue();
+                float s = mouseSensitivity * fovSensScale * assistFriction;
+                _yaw += delta.x * s;
+                _pitch = Mathf.Clamp(_pitch - delta.y * s, -82f, 82f);
+            }
+            if (touch != null)
+            {
+                Vector2 tDelta = touch.ConsumeLookDelta();
+                if (tDelta.sqrMagnitude > 0.0001f)
                 {
-                    Vector2 delta = mouse.delta.ReadValue();
-                    _yaw += delta.x * mouseSensitivity;
-                    _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, -82f, 82f);
+                    float s = touchLookSensitivity * fovSensScale * assistFriction;
+                    _yaw += tDelta.x * s;
+                    _pitch = Mathf.Clamp(_pitch - tDelta.y * s, -82f, 82f);
                 }
-                if (touch != null)
-                {
-                    Vector2 tDelta = touch.ConsumeLookDelta();
-                    if (tDelta.sqrMagnitude > 0.0001f)
-                    {
-                        _yaw += tDelta.x * touchLookSensitivity;
-                        _pitch = Mathf.Clamp(_pitch - tDelta.y * touchLookSensitivity, -82f, 82f);
-                    }
-                }
+            }
+
+            if (assistYawStep != 0f || assistPitchStep != 0f)
+            {
+                _yaw += assistYawStep;
+                _pitch = Mathf.Clamp(_pitch + assistPitchStep, -82f, 82f);
             }
 
             if (_recoilRecoveryPitch > 0.01f)
             {
-                float rec = Mathf.Min(_recoilRecoveryPitch, Time.deltaTime * 10f);
+                float rec = Mathf.Min(_recoilRecoveryPitch, Time.deltaTime * 14f);
                 _pitch = Mathf.Clamp(_pitch + rec, -82f, 82f);
                 _recoilRecoveryPitch -= rec;
             }
 
-            bool crouchKb = !menuOpen && kb != null && (kb.leftCtrlKey.isPressed || kb.cKey.isPressed);
-            bool crouchTouch = !menuOpen && touch != null && touch.CrouchToggled;
+            bool crouchKb = kb != null && (kb.leftCtrlKey.isPressed || kb.cKey.isPressed);
+            bool crouchTouch = touch != null && touch.CrouchToggled;
             bool isCrouch = crouchKb || crouchTouch;
 
             // Movement (Keyboard + Touch Joystick)
@@ -228,7 +233,7 @@ namespace StrikeZone
             {
                 moveInput = _injectedMove;
             }
-            else if (!menuOpen)
+            else
             {
                 if (kb != null)
                 {
@@ -252,7 +257,7 @@ namespace StrikeZone
             if (_cc.isGrounded && _verticalVel < 0f)
                 _verticalVel = -2f;
 
-            bool jumpPressed = !menuOpen && _cc.isGrounded && ((kb != null && kb.spaceKey.wasPressedThisFrame) || (touch != null && touch.ConsumeJumpPressed()));
+            bool jumpPressed = _cc.isGrounded && ((kb != null && kb.spaceKey.wasPressedThisFrame) || (touch != null && touch.ConsumeJumpPressed()));
             if (jumpPressed)
                 _verticalVel = Mathf.Sqrt(jumpHeight * -2f * gravity);
 
@@ -285,10 +290,10 @@ namespace StrikeZone
                 _cc.center = new Vector3(0f, _cc.height * 0.5f, 0f);
             }
 
-            // Weapon Controls (Desktop + Touch) + Scope Zoom + Frag Grenades
+            // Weapon Controls (Desktop + Touch) + Scope/ADS + Frag Grenades
             if (arsenal != null)
             {
-                if (!menuOpen && kb != null)
+                if (kb != null)
                 {
                     if (kb.digit1Key.wasPressedThisFrame) arsenal.SelectSlot(0);
                     else if (kb.digit2Key.wasPressedThisFrame) arsenal.SelectSlot(1);
@@ -296,36 +301,92 @@ namespace StrikeZone
                     else if (kb.gKey.wasPressedThisFrame || kb.digit4Key.wasPressedThisFrame) arsenal.TryThrowGrenade();
                 }
 
-                if (!menuOpen && touch != null && touch.ConsumeGrenadePressed())
+                if (touch != null && touch.ConsumeGrenadePressed())
                     arsenal.TryThrowGrenade();
 
-                bool hasZoom = arsenal.ActiveWeapon != null && arsenal.ActiveWeapon.zoomFov > 0f;
-                if (hasZoom && !menuOpen && ((mouse != null && mouse.rightButton.wasPressedThisFrame) || (touch != null && touch.ConsumeScopePressed())))
+                bool hasZoom = arsenal.ActiveWeapon != null && arsenal.ActiveWeapon.zoomFov > 0f && !arsenal.IsReloading;
+                if (hasZoom && ((mouse != null && mouse.rightButton.wasPressedThisFrame) || (touch != null && touch.ConsumeScopePressed())))
                     _isScoped = !_isScoped;
                 else if (!hasZoom)
                     _isScoped = false;
 
+                _scopeBlend = Mathf.Lerp(_scopeBlend, (_isScoped && hasZoom) ? 1f : 0f, Time.deltaTime * 14f);
+
                 if (fpsCamera != null)
                 {
                     float targetFov = (_isScoped && hasZoom) ? arsenal.ActiveWeapon.zoomFov : 68f;
-                    fpsCamera.Lens.FieldOfView = Mathf.Lerp(fpsCamera.Lens.FieldOfView, targetFov, Time.deltaTime * 16f);
+                    fpsCamera.Lens.FieldOfView = Mathf.Lerp(fpsCamera.Lens.FieldOfView, targetFov, Time.deltaTime * 15f);
                 }
 
-                bool fireHeld = !menuOpen && ((!touchMode && mouse != null && mouse.leftButton.isPressed) || (touch != null && touch.FireHeld));
-                bool firePressed = !menuOpen && ((!touchMode && mouse != null && mouse.leftButton.wasPressedThisFrame) || (touch != null && touch.ConsumeFirePressed()));
-                bool altPressed = !menuOpen && !touchMode && mouse != null && mouse.rightButton.wasPressedThisFrame;
-                bool reloadPressed = !menuOpen && ((kb != null && kb.rKey.wasPressedThisFrame) || (touch != null && touch.ConsumeReloadPressed()));
-                arsenal.TickWeapon(SpeedNorm, _cc.isGrounded, isCrouch, fireHeld, firePressed, altPressed, reloadPressed, moveInput.x, _landDip);
+                bool fireHeld = (!touchMode && mouse != null && mouse.leftButton.isPressed) || (touch != null && touch.FireHeld);
+                bool firePressed = (!touchMode && mouse != null && mouse.leftButton.wasPressedThisFrame) || (touch != null && touch.ConsumeFirePressed());
+                bool altPressed = !touchMode && mouse != null && mouse.rightButton.wasPressedThisFrame;
+                bool reloadPressed = (kb != null && kb.rKey.wasPressedThisFrame) || (touch != null && touch.ConsumeReloadPressed());
+                bool hideForSniper = IsSniperScope && _scopeBlend > 0.68f;
+                arsenal.TickWeapon(SpeedNorm, _cc.isGrounded, isCrouch, fireHeld, firePressed, altPressed, reloadPressed, moveInput.x, _landDip, _scopeBlend, hideForSniper);
             }
+        }
+
+        private float EvaluateAimAssist(out float yawStep, out float pitchStep)
+        {
+            yawStep = 0f;
+            pitchStep = 0f;
+            if (eyeAnchor == null || arsenal == null || arsenal.ActiveWeapon == null || arsenal.ActiveWeapon.kind == WeaponKind.Knife)
+                return 1f;
+
+            Vector3 camPos = eyeAnchor.position;
+            Vector3 camFwd = eyeAnchor.forward;
+            var bots = SoldierBot.ActiveBots;
+            float bestAng = 5.0f;
+            Vector3 bestDir = Vector3.zero;
+
+            for (int i = 0; i < bots.Count; i++)
+            {
+                SoldierBot b = bots[i];
+                if (b == null || b.IsDead || b.Team == Team) continue;
+                Vector3 center = b.transform.position + Vector3.up * (b.IsBossZombie ? 1.55f : 1.25f);
+                Vector3 toBot = center - camPos;
+                float dist = toBot.magnitude;
+                if (dist < 1.2f || dist > 52f) continue;
+                Vector3 dir = toBot / dist;
+                float ang = Vector3.Angle(camFwd, dir);
+                if (ang < bestAng)
+                {
+                    if (Physics.Raycast(camPos, dir, out RaycastHit hit, dist - 0.35f, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        if (!hit.transform.IsChildOf(b.transform)) continue;
+                    }
+                    bestAng = ang;
+                    bestDir = dir;
+                }
+            }
+
+            if (bestDir == Vector3.zero) return 1f;
+
+            // Gentle swipe friction near target + subtle magnetism when scoping or firing on mobile/PC
+            float friction = Mathf.Lerp(0.68f, 0.92f, bestAng / 5.0f);
+            bool activeEngage = _isScoped || (MobileTouchInput.Instance != null && MobileTouchInput.Instance.FireHeld);
+            if (activeEngage && bestAng > 0.35f)
+            {
+                Quaternion targetRot = Quaternion.LookRotation(bestDir, Vector3.up);
+                Vector3 tEuler = targetRot.eulerAngles;
+                float targetPitch = tEuler.x > 180f ? tEuler.x - 360f : tEuler.x;
+                float dy = Mathf.DeltaAngle(_yaw, tEuler.y);
+                float dp = targetPitch - _pitch;
+                float pull = Mathf.Min(1f, Time.deltaTime * (MobileTouchInput.Instance != null && MobileTouchInput.Instance.IsTouchActive ? 5.5f : 3.2f));
+                yawStep = dy * pull;
+                pitchStep = dp * pull;
+            }
+            return friction;
         }
 
         public void ApplyRecoil(float pitchKick, float yawKick)
         {
             _pitch = Mathf.Clamp(_pitch - pitchKick, -82f, 82f);
             _yaw += yawKick;
-            _recoilRecoveryPitch += pitchKick * 0.55f;
+            _recoilRecoveryPitch += pitchKick * 0.78f;
             if (impulseSource != null)
-                impulseSource.GenerateImpulse(new Vector3(0f, -0.05f, -0.08f) * pitchKick);
+                impulseSource.GenerateImpulse(new Vector3(0f, -0.04f, -0.06f) * pitchKick);
         }
 
         public void ApplyExplosionShake(float intensity01)

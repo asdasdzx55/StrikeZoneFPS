@@ -16,6 +16,7 @@ namespace StrikeZone
     public class TacticalHUD : MonoBehaviour
     {
         private Sprite _whiteSprite;
+        private Sprite _scopeMaskSprite;
         private Canvas _canvas;
         private CanvasGroup _fadeOverlay;
 
@@ -29,10 +30,15 @@ namespace StrikeZone
         private UnityEngine.UI.Image _mapDepotBtnImg;
         private UnityEngine.UI.Image _mapDesertBtnImg;
         private readonly float[] _timerOptions = { 120f, 180f, 300f, 480f };
+        private readonly UnityEngine.UI.Image[] _primaryBtnImgs = new UnityEngine.UI.Image[4];
+        private readonly UnityEngine.UI.Image[] _secondaryBtnImgs = new UnityEngine.UI.Image[2];
+        private TMP_Text _armoryStatText;
         private GameModeType _draftMode = GameModeType.TeamDeathmatch;
         private TeamSide _draftSide = TeamSide.Swat;
         private float _draftDuration = 180f;
         private int _draftMap;
+        private int _draftPrimary;
+        private int _draftSecondary;
 
         private GameObject _hudPanel;
         private TMP_Text _swatScoreText;
@@ -45,11 +51,13 @@ namespace StrikeZone
         private UnityEngine.UI.Image _armorFill;
         private TMP_Text _ammoText;
         private TMP_Text _weaponNameText;
-        private TMP_Text _cashText;
+        private TMP_Text _killsBadgeText;
         private TMP_Text _killFeedText;
         private TMP_Text _floatingPopupText;
         private RectTransform _floatingPopupRect;
         private UnityEngine.UI.Image _damageVignette;
+        private GameObject _sniperScopeOverlay;
+        private GameObject _adsCenterDot;
 
         private GameObject _reloadBarRoot;
         private UnityEngine.UI.Image _reloadBarFill;
@@ -67,9 +75,6 @@ namespace StrikeZone
         private TMP_Text _grenadeBadgeText;
         private TMP_Text _hudGrenadeText;
         private TMP_Text _touchModeLabel;
-
-        private GameObject _buyPanel;
-        private TMP_Text _buyCashText;
 
         private GameObject _pausePanel;
         private UnityEngine.UI.Slider _musicSlider;
@@ -99,6 +104,7 @@ namespace StrikeZone
             tex.SetPixels32(pixels);
             tex.Apply();
             _whiteSprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f));
+            _scopeMaskSprite = BuildCircularScopeMaskSprite(256);
 
             EnsureEventSystem();
             BuildCanvasHierarchy();
@@ -111,7 +117,6 @@ namespace StrikeZone
                 GameLoop.Instance.StateChanged += OnStateChanged;
                 GameLoop.Instance.ScoresChanged += RefreshScoresAndCash;
                 GameLoop.Instance.KillLogged += OnKillLogged;
-                GameLoop.Instance.BuyMenuToggled += OnBuyMenuToggled;
                 GameLoop.Instance.FloatingBannerRequested += ShowFloatingPopup;
                 GameLoop.Instance.PlayerRegistered += BindPlayer;
                 GameLoop.Instance.LobbyOptionsChanged += RefreshTitleLobbyVisuals;
@@ -120,6 +125,8 @@ namespace StrikeZone
                 _draftSide = GameLoop.Instance.PlayerTeam;
                 _draftDuration = GameLoop.Instance.SelectedDurationSeconds;
                 _draftMap = GameLoop.Instance.SelectedMapIndex;
+                _draftPrimary = GameLoop.Instance.SelectedPrimaryIndex;
+                _draftSecondary = GameLoop.Instance.SelectedSecondaryIndex;
 
                 if (GameLoop.Instance.Player != null)
                     BindPlayer(GameLoop.Instance.Player);
@@ -180,7 +187,6 @@ namespace StrikeZone
             GameLoop.Instance.StateChanged -= OnStateChanged;
             GameLoop.Instance.ScoresChanged -= RefreshScoresAndCash;
             GameLoop.Instance.KillLogged -= OnKillLogged;
-            GameLoop.Instance.BuyMenuToggled -= OnBuyMenuToggled;
             GameLoop.Instance.FloatingBannerRequested -= ShowFloatingPopup;
             GameLoop.Instance.PlayerRegistered -= BindPlayer;
             GameLoop.Instance.LobbyOptionsChanged -= RefreshTitleLobbyVisuals;
@@ -213,11 +219,36 @@ namespace StrikeZone
                     if (player.Arsenal != null)
                     {
                         float spread = player.Arsenal.DynamicSpread;
-                        float offset = 9f + spread * 460f;
+                        float offset = (9f + spread * 460f) * Mathf.Lerp(1f, 0.55f, player.ScopeBlend);
                         _crosshairProngs[0].anchoredPosition = new Vector2(0f, offset);
                         _crosshairProngs[1].anchoredPosition = new Vector2(0f, -offset);
                         _crosshairProngs[2].anchoredPosition = new Vector2(-offset, 0f);
                         _crosshairProngs[3].anchoredPosition = new Vector2(offset, 0f);
+
+                        // Highlight crosshair red whenever aimed on an opposing enemy for intuitive aim
+                        bool targetLocked = false;
+                        Camera mainCam = Camera.main;
+                        if (mainCam != null && player.Arsenal.ActiveWeapon != null && player.Arsenal.ActiveWeapon.kind != WeaponKind.Knife)
+                        {
+                            if (Physics.SphereCast(mainCam.transform.position, 0.12f, mainCam.transform.forward, out RaycastHit aimHit, 120f, ~0, QueryTriggerInteraction.Ignore))
+                            {
+                                Hitbox ahb = aimHit.collider.GetComponent<Hitbox>();
+                                if (ahb != null && ahb.ownerBot != null && !ahb.ownerBot.IsDead && ahb.ownerBot.Team != player.Team)
+                                    targetLocked = true;
+                            }
+                        }
+                        Color xCol = targetLocked ? Palette.DangerRed : Palette.HealthGreen;
+                        for (int c = 0; c < _crosshairImgs.Length; c++)
+                            if (_crosshairImgs[c] != null) _crosshairImgs[c].color = xCol;
+
+                        bool sniperScoped = player.IsSniperScope && player.ScopeBlend > 0.68f;
+                        if (_sniperScopeOverlay != null && _sniperScopeOverlay.activeSelf != sniperScoped)
+                            _sniperScopeOverlay.SetActive(sniperScoped);
+                        if (_adsCenterDot != null)
+                        {
+                            bool showDot = !sniperScoped && player.ScopeBlend > 0.35f && player.Arsenal.ActiveSlot < 2;
+                            if (_adsCenterDot.activeSelf != showDot) _adsCenterDot.SetActive(showDot);
+                        }
 
                         if (_reloadBarRoot != null)
                         {
@@ -251,7 +282,6 @@ namespace StrikeZone
         {
             _titlePanel.SetActive(state == GameState.Title);
             _hudPanel.SetActive(state == GameState.Playing);
-            _buyPanel.SetActive(state == GameState.Playing && GameLoop.Instance != null && GameLoop.Instance.BuyMenuOpen);
             _pausePanel.SetActive(state == GameState.Paused);
             _endPanel.SetActive(state == GameState.Ended);
             RefreshTouchControlsVisibility();
@@ -319,19 +349,10 @@ namespace StrikeZone
                 _endLiveText.text = "Offline Session";
         }
 
-        private void OnBuyMenuToggled(bool open)
-        {
-            if (_buyPanel != null) _buyPanel.SetActive(open);
-            if (open && _buyCashText != null && GameLoop.Instance != null)
-                _buyCashText.text = $"AVAILABLE CASH: ${GameLoop.Instance.PlayerCash}";
-            RefreshTouchControlsVisibility();
-            GameLoop.Instance?.Player?.SyncCursorState();
-        }
-
         private void RefreshTouchControlsVisibility()
         {
             if (_mobileTouchRoot == null) return;
-            bool playing = GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing && !GameLoop.Instance.BuyMenuOpen;
+            bool playing = GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing;
             bool touchOn = MobileTouchInput.Instance != null && MobileTouchInput.Instance.IsTouchActive;
             _mobileTouchRoot.SetActive(playing && touchOn);
         }
@@ -380,11 +401,10 @@ namespace StrikeZone
                     _hostileScoreText.color = Palette.DangerRed;
                 }
                 if (_goalLabelText != null)
-                    _goalLabelText.text = $"FIRST TO {gl.TargetKills} KILLS  |  [B] BUY  [R] RELOAD";
+                    _goalLabelText.text = $"FIRST TO {gl.TargetKills} KILLS  |  [RMB] SCOPE  [R] RELOAD";
             }
 
-            if (_cashText != null) _cashText.text = $"${gl.PlayerCash}";
-            if (_buyCashText != null) _buyCashText.text = $"AVAILABLE CASH: ${gl.PlayerCash}";
+            if (_killsBadgeText != null) _killsBadgeText.text = $"KILLS: {gl.PlayerKills}";
         }
 
         private void RefreshVitals()
@@ -567,7 +587,6 @@ namespace StrikeZone
 
             BuildTitleScreen(root);
             BuildCombatHud(root);
-            BuildBuyMenu(root);
             BuildPauseMenu(root);
             BuildEndScreen(root);
 
@@ -588,64 +607,99 @@ namespace StrikeZone
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
 
-            var card = CreatePanel(rt, "TitleLobbyCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(940f, 700f), Palette.PanelDark);
+            var card = CreatePanel(rt, "TitleLobbyCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1040f, 820f), Palette.PanelDark);
             var accentTop = CreatePanel(card.rectTransform, "TitleAccentTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent);
             accentTop.raycastTarget = false;
             var accentBot = CreatePanel(card.rectTransform, "TitleAccentBot", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 2f), new Vector2(0f, 4f), Palette.Accent);
             accentBot.raycastTarget = false;
 
-            TMP_Text title = CreateText(card.rectTransform, "GameTitle", "STRIKE ZONE", 62, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -56f), new Vector2(820f, 74f));
+            TMP_Text title = CreateText(card.rectTransform, "GameTitle", "STRIKE ZONE", 58, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -46f), new Vector2(820f, 68f));
 
-            TMP_Text sub = CreateText(card.rectTransform, "Subtitle", "SELECT MODE, SIDE, ARENA & TIMER", 17, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
-            sub.characterSpacing = 3.5f;
-            SetRect(sub.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(780f, 28f));
+            TMP_Text sub = CreateText(card.rectTransform, "Subtitle", "SELECT MODE, SIDE, ARENA, TIMER & ARMORY LOADOUT", 16, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            sub.characterSpacing = 3.0f;
+            SetRect(sub.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -92f), new Vector2(880f, 26f));
 
             // Row 1: Game Mode (Team Match vs Zombie Survival)
             TMP_Text modeLbl = CreateText(card.rectTransform, "ModeLbl", "GAME MODE", 18, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(modeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, 154f), new Vector2(220f, 34f));
-            var tdmBtn = CreateButton(card.rectTransform, "ModeTdmBtn", "TEAM MATCH (CS)", new Vector2(-30f, 154f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.TeamDeathmatch; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
-            var zomBtn = CreateButton(card.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(240f, 154f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.ZombieSurvival; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
+            SetRect(modeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-345f, 224f), new Vector2(220f, 34f));
+            var tdmBtn = CreateButton(card.rectTransform, "ModeTdmBtn", "TEAM MATCH (CS)", new Vector2(-75f, 224f), new Vector2(250f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.TeamDeathmatch; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary); });
+            var zomBtn = CreateButton(card.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(205f, 224f), new Vector2(250f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.ZombieSurvival; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary); });
             _modeTdmBtnImg = tdmBtn.GetComponent<UnityEngine.UI.Image>();
             _modeZombieBtnImg = zomBtn.GetComponent<UnityEngine.UI.Image>();
 
             // Row 2: Team Side (SWAT vs HOSTILE)
             TMP_Text sideLbl = CreateText(card.rectTransform, "SideLbl", "PLAY WITH", 18, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(sideLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, 88f), new Vector2(220f, 34f));
-            var swatBtn = CreateButton(card.rectTransform, "SideSwatBtn", "SWAT (BLUE)", new Vector2(-30f, 88f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Swat; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
-            var hostBtn = CreateButton(card.rectTransform, "SideHostileBtn", "HOSTILE (RED)", new Vector2(240f, 88f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Hostile; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
+            SetRect(sideLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-345f, 162f), new Vector2(220f, 34f));
+            var swatBtn = CreateButton(card.rectTransform, "SideSwatBtn", "SWAT (BLUE)", new Vector2(-75f, 162f), new Vector2(250f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Swat; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary); });
+            var hostBtn = CreateButton(card.rectTransform, "SideHostileBtn", "HOSTILE (RED)", new Vector2(205f, 162f), new Vector2(250f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Hostile; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary); });
             _sideSwatBtnImg = swatBtn.GetComponent<UnityEngine.UI.Image>();
             _sideHostileBtnImg = hostBtn.GetComponent<UnityEngine.UI.Image>();
 
             // Row 3: Arena Map (Hangar Depot vs Wide Desert Compound)
             TMP_Text mapLbl = CreateText(card.rectTransform, "MapLbl", "ARENA MAP", 18, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(mapLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, 22f), new Vector2(220f, 34f));
-            var depotBtn = CreateButton(card.rectTransform, "MapDepotBtn", "HANGAR DEPOT", new Vector2(-30f, 22f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftMap = 0; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
-            var desertBtn = CreateButton(card.rectTransform, "MapDesertBtn", "DESERT WIDE", new Vector2(240f, 22f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftMap = 1; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
+            SetRect(mapLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-345f, 100f), new Vector2(220f, 34f));
+            var depotBtn = CreateButton(card.rectTransform, "MapDepotBtn", "HANGAR DEPOT", new Vector2(-75f, 100f), new Vector2(250f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftMap = 0; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary); });
+            var desertBtn = CreateButton(card.rectTransform, "MapDesertBtn", "DESERT WIDE", new Vector2(205f, 100f), new Vector2(250f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftMap = 1; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary); });
             _mapDepotBtnImg = depotBtn.GetComponent<UnityEngine.UI.Image>();
             _mapDesertBtnImg = desertBtn.GetComponent<UnityEngine.UI.Image>();
 
             // Row 4: Match Timer
             TMP_Text timeLbl = CreateText(card.rectTransform, "TimeLbl", "MATCH TIMER", 18, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(timeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, -44f), new Vector2(220f, 34f));
+            SetRect(timeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-345f, 38f), new Vector2(220f, 34f));
             string[] timeNames = { "2 MIN", "3 MIN", "5 MIN", "8 MIN" };
             for (int i = 0; i < 4; i++)
             {
                 float dur = _timerOptions[i];
-                var tb = CreateButton(card.rectTransform, $"TimerBtn_{i}", timeNames[i], new Vector2(-95f + i * 124f, -44f), new Vector2(112f, 48f), () =>
+                var tb = CreateButton(card.rectTransform, $"TimerBtn_{i}", timeNames[i], new Vector2(-132f + i * 136f, 38f), new Vector2(124f, 46f), () =>
                 {
                     AudioManager.Instance?.PlayUiClick();
                     _draftDuration = dur;
-                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap);
+                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary);
                 });
                 _timerBtnImgs[i] = tb.GetComponent<UnityEngine.UI.Image>();
             }
 
+            // Row 5: Armory Library — Primary Weapon (Selected Pre-Match)
+            TMP_Text primLbl = CreateText(card.rectTransform, "PrimaryLibLbl", "PRIMARY LIBRARY", 18, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(primLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-345f, -32f), new Vector2(220f, 34f));
+            string[] primNames = { "HK416 RIFLE", "AK-47 HEAVY", "SPECTRE SMG", "AWP SNIPER" };
+            for (int i = 0; i < 4; i++)
+            {
+                int idx = i;
+                var pb = CreateButton(card.rectTransform, $"PrimaryBtn_{i}", primNames[i], new Vector2(-120f + i * 158f, -32f), new Vector2(148f, 48f), () =>
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    _draftPrimary = idx;
+                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary);
+                });
+                _primaryBtnImgs[i] = pb.GetComponent<UnityEngine.UI.Image>();
+            }
+
+            // Row 6: Armory Library — Sidearm Pistol
+            TMP_Text secLbl = CreateText(card.rectTransform, "SidearmLibLbl", "SIDEARM PISTOL", 18, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(secLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-345f, -94f), new Vector2(220f, 34f));
+            string[] secNames = { "M1911 TACTICAL", "DESERT EAGLE" };
+            for (int i = 0; i < 2; i++)
+            {
+                int idx = i;
+                var sb = CreateButton(card.rectTransform, $"SecondaryBtn_{i}", secNames[i], new Vector2(-75f + i * 280f, -94f), new Vector2(250f, 48f), () =>
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    _draftSecondary = idx;
+                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary);
+                });
+                _secondaryBtnImgs[i] = sb.GetComponent<UnityEngine.UI.Image>();
+            }
+
+            _armoryStatText = CreateText(card.rectTransform, "ArmoryStatLine", "", 14, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_armoryStatText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -142f), new Vector2(980f, 28f));
+
             // Big Start Match Button (tappable on Phone & PC!)
-            var playBtn = CreateButton(card.rectTransform, "StartMatchBtn", "PLAY  —  START MATCH", new Vector2(0f, -158f), new Vector2(460f, 74f), () =>
+            var playBtn = CreateButton(card.rectTransform, "StartMatchBtn", "PLAY  —  START MATCH", new Vector2(0f, -216f), new Vector2(460f, 70f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
-                GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap);
+                GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary);
                 GameLoop.Instance?.BeginMatchFromLobby();
             });
             var playImg = playBtn.GetComponent<UnityEngine.UI.Image>();
@@ -663,7 +717,7 @@ namespace StrikeZone
                 _titlePromptText.outlineWidth = 0f;
             }
 
-            CreateArabicCredit(card.rectTransform, new Vector2(0f, -245f), 20);
+            CreateArabicCredit(card.rectTransform, new Vector2(0f, -296f), 20);
         }
 
         private void RefreshTitleLobbyVisuals()
@@ -674,6 +728,8 @@ namespace StrikeZone
                 _draftSide = GameLoop.Instance.PlayerTeam;
                 _draftDuration = GameLoop.Instance.SelectedDurationSeconds;
                 _draftMap = GameLoop.Instance.SelectedMapIndex;
+                _draftPrimary = GameLoop.Instance.SelectedPrimaryIndex;
+                _draftSecondary = GameLoop.Instance.SelectedSecondaryIndex;
             }
             if (_modeTdmBtnImg != null) _modeTdmBtnImg.color = _draftMode == GameModeType.TeamDeathmatch ? Palette.Accent : Palette.PanelMid;
             if (_modeZombieBtnImg != null) _modeZombieBtnImg.color = _draftMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.PanelMid;
@@ -685,6 +741,28 @@ namespace StrikeZone
             {
                 if (_timerBtnImgs[i] != null)
                     _timerBtnImgs[i].color = Mathf.Abs(_draftDuration - _timerOptions[i]) < 5f ? Palette.Accent : Palette.PanelMid;
+            }
+            for (int i = 0; i < _primaryBtnImgs.Length; i++)
+            {
+                if (_primaryBtnImgs[i] != null)
+                    _primaryBtnImgs[i].color = _draftPrimary == i ? Palette.Accent : Palette.PanelMid;
+            }
+            for (int i = 0; i < _secondaryBtnImgs.Length; i++)
+            {
+                if (_secondaryBtnImgs[i] != null)
+                    _secondaryBtnImgs[i].color = _draftSecondary == i ? Palette.Accent : Palette.PanelMid;
+            }
+            if (_armoryStatText != null)
+            {
+                string primDesc = _draftPrimary switch
+                {
+                    1 => "AK-47 (DMG 38 • AUTO • 1.4x SCOPE)",
+                    2 => "SPECTRE SMG (HIGH RPM • 1.4x SCOPE)",
+                    3 => "AWP SNIPER (DMG 120 • 3.4x LONG SCOPE)",
+                    _ => "HK416 (BALANCED AUTO • 1.5x SCOPE)"
+                };
+                string secDesc = _draftSecondary == 1 ? "DESERT EAGLE" : "M1911";
+                _armoryStatText.text = $"LOADOUT:  {primDesc}   +   {secDesc}   +   3 FRAGS";
             }
         }
 
@@ -701,9 +779,8 @@ namespace StrikeZone
             // Mobile Touch Root (placed behind top/bottom interactive HUD buttons)
             BuildMobileTouchOverlay(rt);
 
-            // Top-Left Instant Utility Buttons (Buy & Pause — 0ms response on touch down)
+            // Top-Left Instant Utility Button (Pause — 0ms response on touch down)
             CreateInstantAnchoredButton(rt, "TopPauseBtn", "II PAUSE", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(96f, -48f), new Vector2(128f, 48f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.Pause(); });
-            CreateInstantAnchoredButton(rt, "TopBuyBtn", "$ BUY", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(236f, -48f), new Vector2(128f, 48f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ToggleBuyMenu(); });
 
             // Top Center Scoreboard
             var topBar = CreatePanel(rt, "TopScoreboard", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(650f, 78f), Palette.PanelDark);
@@ -741,8 +818,8 @@ namespace StrikeZone
             // Bottom-Right Weapon, Ammo & Quick Swap Buttons
             var ammoBox = CreatePanel(rt, "AmmoPanel", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-32f, 28f), new Vector2(360f, 110f), Palette.PanelDark);
             ammoBox.rectTransform.pivot = new Vector2(1f, 0f);
-            _cashText = CreateText(ammoBox.rectTransform, "CashText", "$800", 26, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(_cashText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(90f, -28f), new Vector2(150f, 34f));
+            _killsBadgeText = CreateText(ammoBox.rectTransform, "KillsBadgeText", "KILLS: 0", 22, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(_killsBadgeText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(90f, -28f), new Vector2(150f, 34f));
             _ammoText = CreateText(ammoBox.rectTransform, "AmmoText", "30 / 90", 34, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
             SetRect(_ammoText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-105f, -30f), new Vector2(170f, 40f));
             _weaponNameText = CreateText(ammoBox.rectTransform, "WeaponName", "[1] HK416 TACTICAL", 18, Palette.TextLight, TextAlignmentOptions.Right, FontStyles.Bold);
@@ -761,13 +838,52 @@ namespace StrikeZone
             _killFeedText = CreateText(kfBg.rectTransform, "KillFeedText", "MATCH LIVE — ENGAGE HOSTILES", 16, Palette.TextLight, TextAlignmentOptions.TopRight, FontStyles.Normal);
             SetRect(_killFeedText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(396f, 108f));
 
-            // Dynamic Crosshair + Hitmarker
+            // Circular Sniper Optical Scope Lens & Hairline Reticle (active when AWP zoomed)
+            _sniperScopeOverlay = new GameObject("SniperScopeOverlay");
+            RectTransform srt = _sniperScopeOverlay.AddComponent<RectTransform>();
+            srt.SetParent(rt, false);
+            srt.anchorMin = Vector2.zero;
+            srt.anchorMax = Vector2.one;
+            srt.offsetMin = Vector2.zero;
+            srt.offsetMax = Vector2.zero;
+            srt.SetAsFirstSibling();
+
+            Color maskCol = new Color(0.01f, 0.015f, 0.02f, 0.97f);
+            var scopeLensMask = CreateSpriteImg(srt, "ScopeCircleMask", _scopeMaskSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1100f, 1100f), maskCol);
+            scopeLensMask.raycastTarget = false;
+            CreatePanel(srt, "ScopeSideL", new Vector2(0f, 0f), new Vector2(0.5f, 1f), new Vector2(-548f, 0f), Vector2.zero, maskCol).raycastTarget = false;
+            CreatePanel(srt, "ScopeSideR", new Vector2(0.5f, 0f), new Vector2(1f, 1f), new Vector2(548f, 0f), Vector2.zero, maskCol).raycastTarget = false;
+            var scopeSideL = srt.Find("ScopeSideL").GetComponent<RectTransform>();
+            scopeSideL.anchorMin = new Vector2(0f, 0f); scopeSideL.anchorMax = new Vector2(0.5f, 1f);
+            scopeSideL.offsetMin = Vector2.zero; scopeSideL.offsetMax = new Vector2(-550f, 0f);
+            var scopeSideR = srt.Find("ScopeSideR").GetComponent<RectTransform>();
+            scopeSideR.anchorMin = new Vector2(0.5f, 0f); scopeSideR.anchorMax = new Vector2(1f, 1f);
+            scopeSideR.offsetMin = new Vector2(550f, 0f); scopeSideR.offsetMax = Vector2.zero;
+
+            CreatePanel(srt, "ScopeLineH", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(920f, 2f), new Color(0f, 0f, 0f, 0.88f)).raycastTarget = false;
+            CreatePanel(srt, "ScopeLineV", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(2f, 920f), new Color(0f, 0f, 0f, 0.88f)).raycastTarget = false;
+            for (int tick = -2; tick <= 2; tick++)
+            {
+                if (tick == 0) continue;
+                CreatePanel(srt, $"MilH_{tick}", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(tick * 70f, 0f), new Vector2(2f, 14f), new Color(0f, 0f, 0f, 0.85f)).raycastTarget = false;
+                CreatePanel(srt, $"MilV_{tick}", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, tick * 70f), new Vector2(14f, 2f), new Color(0f, 0f, 0f, 0.85f)).raycastTarget = false;
+            }
+            var scopeDot = CreateSpriteImg(srt, "ScopeCenterDot", LoadTouchSprite("KnobCircle"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(8f, 8f), Palette.DangerRed);
+            scopeDot.raycastTarget = false;
+            _sniperScopeOverlay.SetActive(false);
+
+            // Dynamic Crosshair + ADS Center Red-Dot + Hitmarker
             GameObject xhair = new GameObject("Crosshair");
             RectTransform xrt = xhair.AddComponent<RectTransform>();
             xrt.SetParent(rt, false);
             xrt.anchorMin = new Vector2(0.5f, 0.5f);
             xrt.anchorMax = new Vector2(0.5f, 0.5f);
             xrt.sizeDelta = new Vector2(80f, 80f);
+
+            var adsDot = CreateSpriteImg(xrt, "AdsRedDot", LoadTouchSprite("KnobCircle"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f), Palette.DangerRed);
+            adsDot.raycastTarget = false;
+            _adsCenterDot = adsDot.gameObject;
+            _adsCenterDot.SetActive(false);
 
             Vector2[] sizes = { new Vector2(2f, 10f), new Vector2(2f, 10f), new Vector2(10f, 2f), new Vector2(10f, 2f) };
             for (int i = 0; i < 4; i++)
@@ -881,6 +997,32 @@ namespace StrikeZone
             return _whiteSprite;
         }
 
+        private static Sprite BuildCircularScopeMaskSprite(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color32[] cols = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            float innerR = half * 0.82f;
+            float ringOuter = half * 0.85f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - half;
+                    float dy = y - half;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    byte a = 0;
+                    if (d >= ringOuter) a = 255;
+                    else if (d >= innerR) a = (byte)Mathf.RoundToInt(Mathf.Clamp01((d - innerR) / (ringOuter - innerR)) * 255f);
+                    cols[y * size + x] = new Color32(255, 255, 255, a);
+                }
+            }
+            tex.SetPixels32(cols);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
         private UnityEngine.UI.Image CreateSpriteImg(RectTransform parent, string name, Sprite sprite, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size, Color color)
         {
             GameObject go = new GameObject(name);
@@ -911,28 +1053,6 @@ namespace StrikeZone
             TMP_Text lbl = CreateText(bg.rectTransform, "Indicator", "", 12, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(lbl.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             return lbl;
-        }
-
-        private void BuildBuyMenu(RectTransform root)
-        {
-            var bg = CreatePanel(root, "BuyMenuPanel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(740f, 620f), Palette.PanelDark);
-            _buyPanel = bg.gameObject;
-
-            TMP_Text header = CreateText(bg.rectTransform, "BuyHeader", "TACTICAL ARMORY  [B]", 32, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(header.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(640f, 44f));
-
-            _buyCashText = CreateText(bg.rectTransform, "BuyCash", "AVAILABLE CASH: $800", 22, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_buyCashText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -82f), new Vector2(500f, 32f));
-
-            CreateButton(bg.rectTransform, "BuyAK", "VANGUARD AK-47 (WOOD)  —  $2,500", new Vector2(0f, 165f), new Vector2(580f, 46f), () => TryBuyWeapon(WeaponConfig.CreateHeavyRifle()));
-            CreateButton(bg.rectTransform, "BuySMG", "SPECTRE SUPPRESSED SMG  —  $1,400", new Vector2(0f, 110f), new Vector2(580f, 46f), () => TryBuyWeapon(WeaponConfig.CreateCompactSmg()));
-            CreateButton(bg.rectTransform, "BuyAWP", "PHANTOM AWP SNIPER (SCOPE)  —  $3,600", new Vector2(0f, 55f), new Vector2(580f, 46f), () => TryBuyWeapon(WeaponConfig.CreateSniperAwp()));
-            CreateButton(bg.rectTransform, "BuyDeagle", "GOLDEN DESERT EAGLE  —  $700", new Vector2(0f, 0f), new Vector2(580f, 46f), () => TryBuyWeapon(WeaponConfig.CreateDesertEagle()));
-            CreateButton(bg.rectTransform, "BuyGrenade", "HE FRAG GRENADES (+2)  —  $300", new Vector2(0f, -55f), new Vector2(580f, 46f), TryBuyGrenades);
-            CreateButton(bg.rectTransform, "BuyArmor", "KEVLAR ARMOR (+50 AP)  —  $650", new Vector2(0f, -110f), new Vector2(580f, 46f), TryBuyArmor);
-            CreateButton(bg.rectTransform, "BuyMedAmmo", "MEDKIT + FULL AMMO  —  $300", new Vector2(0f, -165f), new Vector2(580f, 46f), TryBuySupply);
-            CreateButton(bg.rectTransform, "CloseBuy", "CLOSE  [B]", new Vector2(0f, -245f), new Vector2(260f, 46f), () => GameLoop.Instance?.SetBuyMenu(false));
-            _buyPanel.SetActive(false);
         }
 
         private void BuildPauseMenu(RectTransform root)
@@ -988,61 +1108,6 @@ namespace StrikeZone
             CreateButton(card.rectTransform, "EndTitleBtn", "MAIN TITLE", new Vector2(150f, -168f), new Vector2(260f, 54f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ReturnToTitle(); });
 
             _endPanel.SetActive(false);
-        }
-
-        private void TryBuyWeapon(WeaponConfig cfg)
-        {
-            if (GameLoop.Instance == null || GameLoop.Instance.Player == null) return;
-            if (!GameLoop.Instance.TrySpendCash(cfg.cost))
-            {
-                ShowFloatingPopup("INSUFFICIENT CASH", Palette.DangerRed);
-                return;
-            }
-            GameLoop.Instance.Player.Arsenal.EquipWeaponConfig(cfg, true);
-            AudioManager.Instance?.PlayBuyConfirm();
-            ShowFloatingPopup($"EQUIPPED {cfg.displayName}", Palette.HealthGreen);
-            GameLoop.Instance.SetBuyMenu(false);
-        }
-
-        private void TryBuyGrenades()
-        {
-            if (GameLoop.Instance == null || GameLoop.Instance.Player == null) return;
-            if (!GameLoop.Instance.TrySpendCash(300))
-            {
-                ShowFloatingPopup("INSUFFICIENT CASH", Palette.DangerRed);
-                return;
-            }
-            GameLoop.Instance.Player.Arsenal?.AddGrenades(2);
-            AudioManager.Instance?.PlayBuyConfirm();
-            ShowFloatingPopup("+2 HE FRAG GRENADES", Palette.Accent);
-        }
-
-        private void TryBuyArmor()
-        {
-            if (GameLoop.Instance == null || GameLoop.Instance.Player == null) return;
-            if (GameLoop.Instance.Player.Armor >= GameLoop.Instance.Player.MaxArmor) return;
-            if (!GameLoop.Instance.TrySpendCash(650))
-            {
-                ShowFloatingPopup("INSUFFICIENT CASH", Palette.DangerRed);
-                return;
-            }
-            GameLoop.Instance.Player.AddArmor(50);
-            AudioManager.Instance?.PlayBuyConfirm();
-            ShowFloatingPopup("+50 KEVLAR ARMOR", Palette.ArmorBlue);
-        }
-
-        private void TryBuySupply()
-        {
-            if (GameLoop.Instance == null || GameLoop.Instance.Player == null) return;
-            if (!GameLoop.Instance.TrySpendCash(300))
-            {
-                ShowFloatingPopup("INSUFFICIENT CASH", Palette.DangerRed);
-                return;
-            }
-            GameLoop.Instance.Player.HealFull();
-            GameLoop.Instance.Player.Arsenal.RefillAllAmmo();
-            AudioManager.Instance?.PlayBuyConfirm();
-            ShowFloatingPopup("FULL HEALTH & AMMO", Palette.HealthGreen);
         }
 
         private UnityEngine.UI.Image CreatePanel(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 size, Color color)

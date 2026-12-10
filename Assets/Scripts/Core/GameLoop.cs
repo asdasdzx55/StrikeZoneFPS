@@ -53,13 +53,14 @@ namespace StrikeZone
         public TeamSide PlayerTeam { get; private set; } = TeamSide.Swat;
         public float SelectedDurationSeconds { get; private set; } = 180f;
         public int SelectedMapIndex { get; private set; }
+        public int SelectedPrimaryIndex { get; private set; }
+        public int SelectedSecondaryIndex { get; private set; }
         public int ZombieWave { get; private set; } = 1;
         public int ZombieKills { get; private set; }
         public int ZombieScore { get; private set; }
 
         public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost" };
 
-        public bool BuyMenuOpen { get; private set; }
         public bool LastMatchWon { get; private set; }
 
         public int SwatScore { get; private set; }
@@ -82,7 +83,6 @@ namespace StrikeZone
         public event Action<GameState> StateChanged;
         public event Action ScoresChanged;
         public event Action<KillFeedEntry> KillLogged;
-        public event Action<bool> BuyMenuToggled;
         public event Action<string, Color> FloatingBannerRequested;
         public event Action<PlayerFPSController> PlayerRegistered;
         public event Action LobbyOptionsChanged;
@@ -103,6 +103,8 @@ namespace StrikeZone
             PlayerTeam = savedTeam == (int)TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
             SelectedDurationSeconds = PlayerPrefs.GetFloat("StrikeZone_Duration", matchDurationSeconds);
             SelectedMapIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Map", 0), 0, MapSceneNames.Length - 1);
+            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 0), 0, 3);
+            SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 1);
             MatchTimeRemaining = SelectedDurationSeconds;
             PlayerCash = startingCash;
         }
@@ -117,19 +119,43 @@ namespace StrikeZone
             }
         }
 
-        public void SetLobbyOptions(GameModeType mode, TeamSide team, float durationSeconds, int mapIndex = -1)
+        public void SetLobbyOptions(GameModeType mode, TeamSide team, float durationSeconds, int mapIndex = -1, int primaryIndex = -1, int secondaryIndex = -1)
         {
             SelectedMode = mode;
             PlayerTeam = team == TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
             SelectedDurationSeconds = Mathf.Clamp(durationSeconds, 60f, 600f);
             if (mapIndex >= 0 && mapIndex < MapSceneNames.Length)
                 SelectedMapIndex = mapIndex;
+            if (primaryIndex >= 0 && primaryIndex <= 3)
+                SelectedPrimaryIndex = primaryIndex;
+            if (secondaryIndex >= 0 && secondaryIndex <= 1)
+                SelectedSecondaryIndex = secondaryIndex;
             MatchTimeRemaining = SelectedDurationSeconds;
             PlayerPrefs.SetInt("StrikeZone_Mode", (int)SelectedMode);
             PlayerPrefs.SetInt("StrikeZone_Team", (int)PlayerTeam);
             PlayerPrefs.SetFloat("StrikeZone_Duration", SelectedDurationSeconds);
             PlayerPrefs.SetInt("StrikeZone_Map", SelectedMapIndex);
+            PlayerPrefs.SetInt("StrikeZone_Primary", SelectedPrimaryIndex);
+            PlayerPrefs.SetInt("StrikeZone_Secondary", SelectedSecondaryIndex);
             LobbyOptionsChanged?.Invoke();
+        }
+
+        public WeaponConfig CreateSelectedPrimary()
+        {
+            return SelectedPrimaryIndex switch
+            {
+                1 => WeaponConfig.CreateHeavyRifle(),
+                2 => WeaponConfig.CreateCompactSmg(),
+                3 => WeaponConfig.CreateSniperAwp(),
+                _ => WeaponConfig.CreateHK416()
+            };
+        }
+
+        public WeaponConfig CreateSelectedSecondary()
+        {
+            return SelectedSecondaryIndex == 1
+                ? WeaponConfig.CreateDesertEagle()
+                : WeaponConfig.CreateM1911();
         }
 
         public void BeginMatchFromLobby()
@@ -179,10 +205,9 @@ namespace StrikeZone
             PlayerDeaths = 0;
             ShotsFired = 0;
             ShotsHit = 0;
-            PlayerCash = SelectedMode == GameModeType.ZombieSurvival ? Mathf.Max(startingCash, 1600) : startingCash;
+            PlayerCash = startingCash;
             MatchTimeRemaining = SelectedDurationSeconds;
             KillFeed.Clear();
-            SetBuyMenu(false);
 
             ConfigureSceneForMatch();
             SetState(GameState.Playing);
@@ -197,7 +222,10 @@ namespace StrikeZone
         private void ConfigureSceneForMatch()
         {
             if (Player != null)
+            {
                 Player.ConfigureForMatch(PlayerTeam);
+                Player.Arsenal?.ApplyLoadout(CreateSelectedPrimary(), CreateSelectedSecondary());
+            }
 
             var bots = SoldierBot.ActiveBots;
             if (SelectedMode == GameModeType.ZombieSurvival)
@@ -246,7 +274,6 @@ namespace StrikeZone
         public void Pause()
         {
             if (State != GameState.Playing) return;
-            SetBuyMenu(false);
             Time.timeScale = 0f;
             SetState(GameState.Paused);
         }
@@ -258,26 +285,12 @@ namespace StrikeZone
             SetState(GameState.Playing);
         }
 
-        public void ToggleBuyMenu()
-        {
-            if (State != GameState.Playing) return;
-            SetBuyMenu(!BuyMenuOpen);
-        }
-
-        public void SetBuyMenu(bool open)
-        {
-            BuyMenuOpen = open && State == GameState.Playing;
-            BuyMenuToggled?.Invoke(BuyMenuOpen);
-            UpdateCursorLock();
-        }
-
         public void ForceWin() => EndMatch(true);
         public void ForceLose() => EndMatch(false);
 
         public void EndMatch(bool won)
         {
             if (State == GameState.Ended) return;
-            SetBuyMenu(false);
             Time.timeScale = 1f;
             LastMatchWon = won;
             SetState(GameState.Ended);
@@ -290,7 +303,6 @@ namespace StrikeZone
         public void RestartMatch()
         {
             Time.timeScale = 1f;
-            BuyMenuOpen = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -303,14 +315,6 @@ namespace StrikeZone
 
         public void RecordShotFired() => ShotsFired++;
         public void RecordShotHit() => ShotsHit++;
-
-        public bool TrySpendCash(int amount)
-        {
-            if (PlayerCash < amount) return false;
-            PlayerCash -= amount;
-            ScoresChanged?.Invoke();
-            return true;
-        }
 
         public void RegisterKill(TeamSide killerTeam, string killerName, string victimName, string weaponName, bool headshot, bool killerIsPlayer, bool victimIsPlayer)
         {
@@ -331,9 +335,7 @@ namespace StrikeZone
             {
                 PlayerKills++;
                 if (headshot) PlayerHeadshots++;
-                int bounty = headshot ? 450 : 300;
-                PlayerCash += bounty;
-                FloatingBannerRequested?.Invoke(headshot ? $"HEADSHOT +${bounty}" : $"ELIMINATED +${bounty}", headshot ? Palette.Accent : Palette.HealthGreen);
+                FloatingBannerRequested?.Invoke(headshot ? "HEADSHOT +225 PTS" : "ELIMINATED +150 PTS", headshot ? Palette.Accent : Palette.HealthGreen);
             }
 
             if (victimIsPlayer)
@@ -397,7 +399,7 @@ namespace StrikeZone
 
         private void UpdateCursorLock()
         {
-            bool lockCursor = State == GameState.Playing && !BuyMenuOpen;
+            bool lockCursor = State == GameState.Playing;
             Cursor.lockState = lockCursor ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !lockCursor;
         }

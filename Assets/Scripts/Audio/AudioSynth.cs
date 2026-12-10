@@ -129,24 +129,92 @@ namespace StrikeZone
             return BuildClip("SynthBodyHit", data);
         }
 
-        public static AudioClip CreateZombieGrowl()
+        public static AudioClip CreateZombieGrowl(int variant = 0)
         {
-            float duration = 0.28f;
+            float duration = variant == 0 ? 0.62f : 0.78f;
             int count = Mathf.CeilToInt(SampleRate * duration);
             float[] data = new float[count];
-            System.Random rng = new System.Random(101);
+            System.Random rng = new System.Random(101 + variant * 37);
+            float p = 0f, pSub = 0f, lp = 0f;
+            float baseHz = variant == 0 ? 112f : 86f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                float wobble = Mathf.Sin(t * 26f) * 9f;
+                float freq = Mathf.Lerp(baseHz, baseHz * 0.58f, t) + wobble;
+                p += (2f * Mathf.PI * freq) / SampleRate;
+                pSub += (2f * Mathf.PI * freq * 0.5f) / SampleRate;
+                float grit = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + 0.16f * (grit - lp);
+                float rasp = Mathf.Sign(Mathf.Sin(p)) * 0.35f + Mathf.Sin(p) * 0.35f + Mathf.Sin(pSub) * 0.3f;
+                float formant = 0.6f + 0.4f * Mathf.Sin(t * Mathf.PI * 3f);
+                float env = Envelope(i, count) * Mathf.Sin(t * Mathf.PI);
+                data[i] = Mathf.Clamp((rasp * 0.58f + lp * 0.42f) * formant * env * 0.72f, -0.95f, 0.95f);
+            }
+            return BuildClip($"SynthZombieGrowl_{variant}", data);
+        }
+
+        public static AudioClip CreateBossZombieRoar()
+        {
+            float duration = 1.05f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(404);
+            float p = 0f, pSub = 0f, lp = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                float freq = Mathf.Lerp(78f, 38f, t) + Mathf.Sin(t * 34f) * 6f;
+                p += (2f * Mathf.PI * freq) / SampleRate;
+                pSub += (2f * Mathf.PI * freq * 0.5f) / SampleRate;
+                float grit = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + 0.14f * (grit - lp);
+                float raw = (float)System.Math.Tanh(Mathf.Sin(p) * 2.4f) * 0.5f + Mathf.Sin(pSub) * 0.4f + lp * 0.45f;
+                float env = Envelope(i, count) * Mathf.Pow(Mathf.Sin(t * Mathf.PI), 0.7f);
+                data[i] = Mathf.Clamp(raw * env * 0.85f, -0.95f, 0.95f);
+            }
+            return BuildClip("SynthBossZombieRoar", data);
+        }
+
+        public static AudioClip CreateZombieAttackBite()
+        {
+            float duration = 0.34f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(313);
             float p = 0f, lp = 0f;
             for (int i = 0; i < count; i++)
             {
                 float t = (float)i / count;
-                float freq = Mathf.Lerp(125f, 68f, t);
+                float freq = Mathf.Lerp(210f, 75f, t);
                 p += (2f * Mathf.PI * freq) / SampleRate;
                 float grit = (float)(rng.NextDouble() * 2.0 - 1.0);
-                lp = lp + 0.14f * (grit - lp);
-                float env = Envelope(i, count) * Mathf.Sin(t * Mathf.PI);
-                data[i] = (Mathf.Sin(p) * 0.55f + lp * 0.45f) * env * 0.65f;
+                lp = lp + 0.28f * (grit - lp);
+                float snap = t < 0.22f ? Mathf.Exp(-24f * t) * 0.4f : 0f;
+                float env = Envelope(i, count) * Mathf.Exp(-3.2f * t);
+                data[i] = Mathf.Clamp(((float)System.Math.Tanh(Mathf.Sin(p) * 2f) * 0.5f + lp * 0.55f + snap) * env * 0.78f, -0.95f, 0.95f);
             }
-            return BuildClip("SynthZombieGrowl", data);
+            return BuildClip("SynthZombieAttack", data);
+        }
+
+        public static AudioClip CreateZombieDeathGroan()
+        {
+            float duration = 0.75f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(515);
+            float p = 0f, lp = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                float freq = Mathf.Lerp(135f, 44f, t);
+                p += (2f * Mathf.PI * freq) / SampleRate;
+                float grit = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + 0.12f * (grit - lp);
+                float env = Envelope(i, count) * Mathf.Exp(-2.4f * t);
+                data[i] = Mathf.Clamp((Mathf.Sin(p) * 0.5f + lp * 0.5f) * env * 0.75f, -0.95f, 0.95f);
+            }
+            return BuildClip("SynthZombieDeath", data);
         }
 
         public static AudioClip CreateMilestoneSting(bool victory)

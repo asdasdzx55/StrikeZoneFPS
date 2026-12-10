@@ -4,7 +4,7 @@ namespace StrikeZone
 {
     /// <summary>
     /// Attached to the Animator GameObject of humanoid bots so both arms and hands
-    /// physically grip the HK416 rifle during Idle/Walk/Run instead of swinging at the sides.
+    /// physically grip the HK416 rifle with target aim-pitch, breathing sway, and firing recoil kick.
     /// </summary>
     public class SoldierWeaponIK : MonoBehaviour
     {
@@ -12,6 +12,10 @@ namespace StrikeZone
         private SoldierBot _bot;
         private Transform _rifleMount;
         private Transform _muzzlePoint;
+        private Transform _aimTarget;
+        private float _recoilKick;
+        private float _aimPitch;
+        private float _phaseSeed;
 
         public void Initialize(Animator anim, SoldierBot bot, Transform rifleMount, Transform muzzlePoint)
         {
@@ -19,7 +23,12 @@ namespace StrikeZone
             _bot = bot;
             _rifleMount = rifleMount;
             _muzzlePoint = muzzlePoint;
+            _phaseSeed = Mathf.Abs(GetInstanceID() % 100) * 0.13f;
         }
+
+        public void SetAimTarget(Transform target) => _aimTarget = target;
+
+        public void RecordShotRecoil() => _recoilKick = Mathf.Min(0.065f, _recoilKick + 0.032f);
 
         private void OnAnimatorIK(int layerIndex)
         {
@@ -43,14 +52,31 @@ namespace StrikeZone
                            ?? _anim.GetBoneTransform(HumanBodyBones.Chest);
             if (chest == null) return;
 
+            _recoilKick = Mathf.Lerp(_recoilKick, 0f, Time.deltaTime * 14f);
+
+            float targetPitch = 0f;
+            if (_aimTarget != null)
+            {
+                Vector3 toAim = (_aimTarget.position + Vector3.up * 1.15f) - chest.position;
+                float horiz = new Vector2(toAim.x, toAim.z).magnitude;
+                if (horiz > 0.5f)
+                    targetPitch = Mathf.Clamp(Mathf.Atan2(toAim.y, horiz), -0.42f, 0.42f);
+            }
+            _aimPitch = Mathf.Lerp(_aimPitch, targetPitch, Time.deltaTime * 10f);
+
             Transform root = _anim.transform;
             Vector3 charR = root.right;
             Vector3 charU = root.up;
             Vector3 charF = root.forward;
 
-            // Keep the rifle cleanly across the chest/right shoulder, synced to spine breathing/bob
-            Vector3 mountPos = chest.position + charR * 0.14f - charU * 0.08f + charF * 0.24f;
-            Vector3 aimDir = (charF - charR * 0.22f + charU * 0.03f).normalized;
+            float breath = Mathf.Sin(Time.time * 2.4f + _phaseSeed) * 0.008f;
+            Vector3 mountPos = chest.position
+                             + charR * 0.14f
+                             + charU * (-0.075f + breath + _recoilKick * 0.35f)
+                             + charF * (0.245f - _recoilKick);
+
+            float recoilPitchUp = _recoilKick * 3.8f;
+            Vector3 aimDir = (charF - charR * 0.20f + charU * (0.03f + Mathf.Sin(_aimPitch) + recoilPitchUp)).normalized;
 
             _rifleMount.position = mountPos;
             _rifleMount.rotation = Quaternion.LookRotation(aimDir, charU) * Quaternion.Euler(0f, -90f, 0f);

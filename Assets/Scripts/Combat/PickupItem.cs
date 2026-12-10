@@ -72,8 +72,9 @@ namespace StrikeZone
                 if (player.Arsenal != null)
                 {
                     player.Arsenal.AddReserveAmmo(30, 12);
+                    player.Arsenal.AddGrenades(1);
                     consumed = true;
-                    ShowFeedback("+AMMO PACK", Palette.Accent);
+                    ShowFeedback("+AMMO  +1 FRAG", Palette.Accent);
                 }
             }
 

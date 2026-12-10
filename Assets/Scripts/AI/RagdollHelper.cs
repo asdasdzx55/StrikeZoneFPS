@@ -117,11 +117,22 @@ namespace StrikeZone
 
             Vector3 dir = hitDirection.sqrMagnitude > 0.01f ? hitDirection.normalized : -transform.forward;
             if (_hipsRb != null)
-                _hipsRb.AddForce(dir * 42f + Vector3.up * 8f, ForceMode.Impulse);
+                _hipsRb.AddForce(dir * 62f + Vector3.up * 12f, ForceMode.Impulse);
             if (headshot && _headRb != null)
-                _headRb.AddForce(dir * 44f + Vector3.up * 10f, ForceMode.Impulse);
+                _headRb.AddForce(dir * 72f + Vector3.up * 16f, ForceMode.Impulse);
             else if (_chestRb != null)
-                _chestRb.AddForce(dir * 38f, ForceMode.Impulse);
+                _chestRb.AddForce(dir * 54f + Vector3.up * 6f, ForceMode.Impulse);
+        }
+
+        public void ApplyExplosionImpulse(Vector3 blastOrigin, float force, float radius)
+        {
+            if (!_built) return;
+            for (int i = 0; i < _bodies.Count; i++)
+            {
+                Rigidbody rb = _bodies[i];
+                if (rb != null && !rb.isKinematic)
+                    rb.AddExplosionForce(force, blastOrigin, radius, 1.35f, ForceMode.Impulse);
+            }
         }
 
         public void ResetRagdoll()
@@ -180,8 +191,8 @@ namespace StrikeZone
             Rigidbody rb = bone.gameObject.GetComponent<Rigidbody>();
             if (rb == null) rb = bone.gameObject.AddComponent<Rigidbody>();
             rb.mass = mass;
-            rb.linearDamping = 1.2f;
-            rb.angularDamping = 2.5f;
+            rb.linearDamping = 0.85f;
+            rb.angularDamping = 1.5f;
             float inv = 1f / Mathf.Max(0.001f, Mathf.Abs(bone.lossyScale.x));
             BoxCollider bc = bone.gameObject.AddComponent<BoxCollider>();
             bc.size = size * inv;
@@ -196,8 +207,8 @@ namespace StrikeZone
             Rigidbody rb = bone.gameObject.GetComponent<Rigidbody>();
             if (rb == null) rb = bone.gameObject.AddComponent<Rigidbody>();
             rb.mass = mass;
-            rb.linearDamping = 1.2f;
-            rb.angularDamping = 2.5f;
+            rb.linearDamping = 0.85f;
+            rb.angularDamping = 1.5f;
             float inv = 1f / Mathf.Max(0.001f, Mathf.Abs(bone.lossyScale.x));
             SphereCollider sc = bone.gameObject.AddComponent<SphereCollider>();
             sc.radius = radius * inv;
@@ -212,8 +223,8 @@ namespace StrikeZone
             Rigidbody rb = bone.gameObject.GetComponent<Rigidbody>();
             if (rb == null) rb = bone.gameObject.AddComponent<Rigidbody>();
             rb.mass = mass;
-            rb.linearDamping = 1.2f;
-            rb.angularDamping = 2.5f;
+            rb.linearDamping = 0.85f;
+            rb.angularDamping = 1.5f;
 
             float inv = 1f / Mathf.Max(0.001f, Mathf.Abs(bone.lossyScale.x));
             float localRadius = radius * inv;

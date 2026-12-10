@@ -28,17 +28,17 @@ namespace StrikeZone
             col.radius = 0.14f;
             PhysicsMaterial mat = new PhysicsMaterial("GrenadeBounce")
             {
-                bounciness = 0.45f,
-                dynamicFriction = 0.55f,
-                staticFriction = 0.6f,
+                bounciness = 0.52f,
+                dynamicFriction = 0.45f,
+                staticFriction = 0.5f,
                 bounceCombine = PhysicsMaterialCombine.Maximum
             };
             col.sharedMaterial = mat;
 
             Rigidbody rb = go.AddComponent<Rigidbody>();
-            rb.mass = 0.5f;
-            rb.linearDamping = 0.2f;
-            rb.angularDamping = 0.8f;
+            rb.mass = 0.45f;
+            rb.linearDamping = 0.14f;
+            rb.angularDamping = 0.65f;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.linearVelocity = velocity;
             rb.angularVelocity = new Vector3(9f, 4f, -7f);
@@ -127,9 +127,15 @@ namespace StrikeZone
                 float falloff = Mathf.Clamp01(1f - (dist / _blastRadius));
                 int dmg = Mathf.Max(28, Mathf.RoundToInt(_maxDamage * Mathf.Pow(falloff, 0.65f)));
                 Vector3 dir = toBot.sqrMagnitude > 0.001f ? toBot.normalized : Vector3.up;
-                b.TakeDamage(dmg, false, _ownerName, _ownerTeam, b.transform.position + Vector3.up * 1.1f, -dir, dir * 1.8f, _ownerIsPlayer, "HE GRENADE");
+                b.TakeDamage(dmg, false, _ownerName, _ownerTeam, b.transform.position + Vector3.up * 1.1f, -dir, dir * 2.4f, _ownerIsPlayer, "HE GRENADE");
                 anyHit = true;
             }
+
+            // Apply physical shockwave impulse to fallen ragdolls within blast radius
+            RagdollHelper[] ragdolls = FindObjectsByType<RagdollHelper>(FindObjectsSortMode.None);
+            for (int i = 0; i < ragdolls.Length; i++)
+                if (ragdolls[i] != null)
+                    ragdolls[i].ApplyExplosionImpulse(pos, 180f, _blastRadius * 1.45f);
 
             // Friendly shockwave shake + minor self-damage if player stood right on top of it
             PlayerFPSController player = GameLoop.Instance?.Player;
