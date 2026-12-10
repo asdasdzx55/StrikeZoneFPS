@@ -26,10 +26,13 @@ namespace StrikeZone
         private UnityEngine.UI.Image _sideSwatBtnImg;
         private UnityEngine.UI.Image _sideHostileBtnImg;
         private readonly UnityEngine.UI.Image[] _timerBtnImgs = new UnityEngine.UI.Image[4];
+        private UnityEngine.UI.Image _mapDepotBtnImg;
+        private UnityEngine.UI.Image _mapDesertBtnImg;
         private readonly float[] _timerOptions = { 120f, 180f, 300f, 480f };
         private GameModeType _draftMode = GameModeType.TeamDeathmatch;
         private TeamSide _draftSide = TeamSide.Swat;
         private float _draftDuration = 180f;
+        private int _draftMap;
 
         private GameObject _hudPanel;
         private TMP_Text _swatScoreText;
@@ -114,6 +117,7 @@ namespace StrikeZone
                 _draftMode = GameLoop.Instance.SelectedMode;
                 _draftSide = GameLoop.Instance.PlayerTeam;
                 _draftDuration = GameLoop.Instance.SelectedDurationSeconds;
+                _draftMap = GameLoop.Instance.SelectedMapIndex;
 
                 if (GameLoop.Instance.Player != null)
                     BindPlayer(GameLoop.Instance.Player);
@@ -515,18 +519,25 @@ namespace StrikeZone
         private void EnsureEventSystem()
         {
             EventSystem es = FindFirstObjectByType<EventSystem>();
+            InputSystemUIInputModule uiMod = null;
             if (es == null)
             {
                 GameObject esObj = new GameObject("EventSystem");
                 es = esObj.AddComponent<EventSystem>();
-                esObj.AddComponent<InputSystemUIInputModule>();
+                uiMod = esObj.AddComponent<InputSystemUIInputModule>();
             }
-            else if (es.GetComponent<InputSystemUIInputModule>() == null)
+            else
             {
-                var old = es.GetComponent<StandaloneInputModule>();
-                if (old != null) Destroy(old);
-                es.gameObject.AddComponent<InputSystemUIInputModule>();
+                uiMod = es.GetComponent<InputSystemUIInputModule>();
+                if (uiMod == null)
+                {
+                    var old = es.GetComponent<StandaloneInputModule>();
+                    if (old != null) Destroy(old);
+                    uiMod = es.gameObject.AddComponent<InputSystemUIInputModule>();
+                }
             }
+            if (uiMod != null)
+                uiMod.pointerBehavior = UIPointerBehavior.AllPointersAsIs;
         }
 
         private void BuildCanvasHierarchy()
@@ -570,57 +581,65 @@ namespace StrikeZone
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
 
-            var card = CreatePanel(rt, "TitleLobbyCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(920f, 640f), Palette.PanelDark);
+            var card = CreatePanel(rt, "TitleLobbyCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(940f, 700f), Palette.PanelDark);
             var accentTop = CreatePanel(card.rectTransform, "TitleAccentTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent);
             accentTop.raycastTarget = false;
             var accentBot = CreatePanel(card.rectTransform, "TitleAccentBot", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 2f), new Vector2(0f, 4f), Palette.Accent);
             accentBot.raycastTarget = false;
 
-            TMP_Text title = CreateText(card.rectTransform, "GameTitle", "STRIKE ZONE", 66, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(820f, 82f));
+            TMP_Text title = CreateText(card.rectTransform, "GameTitle", "STRIKE ZONE", 62, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -56f), new Vector2(820f, 74f));
 
-            TMP_Text sub = CreateText(card.rectTransform, "Subtitle", "SELECT MODE, SIDE & MATCH TIMER", 18, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
-            sub.characterSpacing = 4f;
-            SetRect(sub.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -118f), new Vector2(780f, 32f));
+            TMP_Text sub = CreateText(card.rectTransform, "Subtitle", "SELECT MODE, SIDE, ARENA & TIMER", 17, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            sub.characterSpacing = 3.5f;
+            SetRect(sub.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(780f, 28f));
 
             // Row 1: Game Mode (Team Match vs Zombie Survival)
             TMP_Text modeLbl = CreateText(card.rectTransform, "ModeLbl", "GAME MODE", 18, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(modeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, 118f), new Vector2(220f, 34f));
-            var tdmBtn = CreateButton(card.rectTransform, "ModeTdmBtn", "TEAM MATCH (CS)", new Vector2(-30f, 118f), new Vector2(250f, 52f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.TeamDeathmatch; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration); });
-            var zomBtn = CreateButton(card.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(240f, 118f), new Vector2(250f, 52f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.ZombieSurvival; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration); });
+            SetRect(modeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, 154f), new Vector2(220f, 34f));
+            var tdmBtn = CreateButton(card.rectTransform, "ModeTdmBtn", "TEAM MATCH (CS)", new Vector2(-30f, 154f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.TeamDeathmatch; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
+            var zomBtn = CreateButton(card.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(240f, 154f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.ZombieSurvival; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
             _modeTdmBtnImg = tdmBtn.GetComponent<UnityEngine.UI.Image>();
             _modeZombieBtnImg = zomBtn.GetComponent<UnityEngine.UI.Image>();
 
             // Row 2: Team Side (SWAT vs HOSTILE)
             TMP_Text sideLbl = CreateText(card.rectTransform, "SideLbl", "PLAY WITH", 18, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(sideLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, 44f), new Vector2(220f, 34f));
-            var swatBtn = CreateButton(card.rectTransform, "SideSwatBtn", "SWAT (BLUE)", new Vector2(-30f, 44f), new Vector2(250f, 52f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Swat; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration); });
-            var hostBtn = CreateButton(card.rectTransform, "SideHostileBtn", "HOSTILE (RED)", new Vector2(240f, 44f), new Vector2(250f, 52f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Hostile; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration); });
+            SetRect(sideLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, 88f), new Vector2(220f, 34f));
+            var swatBtn = CreateButton(card.rectTransform, "SideSwatBtn", "SWAT (BLUE)", new Vector2(-30f, 88f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Swat; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
+            var hostBtn = CreateButton(card.rectTransform, "SideHostileBtn", "HOSTILE (RED)", new Vector2(240f, 88f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Hostile; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
             _sideSwatBtnImg = swatBtn.GetComponent<UnityEngine.UI.Image>();
             _sideHostileBtnImg = hostBtn.GetComponent<UnityEngine.UI.Image>();
 
-            // Row 3: Match Timer
+            // Row 3: Arena Map (Hangar Depot vs Wide Desert Compound)
+            TMP_Text mapLbl = CreateText(card.rectTransform, "MapLbl", "ARENA MAP", 18, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(mapLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, 22f), new Vector2(220f, 34f));
+            var depotBtn = CreateButton(card.rectTransform, "MapDepotBtn", "HANGAR DEPOT", new Vector2(-30f, 22f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftMap = 0; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
+            var desertBtn = CreateButton(card.rectTransform, "MapDesertBtn", "DESERT WIDE", new Vector2(240f, 22f), new Vector2(250f, 50f), () => { AudioManager.Instance?.PlayUiClick(); _draftMap = 1; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap); });
+            _mapDepotBtnImg = depotBtn.GetComponent<UnityEngine.UI.Image>();
+            _mapDesertBtnImg = desertBtn.GetComponent<UnityEngine.UI.Image>();
+
+            // Row 4: Match Timer
             TMP_Text timeLbl = CreateText(card.rectTransform, "TimeLbl", "MATCH TIMER", 18, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(timeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, -30f), new Vector2(220f, 34f));
+            SetRect(timeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-280f, -44f), new Vector2(220f, 34f));
             string[] timeNames = { "2 MIN", "3 MIN", "5 MIN", "8 MIN" };
             for (int i = 0; i < 4; i++)
             {
                 float dur = _timerOptions[i];
-                var tb = CreateButton(card.rectTransform, $"TimerBtn_{i}", timeNames[i], new Vector2(-95f + i * 124f, -30f), new Vector2(112f, 48f), () =>
+                var tb = CreateButton(card.rectTransform, $"TimerBtn_{i}", timeNames[i], new Vector2(-95f + i * 124f, -44f), new Vector2(112f, 48f), () =>
                 {
                     AudioManager.Instance?.PlayUiClick();
                     _draftDuration = dur;
-                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration);
+                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap);
                 });
                 _timerBtnImgs[i] = tb.GetComponent<UnityEngine.UI.Image>();
             }
 
             // Big Start Match Button (tappable on Phone & PC!)
-            var playBtn = CreateButton(card.rectTransform, "StartMatchBtn", "PLAY  —  START MATCH", new Vector2(0f, -152f), new Vector2(460f, 76f), () =>
+            var playBtn = CreateButton(card.rectTransform, "StartMatchBtn", "PLAY  —  START MATCH", new Vector2(0f, -158f), new Vector2(460f, 74f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
-                GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration);
-                GameLoop.Instance?.StartRun();
+                GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap);
+                GameLoop.Instance?.BeginMatchFromLobby();
             });
             var playImg = playBtn.GetComponent<UnityEngine.UI.Image>();
             playImg.color = Palette.HealthGreen;
@@ -636,6 +655,8 @@ namespace StrikeZone
                 _titlePromptText.color = Palette.Shadow;
                 _titlePromptText.outlineWidth = 0f;
             }
+
+            CreateArabicCredit(card.rectTransform, new Vector2(0f, -245f), 20);
         }
 
         private void RefreshTitleLobbyVisuals()
@@ -645,11 +666,14 @@ namespace StrikeZone
                 _draftMode = GameLoop.Instance.SelectedMode;
                 _draftSide = GameLoop.Instance.PlayerTeam;
                 _draftDuration = GameLoop.Instance.SelectedDurationSeconds;
+                _draftMap = GameLoop.Instance.SelectedMapIndex;
             }
             if (_modeTdmBtnImg != null) _modeTdmBtnImg.color = _draftMode == GameModeType.TeamDeathmatch ? Palette.Accent : Palette.PanelMid;
             if (_modeZombieBtnImg != null) _modeZombieBtnImg.color = _draftMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.PanelMid;
             if (_sideSwatBtnImg != null) _sideSwatBtnImg.color = _draftSide == TeamSide.Swat ? Palette.ArmorBlue : Palette.PanelMid;
             if (_sideHostileBtnImg != null) _sideHostileBtnImg.color = _draftSide == TeamSide.Hostile ? Palette.DangerRed : Palette.PanelMid;
+            if (_mapDepotBtnImg != null) _mapDepotBtnImg.color = _draftMap == 0 ? Palette.Accent : Palette.PanelMid;
+            if (_mapDesertBtnImg != null) _mapDesertBtnImg.color = _draftMap == 1 ? Palette.DesertSand : Palette.PanelMid;
             for (int i = 0; i < _timerBtnImgs.Length; i++)
             {
                 if (_timerBtnImgs[i] != null)
@@ -670,9 +694,9 @@ namespace StrikeZone
             // Mobile Touch Root (placed behind top/bottom interactive HUD buttons)
             BuildMobileTouchOverlay(rt);
 
-            // Top-Left Quick Utility Buttons (Buy & Pause — great for both mobile & PC)
-            CreateAnchoredButton(rt, "TopPauseBtn", "II PAUSE", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(92f, -46f), new Vector2(120f, 44f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.Pause(); });
-            CreateAnchoredButton(rt, "TopBuyBtn", "$ BUY", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(224f, -46f), new Vector2(120f, 44f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ToggleBuyMenu(); });
+            // Top-Left Instant Utility Buttons (Buy & Pause — 0ms response on touch down)
+            CreateInstantAnchoredButton(rt, "TopPauseBtn", "II PAUSE", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(96f, -48f), new Vector2(128f, 48f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.Pause(); });
+            CreateInstantAnchoredButton(rt, "TopBuyBtn", "$ BUY", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(236f, -48f), new Vector2(128f, 48f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ToggleBuyMenu(); });
 
             // Top Center Scoreboard
             var topBar = CreatePanel(rt, "TopScoreboard", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(650f, 78f), Palette.PanelDark);
@@ -717,10 +741,10 @@ namespace StrikeZone
             _weaponNameText = CreateText(ammoBox.rectTransform, "WeaponName", "[1] HK416 TACTICAL", 18, Palette.TextLight, TextAlignmentOptions.Right, FontStyles.Bold);
             SetRect(_weaponNameText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-180f, 26f), new Vector2(320f, 28f));
 
-            // Tappable Weapon Slot Pills (bottom-center-right so both desktop & phone can tap to swap weapons)
-            CreateAnchoredButton(rt, "Slot1Btn", "1 RIFLE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-334f, 162f), new Vector2(104f, 38f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(0));
-            CreateAnchoredButton(rt, "Slot2Btn", "2 PISTOL", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-220f, 162f), new Vector2(110f, 38f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(1));
-            CreateAnchoredButton(rt, "Slot3Btn", "3 KNIFE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 162f), new Vector2(106f, 38f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(2));
+            // Instant-Tap Weapon Slot Pills (bottom-center-right so both desktop & phone swap instantaneously)
+            CreateInstantAnchoredButton(rt, "Slot1Btn", "1 RIFLE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-342f, 166f), new Vector2(108f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(0));
+            CreateInstantAnchoredButton(rt, "Slot2Btn", "2 PISTOL", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-224f, 166f), new Vector2(114f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(1));
+            CreateInstantAnchoredButton(rt, "Slot3Btn", "3 KNIFE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 166f), new Vector2(110f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(2));
 
             // Top-Right Kill Feed
             var kfBg = CreatePanel(rt, "KillFeedPanel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -24f), new Vector2(420f, 128f), Palette.PanelDark);
@@ -791,39 +815,39 @@ namespace StrikeZone
             mRt.offsetMax = Vector2.zero;
 
             // Right half invisible look zone (behind touch buttons)
-            var lookImg = CreatePanel(mRt, "TouchLookZone", new Vector2(0.35f, 0.0f), new Vector2(1f, 0.85f), Vector2.zero, Vector2.zero, new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0f));
+            var lookImg = CreatePanel(mRt, "TouchLookZone", new Vector2(0.32f, 0.0f), new Vector2(1f, 0.88f), Vector2.zero, Vector2.zero, new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0f));
             var lookPad = lookImg.gameObject.AddComponent<TouchControlPad>();
             lookPad.kind = TouchPadKind.LookZone;
 
-            // Left Virtual Joystick
-            var joyBg = CreatePanel(mRt, "VirtualJoystick", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(165f, 250f), new Vector2(180f, 180f), new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.55f));
-            var joyKnob = CreatePanel(joyBg.rectTransform, "JoystickKnob", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(78f, 78f), new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0.85f));
+            // Left Virtual Joystick (larger touch target)
+            var joyBg = CreatePanel(mRt, "VirtualJoystick", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(175f, 255f), new Vector2(204f, 204f), new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.55f));
+            var joyKnob = CreatePanel(joyBg.rectTransform, "JoystickKnob", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84f, 84f), new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0.88f));
             joyKnob.raycastTarget = false;
             var joyPad = joyBg.gameObject.AddComponent<TouchControlPad>();
             joyPad.kind = TouchPadKind.Joystick;
             joyPad.joystickKnob = joyKnob.rectTransform;
-            joyPad.joystickRadius = 68f;
+            joyPad.joystickRadius = 76f;
 
-            // Fire Button (Right side — supports drag-to-aim while firing!)
-            var fireBg = CreatePanel(mRt, "TouchFireBtn", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-155f, 290f), new Vector2(138f, 138f), new Color(Palette.DangerRed.r, Palette.DangerRed.g, Palette.DangerRed.b, 0.78f));
+            // Fire Button (Right side — larger hitbox + drag-to-aim while firing!)
+            var fireBg = CreatePanel(mRt, "TouchFireBtn", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-152f, 294f), new Vector2(154f, 154f), new Color(Palette.DangerRed.r, Palette.DangerRed.g, Palette.DangerRed.b, 0.82f));
             var firePad = fireBg.gameObject.AddComponent<TouchControlPad>();
             firePad.kind = TouchPadKind.FireButton;
-            TMP_Text fireTxt = CreateText(fireBg.rectTransform, "FireLbl", "FIRE", 26, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            TMP_Text fireTxt = CreateText(fireBg.rectTransform, "FireLbl", "FIRE", 28, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(fireTxt.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            // Reload, Jump, Crouch touch buttons
-            CreateAnchoredButton(mRt, "TouchReloadBtn", "RELOAD", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-320f, 265f), new Vector2(126f, 64f), () => MobileTouchInput.Instance?.TriggerReload());
-            CreateAnchoredButton(mRt, "TouchJumpBtn", "JUMP", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-320f, 345f), new Vector2(126f, 64f), () => MobileTouchInput.Instance?.TriggerJump());
-            var crouchBtn = CreateAnchoredButton(mRt, "TouchCrouchBtn", "CROUCH", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-155f, 415f), new Vector2(138f, 58f), () =>
+            // Instant-Response Reload, Jump, Crouch, Scope touch buttons (trigger on PointerDown!)
+            CreateInstantAnchoredButton(mRt, "TouchReloadBtn", "RELOAD", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-330f, 268f), new Vector2(138f, 70f), () => MobileTouchInput.Instance?.TriggerReload());
+            CreateInstantAnchoredButton(mRt, "TouchJumpBtn", "JUMP", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-330f, 352f), new Vector2(138f, 70f), () => MobileTouchInput.Instance?.TriggerJump());
+            var crouchImg = CreateInstantAnchoredButton(mRt, "TouchCrouchBtn", "CROUCH", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-152f, 428f), new Vector2(154f, 64f), () =>
             {
                 MobileTouchInput.Instance?.ToggleCrouch();
                 if (_crouchBtnLabel != null && MobileTouchInput.Instance != null)
                     _crouchBtnLabel.color = MobileTouchInput.Instance.CrouchToggled ? Palette.Accent : Palette.TextLight;
             });
-            _crouchBtnLabel = crouchBtn.GetComponentInChildren<TMP_Text>();
+            _crouchBtnLabel = crouchImg.GetComponentInChildren<TMP_Text>();
 
-            var scopeBtn = CreateAnchoredButton(mRt, "TouchScopeBtn", "SCOPE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-320f, 415f), new Vector2(126f, 58f), () => MobileTouchInput.Instance?.TriggerScope());
-            _touchScopeBtnObj = scopeBtn.gameObject;
+            var scopeImg = CreateInstantAnchoredButton(mRt, "TouchScopeBtn", "SCOPE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-330f, 434f), new Vector2(138f, 64f), () => MobileTouchInput.Instance?.TriggerScope());
+            _touchScopeBtnObj = scopeImg.gameObject;
             _touchScopeBtnObj.SetActive(false);
         }
 
@@ -1049,6 +1073,38 @@ namespace StrikeZone
             slider.value = 0.75f;
             slider.onValueChanged.AddListener(onChanged);
             return slider;
+        }
+
+        private UnityEngine.UI.Image CreateInstantAnchoredButton(RectTransform parent, string name, string label, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 size, System.Action onPress)
+        {
+            var img = CreatePanel(parent, name, anchorMin, anchorMax, anchoredPos, size, Palette.PanelMid);
+            var itb = img.gameObject.AddComponent<InstantTouchButton>();
+            itb.Configure(onPress, Palette.Accent);
+
+            TMP_Text txt = CreateText(img.rectTransform, "Label", label, 18, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(txt.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            return img;
+        }
+
+        private void CreateArabicCredit(RectTransform parent, Vector2 anchoredPos, int fontSize)
+        {
+            Font arFont = Resources.Load<Font>("Fonts/Tahoma");
+            if (arFont == null) arFont = Font.CreateDynamicFontFromOSFont("Tahoma", fontSize);
+            GameObject go = new GameObject("DevCreditArabic");
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = new Vector2(560f, 34f);
+
+            UnityEngine.UI.Text t = go.AddComponent<UnityEngine.UI.Text>();
+            t.font = arFont;
+            t.fontSize = fontSize;
+            t.color = new Color(Palette.TextLight.r, Palette.TextLight.g, Palette.TextLight.b, 0.85f);
+            t.alignment = TextAnchor.MiddleCenter;
+            t.raycastTarget = false;
+            t.text = ArabicShaper.Shape("برمجة: أحمد عبد الوهاب");
         }
 
         private static void SetRect(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size)

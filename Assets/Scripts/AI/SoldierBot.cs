@@ -34,6 +34,7 @@ namespace StrikeZone
         public TeamSide Team => team;
         public TeamSide OriginalTeam { get; private set; }
         public bool IsZombie => _isZombie;
+        public bool IsBossZombie => _isBossZombie;
         public Vector3 SpawnPos => _spawnPos;
         public Quaternion SpawnRot => _spawnRot;
         public string BotName => botName;
@@ -55,8 +56,14 @@ namespace StrikeZone
         private Transform _currentTarget;
         private Collider[] _hitboxColliders;
         private bool _isZombie;
+        private bool _isBossZombie;
         private string _originalName;
         private float _baseSpeed = 3.8f;
+        private GameObject _zombieWalkerObj;
+        private GameObject _zombieBossObj;
+        private Animator _activeZombieAnim;
+        private static readonly int AttackParam = Animator.StringToHash("Attack");
+        private static readonly int DeadParam = Animator.StringToHash("Dead");
         private readonly Dictionary<Renderer, Material[]> _origMats = new Dictionary<Renderer, Material[]>();
         private readonly Dictionary<Renderer, Material[]> _zombieMats = new Dictionary<Renderer, Material[]>();
 
@@ -130,10 +137,20 @@ namespace StrikeZone
             transform.rotation = rot;
         }
 
-        public void ApplyMatchRole(TeamSide assignedTeam, bool zombie, int wave)
+        public void ApplyMatchRole(TeamSide assignedTeam, bool zombie, int wave, bool isBoss = false)
         {
             team = assignedTeam;
             _isZombie = zombie;
+            _isBossZombie = zombie && isBoss;
+
+            bool hasCustomZombieMesh = zombie && EnsureZombieVisual(_isBossZombie);
+            if (!zombie)
+            {
+                if (_zombieWalkerObj != null) _zombieWalkerObj.SetActive(false);
+                if (_zombieBossObj != null) _zombieBossObj.SetActive(false);
+                _activeZombieAnim = null;
+            }
+            transform.localScale = _isBossZombie ? Vector3.one * 1.48f : Vector3.one;
 
             if (visualRoot != null)
             {
@@ -143,6 +160,9 @@ namespace StrikeZone
                 foreach (Renderer r in visualRoot.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r == null) continue;
+                    r.enabled = !hasCustomZombieMesh;
+                    if (hasCustomZombieMesh) continue;
+
                     if (!_origMats.ContainsKey(r))
                         _origMats[r] = r.sharedMaterials;
 
@@ -152,13 +172,15 @@ namespace StrikeZone
                         {
                             Material[] src = _origMats[r];
                             zMats = new Material[src.Length];
+                            Color col = _isBossZombie ? Palette.BossCrimson : Palette.ZombieBrightSkin;
+                            Color em = _isBossZombie ? Palette.BossEmission : Palette.ZombieEmission;
                             for (int m = 0; m < src.Length; m++)
                             {
                                 Material mat = src[m] != null ? new Material(src[m]) : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-                                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Palette.ZombieBrightSkin);
-                                if (mat.HasProperty("_Color")) mat.SetColor("_Color", Palette.ZombieBrightSkin);
+                                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+                                if (mat.HasProperty("_Color")) mat.SetColor("_Color", col);
                                 mat.EnableKeyword("_EMISSION");
-                                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", Palette.ZombieEmission);
+                                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", em);
                                 zMats[m] = mat;
                             }
                             _zombieMats[r] = zMats;
@@ -174,29 +196,73 @@ namespace StrikeZone
 
             if (zombie)
             {
-                botName = $"ZOMBIE-{Mathf.Abs(GetInstanceID() % 89) + 10}";
-                maxHealth = 95 + (wave - 1) * 25;
-                Health = maxHealth;
-                detectRange = 80f;
-                engageRange = 2.05f;
-                fireInterval = 0.85f;
-                botDamage = 18;
-                if (_agent != null) _agent.speed = 5.2f + (wave - 1) * 0.25f;
+                if (_isBossZombie)
+                {
+                    botName = "GIANT BOSS MUTANT";
+                    maxHealth = 420 + (wave - 1) * 140;
+                    Health = maxHealth;
+                    detectRange = 110f;
+                    engageRange = 2.65f;
+                    fireInterval = 1.05f;
+                    botDamage = 32;
+                    if (_agent != null) _agent.speed = 4.6f + (wave - 1) * 0.18f;
+                }
+                else
+                {
+                    botName = $"ZOMBIE-{Mathf.Abs(GetInstanceID() % 89) + 10}";
+                    maxHealth = 100 + (wave - 1) * 25;
+                    Health = maxHealth;
+                    detectRange = 110f;
+                    engageRange = 2.15f;
+                    fireInterval = 0.85f;
+                    botDamage = 18;
+                    if (_agent != null) _agent.speed = 5.2f + (wave - 1) * 0.25f;
+                }
+                if (_activeZombieAnim != null)
+                {
+                    _activeZombieAnim.SetBool(DeadParam, false);
+                    _activeZombieAnim.SetFloat(SpeedParam, 0f);
+                }
             }
             else
             {
                 botName = string.IsNullOrEmpty(_originalName) ? "BOT" : _originalName;
                 maxHealth = 100;
                 Health = maxHealth;
-                detectRange = 38f;
+                detectRange = 45f;
                 engageRange = 24f;
                 fireInterval = 0.25f;
                 botDamage = 15;
                 if (_agent != null) _agent.speed = _baseSpeed;
             }
 
-            _healthBar?.SetTeamColor(team);
+            _healthBar?.SetTeamColor(team, _isBossZombie);
             _healthBar?.SetHealthRatio(1f, true);
+        }
+
+        private bool EnsureZombieVisual(bool boss)
+        {
+            if (_zombieWalkerObj != null) _zombieWalkerObj.SetActive(false);
+            if (_zombieBossObj != null) _zombieBossObj.SetActive(false);
+            _activeZombieAnim = null;
+
+            GameObject targetObj = boss ? _zombieBossObj : _zombieWalkerObj;
+            if (targetObj == null)
+            {
+                GameObject prefab = Resources.Load<GameObject>(boss ? "Zombies/ZombieBoss" : "Zombies/ZombieWalker");
+                if (prefab == null) return false;
+                targetObj = Instantiate(prefab, transform);
+                targetObj.transform.localPosition = new Vector3(0f, boss ? 0f : 0.57f, 0f);
+                targetObj.transform.localRotation = Quaternion.identity;
+                foreach (Collider c in targetObj.GetComponentsInChildren<Collider>(true))
+                    Destroy(c);
+                if (boss) _zombieBossObj = targetObj;
+                else _zombieWalkerObj = targetObj;
+            }
+
+            targetObj.SetActive(true);
+            _activeZombieAnim = targetObj.GetComponentInChildren<Animator>(true);
+            return true;
         }
 
         private void Start()
@@ -284,6 +350,8 @@ namespace StrikeZone
 
             if (_animator != null && _animator.enabled && _agent.isOnNavMesh)
                 _animator.SetFloat(SpeedParam, _agent.velocity.magnitude);
+            if (_activeZombieAnim != null && _activeZombieAnim.enabled && _agent.isOnNavMesh)
+                _activeZombieAnim.SetFloat(SpeedParam, _agent.velocity.magnitude);
         }
 
         private void MoveToNextWaypoint()
@@ -329,6 +397,8 @@ namespace StrikeZone
         {
             _nextFireTime = Time.time + fireInterval;
             AudioManager.Instance?.PlayZombieAttack(transform.position);
+            if (_activeZombieAnim != null && _activeZombieAnim.enabled)
+                _activeZombieAnim.SetTrigger(AttackParam);
             Vector3 dir = (target.position - transform.position).normalized;
 
             PlayerFPSController player = target.GetComponent<PlayerFPSController>();
@@ -439,8 +509,14 @@ namespace StrikeZone
 
             _healthBar?.SetHealthRatio(0f, false);
 
-            // Real physics ragdoll death collapse instead of vanishing!
-            if (_ragdoll != null)
+            // Play Zombie Death animation when using 3D zombie prefab, or ragdoll soldier collapse!
+            if (_activeZombieAnim != null && _activeZombieAnim.enabled)
+            {
+                _activeZombieAnim.SetBool(DeadParam, true);
+                if (!_isBossZombie && _zombieWalkerObj != null)
+                    _zombieWalkerObj.transform.localPosition = new Vector3(0f, 0.14f, 0f);
+            }
+            else if (_ragdoll != null)
                 _ragdoll.TriggerRagdoll(hitDirection, headshot);
 
             // Drop tactical Ammo or Medkit pack at fallen location
@@ -462,10 +538,16 @@ namespace StrikeZone
             if (_isZombie && GameLoop.Instance != null)
             {
                 int w = GameLoop.Instance.ZombieWave;
-                maxHealth = 95 + (w - 1) * 25;
-                if (_agent != null) _agent.speed = 5.2f + (w - 1) * 0.25f;
+                maxHealth = _isBossZombie ? (420 + (w - 1) * 140) : (100 + (w - 1) * 25);
+                if (_agent != null) _agent.speed = (_isBossZombie ? 4.6f : 5.2f) + (w - 1) * 0.22f;
             }
             Health = maxHealth;
+            if (_activeZombieAnim != null && _activeZombieAnim.enabled)
+            {
+                _activeZombieAnim.SetBool(DeadParam, false);
+                if (!_isBossZombie && _zombieWalkerObj != null)
+                    _zombieWalkerObj.transform.localPosition = new Vector3(0f, 0.57f, 0f);
+            }
             if (_ragdoll != null)
                 _ragdoll.ResetRagdoll();
             if (_hitboxColliders != null)

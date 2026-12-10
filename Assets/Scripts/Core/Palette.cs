@@ -51,6 +51,13 @@ namespace StrikeZone
         public static readonly Color ZombieBrightSkin = Hex("#72E04A");
         public static readonly Color ZombieEmission = new Color(0.14f, 0.44f, 0.10f, 1f);
         public static readonly Color ZombieEyeGlow = Hex("#FF3B30");
+        public static readonly Color BossCrimson = Hex("#D92B3A");
+        public static readonly Color BossEmission = new Color(0.55f, 0.08f, 0.06f, 1f);
+        public static readonly Color DesertSand = Hex("#C9A978");
+        public static readonly Color DesertConcrete = Hex("#8E8372");
+        public static readonly Color DesertWall = Hex("#A99272");
+        public static readonly Color DesertSkyTop = Hex("#3A7BD5");
+        public static readonly Color DesertSkyHorizon = Hex("#D7C7A8");
 
         public static Color Hex(string hex)
         {

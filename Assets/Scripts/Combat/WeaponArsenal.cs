@@ -138,8 +138,8 @@ namespace StrikeZone
             if (_handsRig != null)
             {
                 float lWeight = ActiveSlot == 2 ? 0.15f : 1f;
-                float rCurl = ActiveSlot == 2 ? 1.05f : (ActiveSlot == 1 ? 1.05f : 0.95f);
-                float lCurl = ActiveSlot == 0 ? 0.92f : (ActiveSlot == 1 ? 0.98f : 0.72f);
+                float rCurl = ActiveSlot == 2 ? 1.05f : (ActiveSlot == 1 ? 0.90f : 0.95f);
+                float lCurl = ActiveSlot == 0 ? 0.92f : (ActiveSlot == 1 ? 0.76f : 0.72f);
                 _handsRig.SetTargets(_rightGrips[ActiveSlot], _leftGrips[ActiveSlot], _magSockets[ActiveSlot], lWeight, rCurl, lCurl);
             }
 
@@ -356,11 +356,11 @@ namespace StrikeZone
                 _magSockets[0] = MakeSocket(weaponMount, "HK_MagSocket", new Vector3(0.00f, -0.11f, 0.14f), new Vector3(0f, 45f, 145f));
             }
 
-            // Slot 1: M1911 / Desert Eagle (clean thumbs-forward two-hand grip below slide)
+            // Slot 1: M1911 / Desert Eagle (right hand on handle, left hand cradling trigger guard forward)
             if (pistolPrefab != null)
             {
                 GameObject p = Instantiate(pistolPrefab, weaponMount);
-                p.transform.localPosition = new Vector3(0.014f, -0.008f, 0.155f);
+                p.transform.localPosition = new Vector3(0.008f, -0.022f, 0.185f);
                 p.transform.localRotation = Quaternion.identity;
                 p.transform.localScale = _pistolBaseScale;
                 StripColliders(p);
@@ -368,9 +368,9 @@ namespace StrikeZone
 
                 BuildPistolVariants(p.transform);
 
-                _rightGrips[1] = MakeSocket(weaponMount, "M1911_RightGrip", new Vector3(0.018f, -0.048f, 0.120f), new Vector3(26f, -12f, -84f));
-                _leftGrips[1]  = MakeSocket(weaponMount, "M1911_LeftGrip",  new Vector3(-0.012f, -0.094f, 0.130f), new Vector3(-18f, 64f, 152f));
-                _magSockets[1] = MakeSocket(weaponMount, "M1911_MagSocket", new Vector3(0.00f, -0.14f, 0.11f), new Vector3(0f, 40f, 140f));
+                _rightGrips[1] = MakeSocket(weaponMount, "M1911_RightGrip", new Vector3(0.020f, -0.058f, 0.115f), new Vector3(16f, -6f, -82f));
+                _leftGrips[1]  = MakeSocket(weaponMount, "M1911_LeftGrip",  new Vector3(-0.026f, -0.088f, 0.165f), new Vector3(-6f, 52f, 146f));
+                _magSockets[1] = MakeSocket(weaponMount, "M1911_MagSocket", new Vector3(0.00f, -0.14f, 0.13f), new Vector3(0f, 40f, 140f));
             }
 
             // Slot 2: Combat Knife

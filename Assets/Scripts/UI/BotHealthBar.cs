@@ -60,10 +60,15 @@ namespace StrikeZone
             SetTeamColor(team);
         }
 
-        public void SetTeamColor(TeamSide team)
+        public void SetTeamColor(TeamSide team, bool isBoss = false)
         {
             if (_fillImg != null)
-                _fillImg.color = team == TeamSide.Hostile ? Palette.DangerRed : (team == TeamSide.Zombie ? Palette.ZombieSkin : Palette.HealthGreen);
+                _fillImg.color = isBoss ? Palette.BossCrimson : (team == TeamSide.Hostile ? Palette.DangerRed : (team == TeamSide.Zombie ? Palette.ZombieSkin : Palette.HealthGreen));
+            if (_canvas != null)
+            {
+                _canvas.transform.localPosition = new Vector3(0f, isBoss ? 2.45f : 2.12f, 0f);
+                _canvas.transform.localScale = Vector3.one * (isBoss ? 0.0115f : 0.0085f);
+            }
         }
 
         public void SetHealthRatio(float ratio01, bool alive)

@@ -19,7 +19,7 @@ namespace StrikeZone
         [SerializeField] private float jumpHeight = 1.25f;
         [SerializeField] private float gravity = -20f;
         [SerializeField] private float mouseSensitivity = 0.16f;
-        [SerializeField] private float touchLookSensitivity = 0.24f;
+        [SerializeField] private float touchLookSensitivity = 0.34f;
 
         [Header("Health & Armor")]
         [SerializeField] private int maxHealth = 100;

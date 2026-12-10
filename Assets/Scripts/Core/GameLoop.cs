@@ -52,9 +52,12 @@ namespace StrikeZone
         public GameModeType SelectedMode { get; private set; } = GameModeType.TeamDeathmatch;
         public TeamSide PlayerTeam { get; private set; } = TeamSide.Swat;
         public float SelectedDurationSeconds { get; private set; } = 180f;
+        public int SelectedMapIndex { get; private set; }
         public int ZombieWave { get; private set; } = 1;
         public int ZombieKills { get; private set; }
         public int ZombieScore { get; private set; }
+
+        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost" };
 
         public bool BuyMenuOpen { get; private set; }
         public bool LastMatchWon { get; private set; }
@@ -99,20 +102,47 @@ namespace StrikeZone
             int savedTeam = PlayerPrefs.GetInt("StrikeZone_Team", (int)TeamSide.Swat);
             PlayerTeam = savedTeam == (int)TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
             SelectedDurationSeconds = PlayerPrefs.GetFloat("StrikeZone_Duration", matchDurationSeconds);
+            SelectedMapIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Map", 0), 0, MapSceneNames.Length - 1);
             MatchTimeRemaining = SelectedDurationSeconds;
             PlayerCash = startingCash;
         }
 
-        public void SetLobbyOptions(GameModeType mode, TeamSide team, float durationSeconds)
+        private System.Collections.IEnumerator Start()
+        {
+            if (PlayerPrefs.GetInt("StrikeZone_AutoStart", 0) == 1)
+            {
+                PlayerPrefs.DeleteKey("StrikeZone_AutoStart");
+                yield return null;
+                StartRun();
+            }
+        }
+
+        public void SetLobbyOptions(GameModeType mode, TeamSide team, float durationSeconds, int mapIndex = -1)
         {
             SelectedMode = mode;
             PlayerTeam = team == TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
             SelectedDurationSeconds = Mathf.Clamp(durationSeconds, 60f, 600f);
+            if (mapIndex >= 0 && mapIndex < MapSceneNames.Length)
+                SelectedMapIndex = mapIndex;
             MatchTimeRemaining = SelectedDurationSeconds;
             PlayerPrefs.SetInt("StrikeZone_Mode", (int)SelectedMode);
             PlayerPrefs.SetInt("StrikeZone_Team", (int)PlayerTeam);
             PlayerPrefs.SetFloat("StrikeZone_Duration", SelectedDurationSeconds);
+            PlayerPrefs.SetInt("StrikeZone_Map", SelectedMapIndex);
             LobbyOptionsChanged?.Invoke();
+        }
+
+        public void BeginMatchFromLobby()
+        {
+            string targetScene = MapSceneNames[Mathf.Clamp(SelectedMapIndex, 0, MapSceneNames.Length - 1)];
+            if (SceneManager.GetActiveScene().name != targetScene && Application.CanStreamedLevelBeLoaded(targetScene))
+            {
+                PlayerPrefs.SetInt("StrikeZone_AutoStart", 1);
+                PlayerPrefs.Save();
+                SceneManager.LoadScene(targetScene);
+                return;
+            }
+            StartRun();
         }
 
         public void RegisterPlayer(PlayerFPSController player)
@@ -159,9 +189,9 @@ namespace StrikeZone
             ScoresChanged?.Invoke();
 
             string banner = SelectedMode == GameModeType.ZombieSurvival
-                ? "ZOMBIE SURVIVAL — SURVIVE THE HORDE (WAVE 1)"
+                ? "ZOMBIE SURVIVAL — GIANT MUTANT BOSS DEPLOYED!"
                 : (PlayerTeam == TeamSide.Hostile ? "PLAYING AS HOSTILE — ELIMINATE SWAT" : "PLAYING AS SWAT — ELIMINATE HOSTILES");
-            FloatingBannerRequested?.Invoke(banner, SelectedMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.Accent);
+            FloatingBannerRequested?.Invoke(banner, SelectedMode == GameModeType.ZombieSurvival ? Palette.BossCrimson : Palette.Accent);
         }
 
         private void ConfigureSceneForMatch()
@@ -173,6 +203,7 @@ namespace StrikeZone
             if (SelectedMode == GameModeType.ZombieSurvival)
             {
                 int allyRemaining = 1;
+                bool bossAssigned = false;
                 for (int i = 0; i < bots.Count; i++)
                 {
                     SoldierBot bot = bots[i];
@@ -180,11 +211,13 @@ namespace StrikeZone
                     if (bot.OriginalTeam == PlayerTeam && allyRemaining > 0)
                     {
                         allyRemaining--;
-                        bot.ApplyMatchRole(PlayerTeam, false, 1);
+                        bot.ApplyMatchRole(PlayerTeam, false, 1, false);
                     }
                     else
                     {
-                        bot.ApplyMatchRole(TeamSide.Zombie, true, 1);
+                        bool makeBoss = !bossAssigned;
+                        bossAssigned = true;
+                        bot.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss);
                     }
                 }
             }
@@ -205,7 +238,7 @@ namespace StrikeZone
                 for (int i = 0; i < bots.Count; i++)
                 {
                     if (bots[i] != null)
-                        bots[i].ApplyMatchRole(bots[i].OriginalTeam, false, 1);
+                        bots[i].ApplyMatchRole(bots[i].OriginalTeam, false, 1, false);
                 }
             }
         }

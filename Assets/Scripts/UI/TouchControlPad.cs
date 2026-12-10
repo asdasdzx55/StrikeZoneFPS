@@ -22,10 +22,12 @@ namespace StrikeZone
         private int _activePointerId = -999;
         private Vector2 _lastPos;
         private RectTransform _rt;
+        private Vector3 _baseScale = Vector3.one;
 
         private void Awake()
         {
             _rt = GetComponent<RectTransform>();
+            _baseScale = transform.localScale;
         }
 
         public void OnPointerDown(PointerEventData eventData)
@@ -35,9 +37,14 @@ namespace StrikeZone
             _lastPos = eventData.position;
 
             if (kind == TouchPadKind.FireButton)
+            {
+                transform.localScale = _baseScale * 0.90f;
                 MobileTouchInput.Instance?.TriggerFireDown();
+            }
             else if (kind == TouchPadKind.Joystick)
+            {
                 UpdateJoystick(eventData);
+            }
         }
 
         public void OnDrag(PointerEventData eventData)
@@ -63,6 +70,7 @@ namespace StrikeZone
 
             if (kind == TouchPadKind.FireButton)
             {
+                transform.localScale = _baseScale;
                 MobileTouchInput.Instance?.TriggerFireUp();
             }
             else if (kind == TouchPadKind.Joystick)
@@ -75,6 +83,7 @@ namespace StrikeZone
         private void OnDisable()
         {
             _activePointerId = -999;
+            transform.localScale = _baseScale;
             if (joystickKnob != null) joystickKnob.anchoredPosition = Vector2.zero;
             if (kind == TouchPadKind.Joystick && MobileTouchInput.Instance != null)
                 MobileTouchInput.Instance.MoveAxis = Vector2.zero;
@@ -92,8 +101,10 @@ namespace StrikeZone
             if (joystickKnob != null)
                 joystickKnob.anchoredPosition = clamped;
 
+            Vector2 norm = clamped / Mathf.Max(1f, joystickRadius);
+            if (norm.sqrMagnitude < 0.002f) norm = Vector2.zero;
             if (MobileTouchInput.Instance != null)
-                MobileTouchInput.Instance.MoveAxis = clamped / Mathf.Max(1f, joystickRadius);
+                MobileTouchInput.Instance.MoveAxis = norm;
         }
     }
 }

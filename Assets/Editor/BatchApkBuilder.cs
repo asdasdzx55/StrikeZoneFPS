@@ -11,6 +11,7 @@ namespace StrikeZone
     {
         public static void BuildApk()
         {
+            ApplyGameIcons();
             Environment.SetEnvironmentVariable("JAVA_TOOL_OPTIONS", "-Dfile.encoding=UTF-8 -Duser.language=en -Duser.country=US");
             string userSdk = Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\Android\Sdk");
             string userNdk = Path.Combine(userSdk, "ndk", "23.1.7779620");
@@ -46,7 +47,7 @@ namespace StrikeZone
 
             string outPath = "Build/StrikeZoneFPS.apk";
             Directory.CreateDirectory("Build");
-            string[] scenes = { "Assets/Scenes/ArenaDepot.unity" };
+            string[] scenes = { "Assets/Scenes/ArenaDepot.unity", "Assets/Scenes/DesertOutpost.unity" };
 
             Debug.Log("[BatchApkBuilder] Starting BuildPipeline.BuildPlayer for Android...");
             BuildReport report = BuildPipeline.BuildPlayer(scenes, outPath, BuildTarget.Android, BuildOptions.None);
@@ -55,13 +56,32 @@ namespace StrikeZone
 
         public static void BuildWin64()
         {
+            ApplyGameIcons();
             string outPath = "Build/StrikeZoneFPS.exe";
             Directory.CreateDirectory("Build");
-            string[] scenes = { "Assets/Scenes/ArenaDepot.unity" };
+            string[] scenes = { "Assets/Scenes/ArenaDepot.unity", "Assets/Scenes/DesertOutpost.unity" };
 
             Debug.Log("[BatchApkBuilder] Starting BuildPipeline.BuildPlayer for Win64...");
             BuildReport report = BuildPipeline.BuildPlayer(scenes, outPath, BuildTarget.StandaloneWindows64, BuildOptions.None);
             ReportAndValidate(report);
+        }
+
+        public static void ApplyGameIcons()
+        {
+            Texture2D icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/AppIcon.png");
+            if (icon == null) return;
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+            SetTargetIcons(NamedBuildTarget.Android, icon);
+            SetTargetIcons(NamedBuildTarget.Standalone, icon);
+        }
+
+        private static void SetTargetIcons(NamedBuildTarget target, Texture2D icon)
+        {
+            var sizes = PlayerSettings.GetIconSizes(target, IconKind.Application);
+            if (sizes == null || sizes.Length == 0) return;
+            Texture2D[] arr = new Texture2D[sizes.Length];
+            for (int i = 0; i < arr.Length; i++) arr[i] = icon;
+            PlayerSettings.SetIcons(target, arr, IconKind.Application);
         }
 
         private static void ReportAndValidate(BuildReport report)
