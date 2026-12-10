@@ -42,31 +42,93 @@ namespace StrikeZone
             Debug.Log("[ZombieAndMapBuilder] AppIcon configured for Android & Desktop.");
         }
 
-        private static void SetupZombiePrefabs()
+        public static void SetupZombiePrefabs()
         {
             Directory.CreateDirectory("Assets/Resources/Zombies");
 
-            Material walkerMat = CreateAtlasMaterial("Assets/Resources/Zombies/ZombieAtlasMat.mat", "Assets/Models/Zombies/Zombie_Atlas.png", Palette.TextLight, Color.black);
-            Material bossMat = CreateAtlasMaterial("Assets/Resources/Zombies/MonsterAtlasMat.mat", "Assets/Models/Zombies/Atlas_Monsters.png", Palette.TextLight, new Color(0.25f, 0.03f, 0.02f));
+            string zModel = "Assets/Models/Zombies/Zombie.FBX";
+            string zIdle = "Assets/Models/Zombies/Zombie@idle.FBX";
+            string zWalk = "Assets/Models/Zombies/Zombie@walk_in_place.FBX";
+            string zAtk = "Assets/Models/Zombies/Zombie@attack.FBX";
+            string zDie = "Assets/Models/Zombies/Zombie@fallingback.FBX";
+            string fModel = "Assets/Models/Zombies/FatZombie.FBX";
 
-            ConfigureLoopClips("Assets/Models/Zombies/Zombie_Basic.fbx");
-            ConfigureLoopClips("Assets/Models/Zombies/Demon.fbx");
+            ConfigureNormalMap("Assets/Models/Zombies/Zombie_nm.png");
 
-            var walkerCtrl = BuildZombieController(
+            Avatar zAvatar = ConfigureHumanoidModel(zModel, null);
+            ConfigureHumanoidModel(zIdle, zAvatar);
+            ConfigureHumanoidModel(zWalk, zAvatar);
+            ConfigureHumanoidModel(zAtk, zAvatar);
+            ConfigureHumanoidModel(zDie, zAvatar);
+            ConfigureHumanoidModel(fModel, null);
+
+            ConfigureLoopClips(zIdle, true);
+            ConfigureLoopClips(zWalk, true);
+            ConfigureLoopClips(zAtk, false);
+            ConfigureLoopClips(zDie, false);
+
+            Material walkerMat = CreatePbrMaterial(
+                "Assets/Resources/Zombies/ZombieRealisticMat.mat",
+                "Assets/Models/Zombies/Zombie.tga",
+                "Assets/Models/Zombies/Zombie_nm.png",
+                "Assets/Models/Zombies/Zombie_ao.png",
+                "Assets/Models/Zombies/zombie_emission.tga",
+                Color.white,
+                new Color(1.6f, 0.25f, 0.15f)
+            );
+            Material bossMat = CreatePbrMaterial(
+                "Assets/Resources/Zombies/BossRealisticMat.mat",
+                "Assets/Models/Zombies/ZN_Fat2.jpg",
+                null,
+                null,
+                null,
+                new Color(0.86f, 0.90f, 0.82f),
+                new Color(0.28f, 0.04f, 0.03f)
+            );
+
+            var ctrl = BuildRealisticController(
                 "Assets/Resources/Zombies/ZombieAnimController.controller",
-                "Assets/Models/Zombies/Zombie_Basic.fbx",
-                "CharacterArmature|Idle", "CharacterArmature|Run_Arms", "CharacterArmature|Run_Arms_Attack", "CharacterArmature|Death");
+                zIdle, zWalk, zAtk, zDie);
 
-            var bossCtrl = BuildZombieController(
-                "Assets/Resources/Zombies/BossAnimController.controller",
-                "Assets/Models/Zombies/Demon.fbx",
-                "CharacterArmature|Idle", "CharacterArmature|Run", "CharacterArmature|Punch", "CharacterArmature|Death");
-
-            SaveZombiePrefab("Assets/Models/Zombies/Zombie_Basic.fbx", "Assets/Resources/Zombies/ZombieWalker.prefab", walkerMat, walkerCtrl, 1.72f);
-            SaveZombiePrefab("Assets/Models/Zombies/Demon.fbx", "Assets/Resources/Zombies/ZombieBoss.prefab", bossMat, bossCtrl, 0.66f);
+            SaveZombiePrefab(zModel, "Assets/Resources/Zombies/ZombieWalker.prefab", walkerMat, ctrl, 0.0102f);
+            SaveZombiePrefab(fModel, "Assets/Resources/Zombies/ZombieBoss.prefab", bossMat, ctrl, 11.2f);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log("[ZombieAndMapBuilder] Realistic Zombies & Boss rebuilt.");
         }
 
-        private static Material CreateAtlasMaterial(string matPath, string texPath, Color tint, Color emission)
+        private static void ConfigureNormalMap(string path)
+        {
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp == null) return;
+            if (imp.textureType != TextureImporterType.NormalMap)
+            {
+                imp.textureType = TextureImporterType.NormalMap;
+                imp.SaveAndReimport();
+            }
+        }
+
+        private static Avatar ConfigureHumanoidModel(string fbxPath, Avatar sourceAvatar)
+        {
+            var imp = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+            if (imp == null) return null;
+            imp.animationType = ModelImporterAnimationType.Human;
+            if (sourceAvatar != null)
+            {
+                imp.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                imp.sourceAvatar = sourceAvatar;
+            }
+            else
+            {
+                imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            }
+            imp.SaveAndReimport();
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(fbxPath))
+                if (o is Avatar av) return av;
+            return null;
+        }
+
+        private static Material CreatePbrMaterial(string matPath, string albedoPath, string normalPath, string aoPath, string emPath, Color tint, Color emission)
         {
             Shader urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
@@ -75,11 +137,32 @@ namespace StrikeZone
                 mat = new Material(urp);
                 AssetDatabase.CreateAsset(mat, matPath);
             }
-            Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(albedoPath);
             if (tex != null)
             {
                 if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
                 if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            }
+            if (!string.IsNullOrEmpty(normalPath))
+            {
+                Texture2D nm = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+                if (nm != null && mat.HasProperty("_BumpMap"))
+                {
+                    mat.EnableKeyword("_NORMALMAP");
+                    mat.SetTexture("_BumpMap", nm);
+                }
+            }
+            if (!string.IsNullOrEmpty(aoPath))
+            {
+                Texture2D ao = AssetDatabase.LoadAssetAtPath<Texture2D>(aoPath);
+                if (ao != null && mat.HasProperty("_OcclusionMap"))
+                    mat.SetTexture("_OcclusionMap", ao);
+            }
+            if (!string.IsNullOrEmpty(emPath))
+            {
+                Texture2D em = AssetDatabase.LoadAssetAtPath<Texture2D>(emPath);
+                if (em != null && mat.HasProperty("_EmissionMap"))
+                    mat.SetTexture("_EmissionMap", em);
             }
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
@@ -92,7 +175,7 @@ namespace StrikeZone
             return mat;
         }
 
-        private static void ConfigureLoopClips(string fbxPath)
+        private static void ConfigureLoopClips(string fbxPath, bool loop)
         {
             var imp = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
             if (imp == null) return;
@@ -101,14 +184,23 @@ namespace StrikeZone
 
             for (int i = 0; i < clips.Length; i++)
             {
-                string n = clips[i].name.ToLowerInvariant();
-                clips[i].loopTime = n.Contains("idle") || n.Contains("walk") || n.Contains("run");
+                clips[i].loopTime = loop;
+                clips[i].lockRootRotation = true;
+                clips[i].lockRootHeightY = true;
+                clips[i].lockRootPositionXZ = true;
             }
             imp.clipAnimations = clips;
             imp.SaveAndReimport();
         }
 
-        private static AnimatorController BuildZombieController(string ctrlPath, string fbxPath, string idleName, string runName, string attackName, string deathName)
+        private static AnimationClip LoadFirstClip(string fbxPath)
+        {
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(fbxPath))
+                if (o is AnimationClip ac && !ac.name.StartsWith("__preview__")) return ac;
+            return null;
+        }
+
+        private static AnimatorController BuildRealisticController(string ctrlPath, string idleFbx, string walkFbx, string atkFbx, string dieFbx)
         {
             if (File.Exists(ctrlPath)) AssetDatabase.DeleteAsset(ctrlPath);
             AnimatorController ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
@@ -116,22 +208,16 @@ namespace StrikeZone
             ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
             ctrl.AddParameter("Dead", AnimatorControllerParameterType.Bool);
 
-            var clips = new Dictionary<string, AnimationClip>();
-            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(fbxPath))
-            {
-                if (o is AnimationClip ac && !ac.name.StartsWith("__preview__"))
-                    clips[ac.name] = ac;
-            }
-
             var sm = ctrl.layers[0].stateMachine;
             var idleSt = sm.AddState("Idle");
-            idleSt.motion = clips.TryGetValue(idleName, out var ic) ? ic : null;
+            idleSt.motion = LoadFirstClip(idleFbx);
             var runSt = sm.AddState("Run");
-            runSt.motion = clips.TryGetValue(runName, out var rc) ? rc : idleSt.motion;
+            runSt.motion = LoadFirstClip(walkFbx) ?? idleSt.motion;
+            runSt.speed = 1.65f;
             var atkSt = sm.AddState("Attack");
-            atkSt.motion = clips.TryGetValue(attackName, out var acClip) ? acClip : runSt.motion;
+            atkSt.motion = LoadFirstClip(atkFbx) ?? runSt.motion;
             var deadSt = sm.AddState("Dead");
-            deadSt.motion = clips.TryGetValue(deathName, out var dc) ? dc : idleSt.motion;
+            deadSt.motion = LoadFirstClip(dieFbx) ?? idleSt.motion;
             sm.defaultState = idleSt;
 
             var tRun = idleSt.AddTransition(runSt);

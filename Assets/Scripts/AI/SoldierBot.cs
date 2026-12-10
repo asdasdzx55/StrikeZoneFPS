@@ -252,7 +252,7 @@ namespace StrikeZone
                 GameObject prefab = Resources.Load<GameObject>(boss ? "Zombies/ZombieBoss" : "Zombies/ZombieWalker");
                 if (prefab == null) return false;
                 targetObj = Instantiate(prefab, transform);
-                targetObj.transform.localPosition = new Vector3(0f, boss ? 0f : 0.57f, 0f);
+                targetObj.transform.localPosition = Vector3.zero;
                 targetObj.transform.localRotation = Quaternion.identity;
                 foreach (Collider c in targetObj.GetComponentsInChildren<Collider>(true))
                     Destroy(c);
@@ -511,11 +511,7 @@ namespace StrikeZone
 
             // Play Zombie Death animation when using 3D zombie prefab, or ragdoll soldier collapse!
             if (_activeZombieAnim != null && _activeZombieAnim.enabled)
-            {
                 _activeZombieAnim.SetBool(DeadParam, true);
-                if (!_isBossZombie && _zombieWalkerObj != null)
-                    _zombieWalkerObj.transform.localPosition = new Vector3(0f, 0.14f, 0f);
-            }
             else if (_ragdoll != null)
                 _ragdoll.TriggerRagdoll(hitDirection, headshot);
 
@@ -543,11 +539,7 @@ namespace StrikeZone
             }
             Health = maxHealth;
             if (_activeZombieAnim != null && _activeZombieAnim.enabled)
-            {
                 _activeZombieAnim.SetBool(DeadParam, false);
-                if (!_isBossZombie && _zombieWalkerObj != null)
-                    _zombieWalkerObj.transform.localPosition = new Vector3(0f, 0.57f, 0f);
-            }
             if (_ragdoll != null)
                 _ragdoll.ResetRagdoll();
             if (_hitboxColliders != null)
