@@ -129,6 +129,26 @@ namespace StrikeZone
             return BuildClip("SynthBodyHit", data);
         }
 
+        public static AudioClip CreateZombieGrowl()
+        {
+            float duration = 0.28f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(101);
+            float p = 0f, lp = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                float freq = Mathf.Lerp(125f, 68f, t);
+                p += (2f * Mathf.PI * freq) / SampleRate;
+                float grit = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + 0.14f * (grit - lp);
+                float env = Envelope(i, count) * Mathf.Sin(t * Mathf.PI);
+                data[i] = (Mathf.Sin(p) * 0.55f + lp * 0.45f) * env * 0.65f;
+            }
+            return BuildClip("SynthZombieGrowl", data);
+        }
+
         public static AudioClip CreateMilestoneSting(bool victory)
         {
             float[] notes = victory ? new[] { 523.25f, 659.25f, 783.99f } : new[] { 392.00f, 349.23f, 293.66f };

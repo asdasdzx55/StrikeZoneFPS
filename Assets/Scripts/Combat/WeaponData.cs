@@ -30,6 +30,9 @@ namespace StrikeZone
         public float range;
         public bool automatic;
         public float moveSpeedMult;
+        public float audioPitch = 1f;
+        public float audioVolume = 1f;
+        public float zoomFov = 0f;
 
         public static WeaponConfig CreateHK416() => new WeaponConfig
         {
@@ -72,29 +75,82 @@ namespace StrikeZone
             recoilYaw = 0.85f,
             range = 120f,
             automatic = true,
-            moveSpeedMult = 0.92f
+            moveSpeedMult = 0.92f,
+            audioPitch = 0.84f,
+            audioVolume = 1.08f
         };
 
         public static WeaponConfig CreateCompactSmg() => new WeaponConfig
         {
             id = "smg_mp",
-            displayName = "SPECTRE SMG",
+            displayName = "SPECTRE SUPPRESSED SMG",
             kind = WeaponKind.Rifle,
             slotIndex = 0,
             cost = 1400,
-            damage = 20,
+            damage = 22,
             headshotMultiplier = 2.4f,
-            fireInterval = 0.075f,
+            fireInterval = 0.072f,
             magSize = 35,
             reserveMax = 140,
             reloadDuration = 1.35f,
-            baseSpread = 0.013f,
-            moveSpread = 0.022f,
-            recoilPitch = 0.85f,
-            recoilYaw = 0.45f,
+            baseSpread = 0.012f,
+            moveSpread = 0.020f,
+            recoilPitch = 0.82f,
+            recoilYaw = 0.42f,
             range = 75f,
             automatic = true,
-            moveSpeedMult = 1.02f
+            moveSpeedMult = 1.04f,
+            audioPitch = 1.32f,
+            audioVolume = 0.65f
+        };
+
+        public static WeaponConfig CreateSniperAwp() => new WeaponConfig
+        {
+            id = "awp_sniper",
+            displayName = "PHANTOM AWP SNIPER",
+            kind = WeaponKind.Rifle,
+            slotIndex = 0,
+            cost = 3600,
+            damage = 115,
+            headshotMultiplier = 2.6f,
+            fireInterval = 1.05f,
+            magSize = 8,
+            reserveMax = 24,
+            reloadDuration = 2.15f,
+            baseSpread = 0.001f,
+            moveSpread = 0.065f,
+            recoilPitch = 3.8f,
+            recoilYaw = 0.4f,
+            range = 160f,
+            automatic = false,
+            moveSpeedMult = 0.86f,
+            audioPitch = 0.65f,
+            audioVolume = 1.25f,
+            zoomFov = 28f
+        };
+
+        public static WeaponConfig CreateDesertEagle() => new WeaponConfig
+        {
+            id = "deagle_gold",
+            displayName = "GOLDEN DESERT EAGLE",
+            kind = WeaponKind.Pistol,
+            slotIndex = 1,
+            cost = 700,
+            damage = 54,
+            headshotMultiplier = 2.9f,
+            fireInterval = 0.34f,
+            magSize = 7,
+            reserveMax = 35,
+            reloadDuration = 1.45f,
+            baseSpread = 0.005f,
+            moveSpread = 0.026f,
+            recoilPitch = 2.9f,
+            recoilYaw = 0.65f,
+            range = 100f,
+            automatic = false,
+            moveSpeedMult = 0.99f,
+            audioPitch = 0.78f,
+            audioVolume = 1.15f
         };
 
         public static WeaponConfig CreateM1911() => new WeaponConfig

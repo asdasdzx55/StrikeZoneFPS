@@ -32,6 +32,10 @@ namespace StrikeZone
         [SerializeField] private Transform[] patrolWaypoints;
 
         public TeamSide Team => team;
+        public TeamSide OriginalTeam { get; private set; }
+        public bool IsZombie => _isZombie;
+        public Vector3 SpawnPos => _spawnPos;
+        public Quaternion SpawnRot => _spawnRot;
         public string BotName => botName;
         public bool IsDead { get; private set; }
         public int Health { get; private set; }
@@ -50,6 +54,11 @@ namespace StrikeZone
         private float _respawnTimer;
         private Transform _currentTarget;
         private Collider[] _hitboxColliders;
+        private bool _isZombie;
+        private string _originalName;
+        private float _baseSpeed = 3.8f;
+        private readonly Dictionary<Renderer, Material[]> _origMats = new Dictionary<Renderer, Material[]>();
+        private readonly Dictionary<Renderer, Material[]> _zombieMats = new Dictionary<Renderer, Material[]>();
 
         private static readonly int SpeedParam = Animator.StringToHash("Speed");
         private static readonly List<SoldierBot> AllBots = new List<SoldierBot>();
@@ -67,7 +76,10 @@ namespace StrikeZone
         private void Awake()
         {
             _agent = GetComponent<NavMeshAgent>();
+            if (_agent != null) _baseSpeed = _agent.speed;
             _animator = GetComponentInChildren<Animator>(true);
+            OriginalTeam = team;
+            _originalName = botName;
             _spawnPos = transform.position;
             _spawnRot = transform.rotation;
             Health = maxHealth;
@@ -105,6 +117,86 @@ namespace StrikeZone
         private void OnDisable()
         {
             AllBots.Remove(this);
+        }
+
+        public void SetSpawnPoint(Vector3 pos, Quaternion rot)
+        {
+            _spawnPos = pos;
+            _spawnRot = rot;
+            if (_agent != null && _agent.isOnNavMesh)
+                _agent.Warp(pos);
+            else
+                transform.position = pos;
+            transform.rotation = rot;
+        }
+
+        public void ApplyMatchRole(TeamSide assignedTeam, bool zombie, int wave)
+        {
+            team = assignedTeam;
+            _isZombie = zombie;
+
+            if (visualRoot != null)
+            {
+                Transform rifle = visualRoot.transform.Find("BotRifleMount");
+                if (rifle != null) rifle.gameObject.SetActive(!zombie);
+
+                foreach (Renderer r in visualRoot.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    if (!_origMats.ContainsKey(r))
+                        _origMats[r] = r.sharedMaterials;
+
+                    if (zombie)
+                    {
+                        if (!_zombieMats.TryGetValue(r, out Material[] zMats))
+                        {
+                            Material[] src = _origMats[r];
+                            zMats = new Material[src.Length];
+                            for (int m = 0; m < src.Length; m++)
+                            {
+                                Material mat = src[m] != null ? new Material(src[m]) : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+                                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Palette.ZombieBrightSkin);
+                                if (mat.HasProperty("_Color")) mat.SetColor("_Color", Palette.ZombieBrightSkin);
+                                mat.EnableKeyword("_EMISSION");
+                                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", Palette.ZombieEmission);
+                                zMats[m] = mat;
+                            }
+                            _zombieMats[r] = zMats;
+                        }
+                        r.sharedMaterials = zMats;
+                    }
+                    else if (_origMats.TryGetValue(r, out Material[] orig))
+                    {
+                        r.sharedMaterials = orig;
+                    }
+                }
+            }
+
+            if (zombie)
+            {
+                botName = $"ZOMBIE-{Mathf.Abs(GetInstanceID() % 89) + 10}";
+                maxHealth = 95 + (wave - 1) * 25;
+                Health = maxHealth;
+                detectRange = 80f;
+                engageRange = 2.05f;
+                fireInterval = 0.85f;
+                botDamage = 18;
+                if (_agent != null) _agent.speed = 5.2f + (wave - 1) * 0.25f;
+            }
+            else
+            {
+                botName = string.IsNullOrEmpty(_originalName) ? "BOT" : _originalName;
+                maxHealth = 100;
+                Health = maxHealth;
+                detectRange = 38f;
+                engageRange = 24f;
+                fireInterval = 0.25f;
+                botDamage = 15;
+                if (_agent != null) _agent.speed = _baseSpeed;
+            }
+
+            _healthBar?.SetTeamColor(team);
+            _healthBar?.SetHealthRatio(1f, true);
         }
 
         private void Start()
@@ -155,21 +247,29 @@ namespace StrikeZone
 
                 if (dist <= engageRange)
                 {
-                    _strafeTimer -= Time.deltaTime;
-                    if (_strafeTimer <= 0f)
+                    if (_isZombie)
                     {
-                        _strafeDir = UnityEngine.Random.value > 0.5f ? 1f : -1f;
-                        _strafeTimer = UnityEngine.Random.Range(1.0f, 2.0f);
-                        if (_agent.isOnNavMesh)
-                        {
-                            Vector3 strafeTarget = transform.position + transform.right * (_strafeDir * 2.6f);
-                            if (NavMesh.SamplePosition(strafeTarget, out NavMeshHit nh, 2.5f, NavMesh.AllAreas))
-                                _agent.SetDestination(nh.position);
-                        }
+                        if (_agent.isOnNavMesh) _agent.SetDestination(_currentTarget.position);
+                        if (Time.time >= _nextFireTime) ZombieMeleeAttack(_currentTarget);
                     }
+                    else
+                    {
+                        _strafeTimer -= Time.deltaTime;
+                        if (_strafeTimer <= 0f)
+                        {
+                            _strafeDir = UnityEngine.Random.value > 0.5f ? 1f : -1f;
+                            _strafeTimer = UnityEngine.Random.Range(1.0f, 2.0f);
+                            if (_agent.isOnNavMesh)
+                            {
+                                Vector3 strafeTarget = transform.position + transform.right * (_strafeDir * 2.6f);
+                                if (NavMesh.SamplePosition(strafeTarget, out NavMeshHit nh, 2.5f, NavMesh.AllAreas))
+                                    _agent.SetDestination(nh.position);
+                            }
+                        }
 
-                    if (Time.time >= _nextFireTime)
-                        FireBurst(_currentTarget);
+                        if (Time.time >= _nextFireTime)
+                            FireBurst(_currentTarget);
+                    }
                 }
                 else if (_agent.isOnNavMesh)
                 {
@@ -200,11 +300,11 @@ namespace StrikeZone
             float bestDist = detectRange;
             Vector3 eyePos = transform.position + Vector3.up * 1.50f;
 
-            if (team == TeamSide.Hostile && GameLoop.Instance.Player != null && !GameLoop.Instance.Player.IsDead)
+            if (GameLoop.Instance.Player != null && !GameLoop.Instance.Player.IsDead && GameLoop.Instance.Player.Team != team)
             {
                 Transform pTr = GameLoop.Instance.Player.transform;
                 float d = Vector3.Distance(transform.position, pTr.position);
-                if (d < bestDist && HasLineOfSight(eyePos, pTr.position + Vector3.up * 1.35f, pTr))
+                if (d < bestDist && (_isZombie || HasLineOfSight(eyePos, pTr.position + Vector3.up * 1.35f, pTr)))
                 {
                     bestDist = d;
                     best = pTr;
@@ -216,13 +316,35 @@ namespace StrikeZone
                 SoldierBot other = AllBots[i];
                 if (other == null || other == this || other.IsDead || other.team == team) continue;
                 float d = Vector3.Distance(transform.position, other.transform.position);
-                if (d < bestDist && HasLineOfSight(eyePos, other.transform.position + Vector3.up * 1.35f, other.transform))
+                if (d < bestDist && (_isZombie || HasLineOfSight(eyePos, other.transform.position + Vector3.up * 1.35f, other.transform)))
                 {
                     bestDist = d;
                     best = other.transform;
                 }
             }
             return best;
+        }
+
+        private void ZombieMeleeAttack(Transform target)
+        {
+            _nextFireTime = Time.time + fireInterval;
+            AudioManager.Instance?.PlayZombieAttack(transform.position);
+            Vector3 dir = (target.position - transform.position).normalized;
+
+            PlayerFPSController player = target.GetComponent<PlayerFPSController>();
+            if (player != null)
+            {
+                player.TakeDamage(botDamage, false, botName, team, player.transform.position + Vector3.up);
+                VfxPool.Instance?.SpawnImpact(player.transform.position + Vector3.up * 1.2f, -dir, true);
+                return;
+            }
+
+            SoldierBot otherBot = target.GetComponent<SoldierBot>();
+            if (otherBot != null)
+            {
+                otherBot.TakeDamage(botDamage, false, botName, team, otherBot.transform.position + Vector3.up, -dir, dir, false);
+                VfxPool.Instance?.SpawnImpact(otherBot.transform.position + Vector3.up * 1.2f, -dir, true);
+            }
         }
 
         private bool HasLineOfSight(Vector3 from, Vector3 to, Transform targetRoot)
@@ -269,7 +391,7 @@ namespace StrikeZone
                 Hitbox hb = hit.collider.GetComponent<Hitbox>();
                 if (hb != null)
                 {
-                    if ((hb.ownerBot != null && hb.ownerBot.team == team) || (hb.ownerPlayer != null && team == TeamSide.Swat))
+                    if ((hb.ownerBot != null && hb.ownerBot.team == team) || (hb.ownerPlayer != null && hb.ownerPlayer.Team == team))
                         continue;
 
                     hb.ApplyHit(botDamage, 1.5f, botName, team, hit.point, hit.normal, dir, false);
@@ -322,18 +444,27 @@ namespace StrikeZone
                 _ragdoll.TriggerRagdoll(hitDirection, headshot);
 
             // Drop tactical Ammo or Medkit pack at fallen location
-            if (team == TeamSide.Hostile)
+            if (team == TeamSide.Hostile || team == TeamSide.Zombie)
             {
-                PickupType dropType = UnityEngine.Random.value > 0.35f ? PickupType.Ammo : PickupType.Medkit;
+                PickupType dropType = UnityEngine.Random.value > 0.42f ? PickupType.Ammo : PickupType.Medkit;
                 PickupItem.SpawnRuntimeDrop(dropType, transform.position);
             }
 
-            GameLoop.Instance?.RegisterKill(killerTeam, killerName, botName, killerIsPlayer ? (GameLoop.Instance.Player?.Arsenal?.ActiveWeapon?.displayName ?? "HK416") : "HK416", headshot, killerIsPlayer, false);
+            string weap = killerTeam == TeamSide.Zombie
+                ? "CLAWS"
+                : (killerIsPlayer ? (GameLoop.Instance.Player?.Arsenal?.ActiveWeapon?.displayName ?? "HK416") : "HK416");
+            GameLoop.Instance?.RegisterKill(killerTeam, killerName, botName, weap, headshot, killerIsPlayer, false);
         }
 
         public void Respawn()
         {
             IsDead = false;
+            if (_isZombie && GameLoop.Instance != null)
+            {
+                int w = GameLoop.Instance.ZombieWave;
+                maxHealth = 95 + (w - 1) * 25;
+                if (_agent != null) _agent.speed = 5.2f + (w - 1) * 0.25f;
+            }
             Health = maxHealth;
             if (_ragdoll != null)
                 _ragdoll.ResetRagdoll();

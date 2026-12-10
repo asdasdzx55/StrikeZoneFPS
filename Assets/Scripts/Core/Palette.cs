@@ -42,6 +42,16 @@ namespace StrikeZone
         public static readonly Color MuzzleFlash = Hex("#FFCC5C");
         public static readonly Color SmokeTint = Hex("#A8B0BA80");
 
+        public static readonly Color WoodStock = Hex("#7A4422");
+        public static readonly Color WeaponDarkSteel = Hex("#2B3038");
+        public static readonly Color WeaponOlive = Hex("#4B5B44");
+        public static readonly Color WeaponGold = Hex("#D8A63C");
+        public static readonly Color WeaponSuppressor = Hex("#1F2328");
+        public static readonly Color ZombieSkin = Hex("#5E7A4C");
+        public static readonly Color ZombieBrightSkin = Hex("#72E04A");
+        public static readonly Color ZombieEmission = new Color(0.14f, 0.44f, 0.10f, 1f);
+        public static readonly Color ZombieEyeGlow = Hex("#FF3B30");
+
         public static Color Hex(string hex)
         {
             ColorUtility.TryParseHtmlString(hex, out Color c);

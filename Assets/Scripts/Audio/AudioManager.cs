@@ -29,6 +29,7 @@ namespace StrikeZone
         private AudioClip _reloadClip;
         private AudioClip _dryFireClip;
         private AudioClip _bodyHitClip;
+        private AudioClip _zombieGrowlClip;
         private AudioClip _winStingClip;
         private AudioClip _loseStingClip;
         private AudioClip _ambientClip;
@@ -54,6 +55,7 @@ namespace StrikeZone
             _reloadClip = AudioSynth.CreateReloadClick();
             _dryFireClip = AudioSynth.CreateDryFireClick();
             _bodyHitClip = AudioSynth.CreateBodyHitThump();
+            _zombieGrowlClip = AudioSynth.CreateZombieGrowl();
             _winStingClip = AudioSynth.CreateMilestoneSting(true);
             _loseStingClip = AudioSynth.CreateMilestoneSting(false);
             _ambientClip = AudioSynth.CreateAmbientDepotLoop();
@@ -102,9 +104,10 @@ namespace StrikeZone
         public void PlayReload() => Play2D(_reloadClip, 0.72f, Random.Range(0.95f, 1.05f));
         public void PlayDryFire() => Play2D(_dryFireClip, 0.78f, Random.Range(0.96f, 1.04f));
         public void PlayBodyHit() => Play2D(_bodyHitClip, 0.85f, Random.Range(0.92f, 1.08f));
+        public void PlayZombieAttack(Vector3 pos) => Play3D(_zombieGrowlClip, pos, 0.72f, Random.Range(0.84f, 1.08f));
         public void PlayMilestone(bool victory) => Play2D(victory ? _winStingClip : _loseStingClip, 0.85f, 1f);
 
-        public void PlayWeaponFire(WeaponKind kind, Vector3 pos, bool isPlayer)
+        public void PlayWeaponFire(WeaponKind kind, Vector3 pos, bool isPlayer, float pitchMult = 1f, float volMult = 1f)
         {
             AudioClip clip = kind switch
             {
@@ -112,8 +115,8 @@ namespace StrikeZone
                 WeaponKind.Knife => _knifeLightClip,
                 _ => rifleShotClip != null ? rifleShotClip : _blipClip
             };
-            float vol = kind == WeaponKind.Rifle ? 0.55f : 0.65f;
-            float pitch = Random.Range(0.92f, 1.08f);
+            float vol = (kind == WeaponKind.Rifle ? 0.55f : 0.65f) * volMult;
+            float pitch = Random.Range(0.94f, 1.06f) * pitchMult;
             if (isPlayer) Play2D(clip, vol, pitch);
             else Play3D(clip, pos, vol * 0.72f, pitch);
         }

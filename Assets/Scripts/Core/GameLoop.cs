@@ -16,7 +16,14 @@ namespace StrikeZone
     public enum TeamSide
     {
         Swat,
-        Hostile
+        Hostile,
+        Zombie
+    }
+
+    public enum GameModeType
+    {
+        TeamDeathmatch,
+        ZombieSurvival
     }
 
     public struct KillFeedEntry
@@ -42,6 +49,13 @@ namespace StrikeZone
         [SerializeField] private int startingCash = 800;
 
         public GameState State { get; private set; } = GameState.Title;
+        public GameModeType SelectedMode { get; private set; } = GameModeType.TeamDeathmatch;
+        public TeamSide PlayerTeam { get; private set; } = TeamSide.Swat;
+        public float SelectedDurationSeconds { get; private set; } = 180f;
+        public int ZombieWave { get; private set; } = 1;
+        public int ZombieKills { get; private set; }
+        public int ZombieScore { get; private set; }
+
         public bool BuyMenuOpen { get; private set; }
         public bool LastMatchWon { get; private set; }
 
@@ -68,6 +82,7 @@ namespace StrikeZone
         public event Action<bool> BuyMenuToggled;
         public event Action<string, Color> FloatingBannerRequested;
         public event Action<PlayerFPSController> PlayerRegistered;
+        public event Action LobbyOptionsChanged;
 
         public PlayerFPSController Player { get; private set; }
 
@@ -80,8 +95,24 @@ namespace StrikeZone
             }
             Instance = this;
             Time.timeScale = 1f;
-            MatchTimeRemaining = matchDurationSeconds;
+            SelectedMode = (GameModeType)PlayerPrefs.GetInt("StrikeZone_Mode", (int)GameModeType.TeamDeathmatch);
+            int savedTeam = PlayerPrefs.GetInt("StrikeZone_Team", (int)TeamSide.Swat);
+            PlayerTeam = savedTeam == (int)TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
+            SelectedDurationSeconds = PlayerPrefs.GetFloat("StrikeZone_Duration", matchDurationSeconds);
+            MatchTimeRemaining = SelectedDurationSeconds;
             PlayerCash = startingCash;
+        }
+
+        public void SetLobbyOptions(GameModeType mode, TeamSide team, float durationSeconds)
+        {
+            SelectedMode = mode;
+            PlayerTeam = team == TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
+            SelectedDurationSeconds = Mathf.Clamp(durationSeconds, 60f, 600f);
+            MatchTimeRemaining = SelectedDurationSeconds;
+            PlayerPrefs.SetInt("StrikeZone_Mode", (int)SelectedMode);
+            PlayerPrefs.SetInt("StrikeZone_Team", (int)PlayerTeam);
+            PlayerPrefs.SetFloat("StrikeZone_Duration", SelectedDurationSeconds);
+            LobbyOptionsChanged?.Invoke();
         }
 
         public void RegisterPlayer(PlayerFPSController player)
@@ -98,7 +129,9 @@ namespace StrikeZone
             if (MatchTimeRemaining <= 0f)
             {
                 MatchTimeRemaining = 0f;
-                bool won = SwatScore >= HostileScore;
+                bool won = SelectedMode == GameModeType.ZombieSurvival
+                    ? true
+                    : (PlayerTeam == TeamSide.Swat ? SwatScore >= HostileScore : HostileScore >= SwatScore);
                 EndMatch(won);
             }
         }
@@ -108,18 +141,73 @@ namespace StrikeZone
             if (State != GameState.Title) return;
             SwatScore = 0;
             HostileScore = 0;
+            ZombieWave = 1;
+            ZombieKills = 0;
+            ZombieScore = 0;
             PlayerKills = 0;
             PlayerHeadshots = 0;
             PlayerDeaths = 0;
             ShotsFired = 0;
             ShotsHit = 0;
-            PlayerCash = startingCash;
-            MatchTimeRemaining = matchDurationSeconds;
+            PlayerCash = SelectedMode == GameModeType.ZombieSurvival ? Mathf.Max(startingCash, 1600) : startingCash;
+            MatchTimeRemaining = SelectedDurationSeconds;
             KillFeed.Clear();
             SetBuyMenu(false);
+
+            ConfigureSceneForMatch();
             SetState(GameState.Playing);
             ScoresChanged?.Invoke();
-            FloatingBannerRequested?.Invoke("ROUND START — ELIMINATE HOSTILES", Palette.Accent);
+
+            string banner = SelectedMode == GameModeType.ZombieSurvival
+                ? "ZOMBIE SURVIVAL — SURVIVE THE HORDE (WAVE 1)"
+                : (PlayerTeam == TeamSide.Hostile ? "PLAYING AS HOSTILE — ELIMINATE SWAT" : "PLAYING AS SWAT — ELIMINATE HOSTILES");
+            FloatingBannerRequested?.Invoke(banner, SelectedMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.Accent);
+        }
+
+        private void ConfigureSceneForMatch()
+        {
+            if (Player != null)
+                Player.ConfigureForMatch(PlayerTeam);
+
+            var bots = SoldierBot.ActiveBots;
+            if (SelectedMode == GameModeType.ZombieSurvival)
+            {
+                int allyRemaining = 1;
+                for (int i = 0; i < bots.Count; i++)
+                {
+                    SoldierBot bot = bots[i];
+                    if (bot == null) continue;
+                    if (bot.OriginalTeam == PlayerTeam && allyRemaining > 0)
+                    {
+                        allyRemaining--;
+                        bot.ApplyMatchRole(PlayerTeam, false, 1);
+                    }
+                    else
+                    {
+                        bot.ApplyMatchRole(TeamSide.Zombie, true, 1);
+                    }
+                }
+            }
+            else
+            {
+                // Swap player with first Hostile bot if user chose Hostile side
+                if (PlayerTeam == TeamSide.Hostile && Player != null)
+                {
+                    for (int i = 0; i < bots.Count; i++)
+                    {
+                        if (bots[i] != null && bots[i].OriginalTeam == TeamSide.Hostile)
+                        {
+                            Player.SwapSpawnWithBot(bots[i]);
+                            break;
+                        }
+                    }
+                }
+                for (int i = 0; i < bots.Count; i++)
+                {
+                    if (bots[i] != null)
+                        bots[i].ApplyMatchRole(bots[i].OriginalTeam, false, 1);
+                }
+            }
         }
 
         public void Pause()
@@ -195,8 +283,16 @@ namespace StrikeZone
         {
             if (State != GameState.Playing) return;
 
-            if (killerTeam == TeamSide.Swat) SwatScore++;
-            else HostileScore++;
+            if (SelectedMode == GameModeType.ZombieSurvival)
+            {
+                if (killerTeam != TeamSide.Zombie) ZombieKills++;
+                else ZombieScore++;
+            }
+            else
+            {
+                if (killerTeam == TeamSide.Swat) SwatScore++;
+                else HostileScore++;
+            }
 
             if (killerIsPlayer)
             {
@@ -225,10 +321,25 @@ namespace StrikeZone
             KillLogged?.Invoke(entry);
             ScoresChanged?.Invoke();
 
-            if (SwatScore >= targetKills)
-                EndMatch(true);
-            else if (HostileScore >= targetKills)
-                EndMatch(false);
+            if (SelectedMode == GameModeType.ZombieSurvival)
+            {
+                if (killerTeam != TeamSide.Zombie && ZombieKills > 0 && ZombieKills % 8 == 0)
+                {
+                    ZombieWave++;
+                    Player?.HealBonus(25);
+                    FloatingBannerRequested?.Invoke($"WAVE {ZombieWave} — ZOMBIES FASTER & STRONGER!", Palette.Accent);
+                    ScoresChanged?.Invoke();
+                }
+            }
+            else
+            {
+                int playerTeamScore = PlayerTeam == TeamSide.Swat ? SwatScore : HostileScore;
+                int enemyTeamScore = PlayerTeam == TeamSide.Swat ? HostileScore : SwatScore;
+                if (playerTeamScore >= targetKills)
+                    EndMatch(true);
+                else if (enemyTeamScore >= targetKills)
+                    EndMatch(false);
+            }
         }
 
         public void AddBotScore(TeamSide team)

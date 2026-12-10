@@ -37,6 +37,8 @@ namespace StrikeZone
         public int Armor { get; private set; }
         public int MaxHealth => maxHealth;
         public int MaxArmor => maxArmor;
+        public TeamSide Team { get; private set; } = TeamSide.Swat;
+        public string PlayerLabel => Team == TeamSide.Hostile ? "YOU (HOSTILE)" : "YOU (SWAT)";
         public bool IsDead { get; private set; }
         public float SpeedNorm { get; private set; }
         public float RespawnTimeRemaining => Mathf.Max(0f, _respawnTimer);
@@ -51,6 +53,11 @@ namespace StrikeZone
         private float _respawnTimer;
         private Vector3 _spawnPos;
         private Quaternion _spawnRot;
+        private float _bobTime;
+        private float _landDip;
+        private float _strafeRoll;
+        private bool _wasGrounded = true;
+        private bool _isScoped;
 
         private Vector2 _injectedMove;
         private bool _hasInjectedMove;
@@ -131,7 +138,7 @@ namespace StrikeZone
                     titleOrbitCamera.transform.RotateAround(Vector3.zero, Vector3.up, 5.2f * Time.unscaledDeltaTime);
                     titleOrbitCamera.transform.LookAt(new Vector3(0f, 1.5f, 0f));
                 }
-                if ((kb != null && kb.anyKey.wasPressedThisFrame) || (mouse != null && mouse.leftButton.wasPressedThisFrame))
+                if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
                 {
                     AudioManager.Instance?.PlayUiClick();
                     GameLoop.Instance.StartRun();
@@ -215,19 +222,6 @@ namespace StrikeZone
             bool crouchTouch = !menuOpen && touch != null && touch.CrouchToggled;
             bool isCrouch = crouchKb || crouchTouch;
 
-            transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
-            if (eyeAnchor != null)
-            {
-                float targetEyeY = isCrouch ? 1.12f : 1.62f;
-                Vector3 ep = eyeAnchor.localPosition;
-                ep.y = Mathf.Lerp(ep.y, targetEyeY, Time.deltaTime * 12f);
-                eyeAnchor.localPosition = ep;
-                eyeAnchor.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
-
-                _cc.height = Mathf.Lerp(_cc.height, isCrouch ? 1.3f : 1.85f, Time.deltaTime * 12f);
-                _cc.center = new Vector3(0f, _cc.height * 0.5f, 0f);
-            }
-
             // Movement (Keyboard + Touch Joystick)
             Vector2 moveInput = Vector2.zero;
             if (_hasInjectedMove)
@@ -266,9 +260,32 @@ namespace StrikeZone
             Vector3 motion = horizMove + Vector3.up * _verticalVel;
             _cc.Move(motion * Time.deltaTime);
 
-            SpeedNorm = Mathf.Clamp01(horizMove.magnitude / runSpeed);
+            if (!_wasGrounded && _cc.isGrounded)
+                _landDip = -0.095f;
+            _wasGrounded = _cc.isGrounded;
 
-            // Weapon Controls (Desktop + Touch)
+            SpeedNorm = Mathf.Clamp01(horizMove.magnitude / runSpeed);
+            _bobTime += Time.deltaTime * (SpeedNorm > 0.08f ? (isCrouch ? 6.5f : 10.5f) : 1.5f);
+            _landDip = Mathf.Lerp(_landDip, 0f, Time.deltaTime * 11f);
+            _strafeRoll = Mathf.Lerp(_strafeRoll, -moveInput.x * 1.6f, Time.deltaTime * 10f);
+
+            transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
+            if (eyeAnchor != null)
+            {
+                float targetEyeY = isCrouch ? 1.12f : 1.62f;
+                float bobX = SpeedNorm > 0.08f ? Mathf.Cos(_bobTime * 0.5f) * 0.020f * SpeedNorm : 0f;
+                float bobY = SpeedNorm > 0.08f ? Mathf.Abs(Mathf.Sin(_bobTime)) * 0.032f * SpeedNorm : Mathf.Sin(_bobTime) * 0.004f;
+                Vector3 ep = eyeAnchor.localPosition;
+                ep.x = Mathf.Lerp(ep.x, bobX, Time.deltaTime * 14f);
+                ep.y = Mathf.Lerp(ep.y, targetEyeY + bobY + _landDip, Time.deltaTime * 14f);
+                eyeAnchor.localPosition = ep;
+                eyeAnchor.localRotation = Quaternion.Euler(_pitch, 0f, _strafeRoll);
+
+                _cc.height = Mathf.Lerp(_cc.height, isCrouch ? 1.3f : 1.85f, Time.deltaTime * 12f);
+                _cc.center = new Vector3(0f, _cc.height * 0.5f, 0f);
+            }
+
+            // Weapon Controls (Desktop + Touch) + Scope Zoom
             if (arsenal != null)
             {
                 if (!menuOpen && kb != null)
@@ -278,11 +295,23 @@ namespace StrikeZone
                     else if (kb.digit3Key.wasPressedThisFrame) arsenal.SelectSlot(2);
                 }
 
+                bool hasZoom = arsenal.ActiveWeapon != null && arsenal.ActiveWeapon.zoomFov > 0f;
+                if (hasZoom && !menuOpen && ((mouse != null && mouse.rightButton.wasPressedThisFrame) || (touch != null && touch.ConsumeScopePressed())))
+                    _isScoped = !_isScoped;
+                else if (!hasZoom)
+                    _isScoped = false;
+
+                if (fpsCamera != null)
+                {
+                    float targetFov = (_isScoped && hasZoom) ? arsenal.ActiveWeapon.zoomFov : 68f;
+                    fpsCamera.Lens.FieldOfView = Mathf.Lerp(fpsCamera.Lens.FieldOfView, targetFov, Time.deltaTime * 16f);
+                }
+
                 bool fireHeld = !menuOpen && ((!touchMode && mouse != null && mouse.leftButton.isPressed) || (touch != null && touch.FireHeld));
                 bool firePressed = !menuOpen && ((!touchMode && mouse != null && mouse.leftButton.wasPressedThisFrame) || (touch != null && touch.ConsumeFirePressed()));
                 bool altPressed = !menuOpen && !touchMode && mouse != null && mouse.rightButton.wasPressedThisFrame;
                 bool reloadPressed = !menuOpen && ((kb != null && kb.rKey.wasPressedThisFrame) || (touch != null && touch.ConsumeReloadPressed()));
-                arsenal.TickWeapon(SpeedNorm, _cc.isGrounded, isCrouch, fireHeld, firePressed, altPressed, reloadPressed);
+                arsenal.TickWeapon(SpeedNorm, _cc.isGrounded, isCrouch, fireHeld, firePressed, altPressed, reloadPressed, moveInput.x, _landDip);
             }
         }
 
@@ -297,7 +326,7 @@ namespace StrikeZone
 
         public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint)
         {
-            if (IsDead || attackerTeam == TeamSide.Swat) return false;
+            if (IsDead || attackerTeam == Team) return false;
             if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return false;
 
             int armorAbsorb = Mathf.Min(Armor, Mathf.RoundToInt(amount * 0.35f));
@@ -315,14 +344,44 @@ namespace StrikeZone
             if (Health <= 0)
             {
                 IsDead = true;
+                _isScoped = false;
                 _respawnTimer = 2.6f;
                 _deathRoll = 0f;
                 if (weaponMount != null) weaponMount.gameObject.SetActive(false);
                 arsenal?.SetHandsVisible(false);
                 DeathStateChanged?.Invoke();
-                GameLoop.Instance.RegisterKill(TeamSide.Hostile, attackerName, "YOU (SWAT)", "AK-47", headshot, false, true);
+                GameLoop.Instance.RegisterKill(attackerTeam, attackerName, PlayerLabel, attackerTeam == TeamSide.Zombie ? "CLAWS" : "AK-47", headshot, false, true);
             }
             return true;
+        }
+
+        public void ConfigureForMatch(TeamSide team)
+        {
+            Team = team;
+        }
+
+        public void SwapSpawnWithBot(SoldierBot bot)
+        {
+            if (bot == null) return;
+            Vector3 oldPos = _spawnPos;
+            Quaternion oldRot = _spawnRot;
+            _spawnPos = bot.SpawnPos;
+            _spawnRot = bot.SpawnRot;
+            bot.SetSpawnPoint(oldPos, oldRot);
+
+            _cc.enabled = false;
+            transform.position = _spawnPos;
+            transform.rotation = _spawnRot;
+            _yaw = _spawnRot.eulerAngles.y;
+            _pitch = 0f;
+            _cc.enabled = true;
+        }
+
+        public void HealBonus(int amount)
+        {
+            if (IsDead) return;
+            Health = Mathf.Clamp(Health + amount, 0, maxHealth);
+            VitalsChanged?.Invoke();
         }
 
         public void AddArmor(int amount)

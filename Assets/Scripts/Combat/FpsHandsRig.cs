@@ -28,6 +28,8 @@ namespace StrikeZone
         private float _leftCurl = 0.85f;
         private float _reloadProgress;
         private bool _isReloading;
+        private float _moveNorm;
+        private float _bobTime;
         private bool _initialized;
 
         private float _lenUpperL, _lenLowerL;
@@ -89,14 +91,22 @@ namespace StrikeZone
             _reloadProgress = Mathf.Clamp01(progress01);
         }
 
+        public void SetLocomotion(float moveNorm, float bobTime)
+        {
+            _moveNorm = Mathf.Clamp01(moveNorm);
+            _bobTime = bobTime;
+        }
+
         private void LateUpdate()
         {
             if (!_initialized) InitializeRig();
             if (!_initialized) return;
 
+            float elbowSwing = _moveNorm > 0.08f ? Mathf.Sin(_bobTime) * 0.055f * _moveNorm : Mathf.Sin(_bobTime) * 0.008f;
+
             if (_targetRightGrip != null)
             {
-                Vector3 rPole = transform.TransformPoint(new Vector3(0.48f, 0.88f, -0.12f));
+                Vector3 rPole = transform.TransformPoint(new Vector3(0.48f, 0.88f + elbowSwing, -0.12f));
                 SolveTwoBoneIK(_upperR, _lowerR, _handR, _lenUpperR, _lenLowerR, _targetRightGrip.position, rPole);
                 OrientRightHand(_targetRightGrip.rotation);
                 ApplyFingerCurl(_rightFingers, _rightCurl, true);
@@ -109,8 +119,8 @@ namespace StrikeZone
 
                 if (_leftHandWeight < 0.5f)
                 {
-                    // Defensive off-hand pose for knife
-                    Vector3 restWorld = transform.TransformPoint(new Vector3(-0.26f, 1.32f, 0.22f));
+                    // Defensive off-hand pose for knife with rhythmic pump while running
+                    Vector3 restWorld = transform.TransformPoint(new Vector3(-0.26f, 1.32f + elbowSwing * 0.8f, 0.22f + elbowSwing * 0.6f));
                     lPos = Vector3.Lerp(restWorld, lPos, _leftHandWeight * 2f);
                 }
                 else if (_isReloading)
@@ -125,7 +135,7 @@ namespace StrikeZone
                         lPos = Vector3.Lerp(magPos, _targetLeftGrip.position, Ease.OutCubic((_reloadProgress - 0.78f) / 0.22f));
                 }
 
-                Vector3 lPole = transform.TransformPoint(new Vector3(-0.48f, 0.88f, -0.12f));
+                Vector3 lPole = transform.TransformPoint(new Vector3(-0.48f, 0.88f - elbowSwing, -0.12f));
                 SolveTwoBoneIK(_upperL, _lowerL, _handL, _lenUpperL, _lenLowerL, lPos, lPole);
                 OrientLeftHand(lRot);
                 ApplyFingerCurl(_leftFingers, _leftCurl, false);

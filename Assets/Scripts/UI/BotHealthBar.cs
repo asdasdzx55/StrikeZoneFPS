@@ -57,7 +57,13 @@ namespace StrikeZone
             _fillImg.type = UnityEngine.UI.Image.Type.Filled;
             _fillImg.fillMethod = UnityEngine.UI.Image.FillMethod.Horizontal;
             _fillImg.fillAmount = 1f;
-            _fillImg.color = team == TeamSide.Hostile ? Palette.DangerRed : Palette.HealthGreen;
+            SetTeamColor(team);
+        }
+
+        public void SetTeamColor(TeamSide team)
+        {
+            if (_fillImg != null)
+                _fillImg.color = team == TeamSide.Hostile ? Palette.DangerRed : (team == TeamSide.Zombie ? Palette.ZombieSkin : Palette.HealthGreen);
         }
 
         public void SetHealthRatio(float ratio01, bool alive)
