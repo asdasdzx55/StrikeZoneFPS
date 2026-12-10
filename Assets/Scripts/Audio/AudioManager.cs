@@ -30,6 +30,8 @@ namespace StrikeZone
         private AudioClip _dryFireClip;
         private AudioClip _bodyHitClip;
         private AudioClip _zombieGrowlClip;
+        private AudioClip _grenadeThrowClip;
+        private AudioClip _explosionClip;
         private AudioClip _winStingClip;
         private AudioClip _loseStingClip;
         private AudioClip _ambientClip;
@@ -56,6 +58,8 @@ namespace StrikeZone
             _dryFireClip = AudioSynth.CreateDryFireClick();
             _bodyHitClip = AudioSynth.CreateBodyHitThump();
             _zombieGrowlClip = AudioSynth.CreateZombieGrowl();
+            _grenadeThrowClip = AudioSynth.CreateGrenadeThrow();
+            _explosionClip = AudioSynth.CreateExplosionBoom();
             _winStingClip = AudioSynth.CreateMilestoneSting(true);
             _loseStingClip = AudioSynth.CreateMilestoneSting(false);
             _ambientClip = AudioSynth.CreateAmbientDepotLoop();
@@ -105,6 +109,8 @@ namespace StrikeZone
         public void PlayDryFire() => Play2D(_dryFireClip, 0.78f, Random.Range(0.96f, 1.04f));
         public void PlayBodyHit() => Play2D(_bodyHitClip, 0.85f, Random.Range(0.92f, 1.08f));
         public void PlayZombieAttack(Vector3 pos) => Play3D(_zombieGrowlClip, pos, 0.72f, Random.Range(0.84f, 1.08f));
+        public void PlayGrenadeThrow() => Play2D(_grenadeThrowClip, 0.8f, Random.Range(0.95f, 1.06f));
+        public void PlayExplosion(Vector3 pos) => Play3D(_explosionClip, pos, 1.0f, Random.Range(0.92f, 1.06f));
         public void PlayMilestone(bool victory) => Play2D(victory ? _winStingClip : _loseStingClip, 0.85f, 1f);
 
         public void PlayWeaponFire(WeaponKind kind, Vector3 pos, bool isPlayer, float pitchMult = 1f, float volMult = 1f)

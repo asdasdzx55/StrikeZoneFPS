@@ -39,9 +39,11 @@ namespace StrikeZone
             : 0f;
         public bool IsOutOfAmmo => ActiveWeapon != null && ActiveWeapon.magSize > 0 && _magAmmo[ActiveSlot] <= 0 && _reserveAmmo[ActiveSlot] <= 0;
         public float DynamicSpread { get; private set; }
+        public int GrenadeCount { get; private set; } = 2;
 
         private float _nextFireTime;
         private float _nextDryFireSoundTime;
+        private float _nextGrenadeTime;
         private float _reloadTimer;
         private float _recoilZ;
         private float _recoilPitchVis;
@@ -112,7 +114,29 @@ namespace StrikeZone
                 _magAmmo[i] = _slots[i].magSize;
                 _reserveAmmo[i] = _slots[i].reserveMax;
             }
+            GrenadeCount = Mathf.Max(GrenadeCount, 2);
             IsReloading = false;
+            ArsenalChanged?.Invoke();
+        }
+
+        public bool TryThrowGrenade()
+        {
+            if (GrenadeCount <= 0 || Time.time < _nextGrenadeTime || _owner == null || _owner.IsDead || viewCamera == null)
+                return false;
+            GrenadeCount--;
+            _nextGrenadeTime = Time.time + 0.65f;
+            Vector3 origin = viewCamera.transform.position + viewCamera.transform.forward * 0.65f + viewCamera.transform.right * 0.16f - Vector3.up * 0.08f;
+            Vector3 vel = viewCamera.transform.forward * 16.5f + Vector3.up * 4.4f;
+            FragGrenade.SpawnAndThrow(origin, vel, _owner.Team, _owner.PlayerLabel, true);
+            AudioManager.Instance?.PlayGrenadeThrow();
+            _recoilZ -= 0.04f;
+            ArsenalChanged?.Invoke();
+            return true;
+        }
+
+        public void AddGrenades(int count)
+        {
+            GrenadeCount = Mathf.Clamp(GrenadeCount + count, 0, 4);
             ArsenalChanged?.Invoke();
         }
 
@@ -205,20 +229,20 @@ namespace StrikeZone
             _knifeSwing = Mathf.Lerp(_knifeSwing, 0f, Time.deltaTime * 14f);
             if (_muzzleLight != null) _muzzleLight.intensity = Mathf.Lerp(_muzzleLight.intensity, 0f, Time.deltaTime * 28f);
 
-            _bobTime += Time.deltaTime * (moveSpeedNorm > 0.08f ? (isCrouching ? 6.5f : 10.5f) : 1.6f);
-            float bobX = Mathf.Cos(_bobTime * 0.5f) * (moveSpeedNorm > 0.08f ? 0.028f * moveSpeedNorm : 0.0025f);
-            float bobY = (moveSpeedNorm > 0.08f ? Mathf.Abs(Mathf.Sin(_bobTime)) * 0.022f * moveSpeedNorm : Mathf.Sin(_bobTime) * 0.003f);
-            _strafeSway = Mathf.Lerp(_strafeSway, -strafeInput * 0.024f, Time.deltaTime * 10f);
+            _bobTime += Time.deltaTime * (moveSpeedNorm > 0.08f ? (isCrouching ? 6.2f : 9.2f) : 1.5f);
+            float bobX = Mathf.Sin(_bobTime * 0.5f) * (moveSpeedNorm > 0.08f ? 0.018f * moveSpeedNorm : 0.002f);
+            float bobY = moveSpeedNorm > 0.08f ? (Mathf.Sin(_bobTime) * 0.012f + Mathf.Cos(_bobTime * 2f) * 0.003f) * moveSpeedNorm : Mathf.Sin(_bobTime) * 0.0025f;
+            _strafeSway = Mathf.Lerp(_strafeSway, -strafeInput * 0.020f, Time.deltaTime * 10f);
 
             float rProg = (IsReloading && ActiveWeapon.reloadDuration > 0.01f)
                 ? Mathf.Clamp01(1f - (_reloadTimer / ActiveWeapon.reloadDuration))
                 : 0f;
             float rArc = IsReloading ? Mathf.Sin(rProg * Mathf.PI) : 0f;
             float reloadDip = -0.09f * rArc;
-            float airOffset = isGrounded ? (landDip * 0.55f) : -0.022f;
+            float airOffset = isGrounded ? (landDip * 0.45f) : -0.018f;
 
-            float runCant = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld) ? -8.5f * moveSpeedNorm : 0f;
-            float runYaw = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld) ? -5.0f * moveSpeedNorm : 0f;
+            float runCant = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld) ? -6.0f * moveSpeedNorm : 0f;
+            float runYaw = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld) ? -4.0f * moveSpeedNorm : 0f;
 
             weaponMount.localPosition = _baseMountPos + new Vector3(bobX + _strafeSway, bobY + reloadDip + airOffset, _recoilZ);
             weaponMount.localRotation = Quaternion.Euler(
@@ -356,21 +380,21 @@ namespace StrikeZone
                 _magSockets[0] = MakeSocket(weaponMount, "HK_MagSocket", new Vector3(0.00f, -0.11f, 0.14f), new Vector3(0f, 45f, 145f));
             }
 
-            // Slot 1: M1911 / Desert Eagle (right hand on handle, left hand cradling trigger guard forward)
+            // Slot 1: M1911 / Desert Eagle (sleek 3/4 CS-style angled pistol profile forward of hands)
             if (pistolPrefab != null)
             {
                 GameObject p = Instantiate(pistolPrefab, weaponMount);
-                p.transform.localPosition = new Vector3(0.008f, -0.022f, 0.185f);
-                p.transform.localRotation = Quaternion.identity;
-                p.transform.localScale = _pistolBaseScale;
+                p.transform.localPosition = new Vector3(0.052f, -0.028f, 0.255f);
+                p.transform.localRotation = Quaternion.Euler(2f, -12f, 2f);
+                p.transform.localScale = _pistolBaseScale * 1.12f;
                 StripColliders(p);
                 _viewmodels[1] = p;
 
                 BuildPistolVariants(p.transform);
 
-                _rightGrips[1] = MakeSocket(weaponMount, "M1911_RightGrip", new Vector3(0.020f, -0.058f, 0.115f), new Vector3(16f, -6f, -82f));
-                _leftGrips[1]  = MakeSocket(weaponMount, "M1911_LeftGrip",  new Vector3(-0.026f, -0.088f, 0.165f), new Vector3(-6f, 52f, 146f));
-                _magSockets[1] = MakeSocket(weaponMount, "M1911_MagSocket", new Vector3(0.00f, -0.14f, 0.13f), new Vector3(0f, 40f, 140f));
+                _rightGrips[1] = MakeSocket(weaponMount, "M1911_RightGrip", new Vector3(0.048f, -0.072f, 0.195f), new Vector3(14f, -14f, -84f));
+                _leftGrips[1]  = MakeSocket(weaponMount, "M1911_LeftGrip",  new Vector3(0.014f, -0.092f, 0.218f), new Vector3(-8f, 44f, 148f));
+                _magSockets[1] = MakeSocket(weaponMount, "M1911_MagSocket", new Vector3(0.04f, -0.15f, 0.20f), new Vector3(0f, 35f, 140f));
             }
 
             // Slot 2: Combat Knife

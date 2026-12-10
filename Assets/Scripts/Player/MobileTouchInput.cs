@@ -29,6 +29,7 @@ namespace StrikeZone
         private bool _reloadQueued;
         private bool _jumpQueued;
         private bool _scopeQueued;
+        private bool _grenadeQueued;
         private Vector2 _pendingLookDelta;
 
         public bool IsTouchActive
@@ -77,6 +78,7 @@ namespace StrikeZone
         public void TriggerReload() => _reloadQueued = true;
         public void TriggerJump() => _jumpQueued = true;
         public void TriggerScope() => _scopeQueued = true;
+        public void TriggerGrenade() => _grenadeQueued = true;
         public void ToggleCrouch() => CrouchToggled = !CrouchToggled;
 
         public bool ConsumeFirePressed()
@@ -104,6 +106,13 @@ namespace StrikeZone
         {
             bool v = _scopeQueued;
             _scopeQueued = false;
+            return v;
+        }
+
+        public bool ConsumeGrenadePressed()
+        {
+            bool v = _grenadeQueued;
+            _grenadeQueued = false;
             return v;
         }
 

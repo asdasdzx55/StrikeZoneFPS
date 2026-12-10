@@ -213,6 +213,47 @@ namespace StrikeZone
             return BuildClip("SynthUiClick", data);
         }
 
+        public static AudioClip CreateGrenadeThrow()
+        {
+            float duration = 0.16f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(77);
+            float lp = 0f, p = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                p += (2f * Mathf.PI * 1950f) / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + 0.22f * (white - lp);
+                float pin = t < 0.25f ? Mathf.Sin(p) * Mathf.Exp(-32f * t) * 0.45f : 0f;
+                float whoosh = lp * Mathf.Sin(t * Mathf.PI) * 0.5f;
+                data[i] = (pin + whoosh) * Envelope(i, count);
+            }
+            return BuildClip("SynthGrenadeThrow", data);
+        }
+
+        public static AudioClip CreateExplosionBoom()
+        {
+            float duration = 0.88f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(909);
+            float lp = 0f, p = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                float freq = Mathf.Lerp(95f, 28f, t);
+                p += (2f * Mathf.PI * freq) / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + 0.16f * (white - lp);
+                float sub = Mathf.Sin(p) * Mathf.Exp(-4.2f * t) * 0.7f;
+                float blast = lp * Mathf.Exp(-3.4f * t) * 0.85f;
+                data[i] = Mathf.Clamp((sub + blast) * Envelope(i, count), -0.95f, 0.95f);
+            }
+            return BuildClip("SynthExplosionBoom", data);
+        }
+
         private static float Envelope(int i, int total)
         {
             int fadeSamples = Mathf.Min(Mathf.CeilToInt(SampleRate * 0.005f), total / 4);

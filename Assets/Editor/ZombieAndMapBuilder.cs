@@ -19,11 +19,33 @@ namespace StrikeZone
         public static void BuildAll()
         {
             SetupAppIcon();
+            SetupTouchUiSprites();
             SetupZombiePrefabs();
             BuildWideDesertScene();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("[ZombieAndMapBuilder] BuildAll completed cleanly.");
+        }
+
+        public static void SetupTouchUiSprites()
+        {
+            string dir = "Assets/Resources/TouchUI";
+            if (!Directory.Exists(dir)) return;
+            foreach (string file in Directory.GetFiles(dir, "*.png"))
+            {
+                string assetPath = file.Replace('\\', '/');
+                AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+                var imp = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                if (imp != null && (imp.textureType != TextureImporterType.Sprite || imp.spriteImportMode != SpriteImportMode.Single))
+                {
+                    imp.textureType = TextureImporterType.Sprite;
+                    imp.spriteImportMode = SpriteImportMode.Single;
+                    imp.mipmapEnabled = false;
+                    imp.alphaIsTransparency = true;
+                    imp.SaveAndReimport();
+                }
+            }
+            AssetDatabase.Refresh();
         }
 
         private static void SetupAppIcon()

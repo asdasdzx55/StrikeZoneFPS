@@ -264,20 +264,20 @@ namespace StrikeZone
                 _landDip = -0.095f;
             _wasGrounded = _cc.isGrounded;
 
-            SpeedNorm = Mathf.Clamp01(horizMove.magnitude / runSpeed);
-            _bobTime += Time.deltaTime * (SpeedNorm > 0.08f ? (isCrouch ? 6.5f : 10.5f) : 1.5f);
+            SpeedNorm = Mathf.Lerp(SpeedNorm, Mathf.Clamp01(horizMove.magnitude / runSpeed), Time.deltaTime * 10f);
+            _bobTime += Time.deltaTime * (SpeedNorm > 0.08f ? (isCrouch ? 6.2f : 9.2f) : 1.4f);
             _landDip = Mathf.Lerp(_landDip, 0f, Time.deltaTime * 11f);
-            _strafeRoll = Mathf.Lerp(_strafeRoll, -moveInput.x * 1.6f, Time.deltaTime * 10f);
+            _strafeRoll = Mathf.Lerp(_strafeRoll, -moveInput.x * 1.4f, Time.deltaTime * 10f);
 
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             if (eyeAnchor != null)
             {
                 float targetEyeY = isCrouch ? 1.12f : 1.62f;
-                float bobX = SpeedNorm > 0.08f ? Mathf.Cos(_bobTime * 0.5f) * 0.020f * SpeedNorm : 0f;
-                float bobY = SpeedNorm > 0.08f ? Mathf.Abs(Mathf.Sin(_bobTime)) * 0.032f * SpeedNorm : Mathf.Sin(_bobTime) * 0.004f;
+                float bobX = SpeedNorm > 0.08f ? Mathf.Sin(_bobTime * 0.5f) * 0.014f * SpeedNorm : 0f;
+                float bobY = SpeedNorm > 0.08f ? (Mathf.Sin(_bobTime) * 0.018f + Mathf.Cos(_bobTime * 2f) * 0.004f) * SpeedNorm : Mathf.Sin(_bobTime) * 0.003f;
                 Vector3 ep = eyeAnchor.localPosition;
-                ep.x = Mathf.Lerp(ep.x, bobX, Time.deltaTime * 14f);
-                ep.y = Mathf.Lerp(ep.y, targetEyeY + bobY + _landDip, Time.deltaTime * 14f);
+                ep.x = Mathf.Lerp(ep.x, bobX, Time.deltaTime * 12f);
+                ep.y = Mathf.Lerp(ep.y, targetEyeY + bobY + _landDip, Time.deltaTime * 12f);
                 eyeAnchor.localPosition = ep;
                 eyeAnchor.localRotation = Quaternion.Euler(_pitch, 0f, _strafeRoll);
 
@@ -285,7 +285,7 @@ namespace StrikeZone
                 _cc.center = new Vector3(0f, _cc.height * 0.5f, 0f);
             }
 
-            // Weapon Controls (Desktop + Touch) + Scope Zoom
+            // Weapon Controls (Desktop + Touch) + Scope Zoom + Frag Grenades
             if (arsenal != null)
             {
                 if (!menuOpen && kb != null)
@@ -293,7 +293,11 @@ namespace StrikeZone
                     if (kb.digit1Key.wasPressedThisFrame) arsenal.SelectSlot(0);
                     else if (kb.digit2Key.wasPressedThisFrame) arsenal.SelectSlot(1);
                     else if (kb.digit3Key.wasPressedThisFrame) arsenal.SelectSlot(2);
+                    else if (kb.gKey.wasPressedThisFrame || kb.digit4Key.wasPressedThisFrame) arsenal.TryThrowGrenade();
                 }
+
+                if (!menuOpen && touch != null && touch.ConsumeGrenadePressed())
+                    arsenal.TryThrowGrenade();
 
                 bool hasZoom = arsenal.ActiveWeapon != null && arsenal.ActiveWeapon.zoomFov > 0f;
                 if (hasZoom && !menuOpen && ((mouse != null && mouse.rightButton.wasPressedThisFrame) || (touch != null && touch.ConsumeScopePressed())))
@@ -322,6 +326,12 @@ namespace StrikeZone
             _recoilRecoveryPitch += pitchKick * 0.55f;
             if (impulseSource != null)
                 impulseSource.GenerateImpulse(new Vector3(0f, -0.05f, -0.08f) * pitchKick);
+        }
+
+        public void ApplyExplosionShake(float intensity01)
+        {
+            if (impulseSource != null && intensity01 > 0.01f)
+                impulseSource.GenerateImpulse(new Vector3(0.18f, 0.32f, -0.25f) * Mathf.Clamp01(intensity01) * 2.2f);
         }
 
         public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint)

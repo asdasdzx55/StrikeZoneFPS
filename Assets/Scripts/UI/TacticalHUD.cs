@@ -64,6 +64,8 @@ namespace StrikeZone
         private GameObject _mobileTouchRoot;
         private GameObject _touchScopeBtnObj;
         private TMP_Text _crouchBtnLabel;
+        private TMP_Text _grenadeBadgeText;
+        private TMP_Text _hudGrenadeText;
         private TMP_Text _touchModeLabel;
 
         private GameObject _buyPanel;
@@ -446,6 +448,11 @@ namespace StrikeZone
 
             if (_touchScopeBtnObj != null)
                 _touchScopeBtnObj.SetActive(w.zoomFov > 0f);
+
+            if (_grenadeBadgeText != null)
+                _grenadeBadgeText.text = ars.GrenadeCount.ToString();
+            if (_hudGrenadeText != null)
+                _hudGrenadeText.text = $"[G] FRAG x{ars.GrenadeCount}";
         }
 
         private void OnOutOfAmmoAttempted()
@@ -741,10 +748,12 @@ namespace StrikeZone
             _weaponNameText = CreateText(ammoBox.rectTransform, "WeaponName", "[1] HK416 TACTICAL", 18, Palette.TextLight, TextAlignmentOptions.Right, FontStyles.Bold);
             SetRect(_weaponNameText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-180f, 26f), new Vector2(320f, 28f));
 
-            // Instant-Tap Weapon Slot Pills (bottom-center-right so both desktop & phone swap instantaneously)
+            // Instant-Tap Weapon Slot Pills & Frag counter (bottom-right HUD)
             CreateInstantAnchoredButton(rt, "Slot1Btn", "1 RIFLE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-342f, 166f), new Vector2(108f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(0));
             CreateInstantAnchoredButton(rt, "Slot2Btn", "2 PISTOL", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-224f, 166f), new Vector2(114f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(1));
             CreateInstantAnchoredButton(rt, "Slot3Btn", "3 KNIFE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 166f), new Vector2(110f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(2));
+            _hudGrenadeText = CreateText(rt, "HudGrenadeLbl", "[G] FRAG x2", 15, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
+            SetRect(_hudGrenadeText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 206f), new Vector2(120f, 24f));
 
             // Top-Right Kill Feed
             var kfBg = CreatePanel(rt, "KillFeedPanel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -24f), new Vector2(420f, 128f), Palette.PanelDark);
@@ -814,41 +823,94 @@ namespace StrikeZone
             mRt.offsetMin = Vector2.zero;
             mRt.offsetMax = Vector2.zero;
 
-            // Right half invisible look zone (behind touch buttons)
-            var lookImg = CreatePanel(mRt, "TouchLookZone", new Vector2(0.32f, 0.0f), new Vector2(1f, 0.88f), Vector2.zero, Vector2.zero, new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0f));
+            // Right half invisible look zone (behind circular action buttons)
+            var lookImg = CreatePanel(mRt, "TouchLookZone", new Vector2(0.35f, 0.0f), new Vector2(1f, 0.88f), Vector2.zero, Vector2.zero, new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0f));
             var lookPad = lookImg.gameObject.AddComponent<TouchControlPad>();
             lookPad.kind = TouchPadKind.LookZone;
 
-            // Left Virtual Joystick (larger touch target)
-            var joyBg = CreatePanel(mRt, "VirtualJoystick", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(175f, 255f), new Vector2(204f, 204f), new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.55f));
-            var joyKnob = CreatePanel(joyBg.rectTransform, "JoystickKnob", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84f, 84f), new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0.88f));
+            // Left Dynamic Floating Joystick Region (snaps ring to thumb touch point!)
+            var joyZone = CreatePanel(mRt, "VirtualJoystickZone", new Vector2(0f, 0f), new Vector2(0.35f, 0.78f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+            var joyRing = CreateSpriteImg(joyZone.rectTransform, "VirtualJoystick", LoadTouchSprite("CircleRing"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-115f, -75f), new Vector2(184f, 184f), new Color(1f, 1f, 1f, 0.75f));
+            joyRing.raycastTarget = false;
+            var joyKnob = CreateSpriteImg(joyRing.rectTransform, "JoystickKnob", LoadTouchSprite("KnobCircle"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(74f, 74f), new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0.92f));
             joyKnob.raycastTarget = false;
-            var joyPad = joyBg.gameObject.AddComponent<TouchControlPad>();
-            joyPad.kind = TouchPadKind.Joystick;
-            joyPad.joystickKnob = joyKnob.rectTransform;
-            joyPad.joystickRadius = 76f;
 
-            // Fire Button (Right side — larger hitbox + drag-to-aim while firing!)
-            var fireBg = CreatePanel(mRt, "TouchFireBtn", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-152f, 294f), new Vector2(154f, 154f), new Color(Palette.DangerRed.r, Palette.DangerRed.g, Palette.DangerRed.b, 0.82f));
+            var joyPad = joyZone.gameObject.AddComponent<TouchControlPad>();
+            joyPad.kind = TouchPadKind.Joystick;
+            joyPad.joystickRing = joyRing.rectTransform;
+            joyPad.joystickKnob = joyKnob.rectTransform;
+            joyPad.joystickRadius = 72f;
+            joyPad.dynamicJoystick = true;
+
+            // Sleek Circular Fire Button (Right side — translucent crimson + crosshair icon + drag-to-aim!)
+            var fireBg = CreateSpriteImg(mRt, "TouchFireBtn", LoadTouchSprite("CircleFill"), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-150f, 298f), new Vector2(150f, 150f), new Color(Palette.DangerRed.r, Palette.DangerRed.g, Palette.DangerRed.b, 0.72f));
+            var fireRing = CreateSpriteImg(fireBg.rectTransform, "FireRing", LoadTouchSprite("CircleRing"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(154f, 154f), new Color(1f, 1f, 1f, 0.65f));
+            fireRing.raycastTarget = false;
+            var fireIcon = CreateSpriteImg(fireBg.rectTransform, "FireIcon", LoadTouchSprite("IconFire"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(78f, 78f), Palette.TextLight);
+            fireIcon.raycastTarget = false;
             var firePad = fireBg.gameObject.AddComponent<TouchControlPad>();
             firePad.kind = TouchPadKind.FireButton;
-            TMP_Text fireTxt = CreateText(fireBg.rectTransform, "FireLbl", "FIRE", 28, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(fireTxt.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            // Instant-Response Reload, Jump, Crouch, Scope touch buttons (trigger on PointerDown!)
-            CreateInstantAnchoredButton(mRt, "TouchReloadBtn", "RELOAD", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-330f, 268f), new Vector2(138f, 70f), () => MobileTouchInput.Instance?.TriggerReload());
-            CreateInstantAnchoredButton(mRt, "TouchJumpBtn", "JUMP", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-330f, 352f), new Vector2(138f, 70f), () => MobileTouchInput.Instance?.TriggerJump());
-            var crouchImg = CreateInstantAnchoredButton(mRt, "TouchCrouchBtn", "CROUCH", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-152f, 428f), new Vector2(154f, 64f), () =>
+            // Instant Circular Frosted Action Buttons (0ms trigger on PointerDown!)
+            CreateCircleIconButton(mRt, "TouchJumpBtn", "IconJump", new Vector2(-292f, 388f), 94f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.62f), () => MobileTouchInput.Instance?.TriggerJump());
+            CreateCircleIconButton(mRt, "TouchReloadBtn", "IconReload", new Vector2(-318f, 272f), 92f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.62f), () => MobileTouchInput.Instance?.TriggerReload());
+
+            var crouchImg = CreateCircleIconButton(mRt, "TouchCrouchBtn", "IconCrouch", new Vector2(-148f, 444f), 88f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.62f), () =>
             {
                 MobileTouchInput.Instance?.ToggleCrouch();
                 if (_crouchBtnLabel != null && MobileTouchInput.Instance != null)
                     _crouchBtnLabel.color = MobileTouchInput.Instance.CrouchToggled ? Palette.Accent : Palette.TextLight;
             });
-            _crouchBtnLabel = crouchImg.GetComponentInChildren<TMP_Text>();
+            _crouchBtnLabel = crouchImg;
 
-            var scopeImg = CreateInstantAnchoredButton(mRt, "TouchScopeBtn", "SCOPE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-330f, 434f), new Vector2(138f, 64f), () => MobileTouchInput.Instance?.TriggerScope());
-            _touchScopeBtnObj = scopeImg.gameObject;
+            var granIcon = CreateCircleIconButton(mRt, "TouchGrenadeBtn", "IconGrenade", new Vector2(-418f, 250f), 88f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.62f), () => MobileTouchInput.Instance?.TriggerGrenade());
+            _grenadeBadgeText = CreateText(granIcon.transform.parent as RectTransform, "GrenadeBadge", "2", 18, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_grenadeBadgeText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 12f), new Vector2(28f, 24f));
+
+            var scopeIcon = CreateCircleIconButton(mRt, "TouchScopeBtn", "IconScope", new Vector2(-292f, 496f), 88f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.72f), () => MobileTouchInput.Instance?.TriggerScope());
+            _touchScopeBtnObj = scopeIcon.transform.parent.gameObject;
             _touchScopeBtnObj.SetActive(false);
+        }
+
+        private Sprite LoadTouchSprite(string spriteName)
+        {
+            Sprite sp = Resources.Load<Sprite>("TouchUI/" + spriteName);
+            if (sp != null) return sp;
+            Texture2D tex = Resources.Load<Texture2D>("TouchUI/" + spriteName);
+            if (tex != null) return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+            return _whiteSprite;
+        }
+
+        private UnityEngine.UI.Image CreateSpriteImg(RectTransform parent, string name, Sprite sprite, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size, Color color)
+        {
+            GameObject go = new GameObject(name);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            var img = go.AddComponent<UnityEngine.UI.Image>();
+            img.sprite = sprite;
+            img.color = color;
+            return img;
+        }
+
+        private TMP_Text CreateCircleIconButton(RectTransform parent, string name, string iconName, Vector2 pos, float diameter, Color bgColor, System.Action onPress)
+        {
+            var bg = CreateSpriteImg(parent, name, LoadTouchSprite("CircleFill"), new Vector2(1f, 0f), new Vector2(1f, 0f), pos, new Vector2(diameter, diameter), bgColor);
+            var ring = CreateSpriteImg(bg.rectTransform, "Ring", LoadTouchSprite("CircleRing"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(diameter, diameter), new Color(1f, 1f, 1f, 0.52f));
+            ring.raycastTarget = false;
+            var icon = CreateSpriteImg(bg.rectTransform, "Icon", LoadTouchSprite(iconName), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(diameter * 0.54f, diameter * 0.54f), Palette.TextLight);
+            icon.raycastTarget = false;
+
+            var itb = bg.gameObject.AddComponent<InstantTouchButton>();
+            itb.Configure(onPress, Palette.Accent);
+
+            // Hidden tiny TMP proxy if label reference needed (e.g., Crouch indicator)
+            TMP_Text lbl = CreateText(bg.rectTransform, "Indicator", "", 12, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(lbl.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            return lbl;
         }
 
         private void BuildBuyMenu(RectTransform root)
@@ -862,13 +924,14 @@ namespace StrikeZone
             _buyCashText = CreateText(bg.rectTransform, "BuyCash", "AVAILABLE CASH: $800", 22, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_buyCashText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -82f), new Vector2(500f, 32f));
 
-            CreateButton(bg.rectTransform, "BuyAK", "VANGUARD AK-47 (WOOD)  —  $2,500", new Vector2(0f, 145f), new Vector2(580f, 50f), () => TryBuyWeapon(WeaponConfig.CreateHeavyRifle()));
-            CreateButton(bg.rectTransform, "BuySMG", "SPECTRE SUPPRESSED SMG  —  $1,400", new Vector2(0f, 85f), new Vector2(580f, 50f), () => TryBuyWeapon(WeaponConfig.CreateCompactSmg()));
-            CreateButton(bg.rectTransform, "BuyAWP", "PHANTOM AWP SNIPER (SCOPE)  —  $3,600", new Vector2(0f, 25f), new Vector2(580f, 50f), () => TryBuyWeapon(WeaponConfig.CreateSniperAwp()));
-            CreateButton(bg.rectTransform, "BuyDeagle", "GOLDEN DESERT EAGLE  —  $700", new Vector2(0f, -35f), new Vector2(580f, 50f), () => TryBuyWeapon(WeaponConfig.CreateDesertEagle()));
-            CreateButton(bg.rectTransform, "BuyArmor", "KEVLAR ARMOR (+50 AP)  —  $650", new Vector2(0f, -95f), new Vector2(580f, 50f), TryBuyArmor);
-            CreateButton(bg.rectTransform, "BuyMedAmmo", "MEDKIT + FULL AMMO  —  $300", new Vector2(0f, -155f), new Vector2(580f, 50f), TryBuySupply);
-            CreateButton(bg.rectTransform, "CloseBuy", "CLOSE  [B]", new Vector2(0f, -242f), new Vector2(260f, 46f), () => GameLoop.Instance?.SetBuyMenu(false));
+            CreateButton(bg.rectTransform, "BuyAK", "VANGUARD AK-47 (WOOD)  —  $2,500", new Vector2(0f, 165f), new Vector2(580f, 46f), () => TryBuyWeapon(WeaponConfig.CreateHeavyRifle()));
+            CreateButton(bg.rectTransform, "BuySMG", "SPECTRE SUPPRESSED SMG  —  $1,400", new Vector2(0f, 110f), new Vector2(580f, 46f), () => TryBuyWeapon(WeaponConfig.CreateCompactSmg()));
+            CreateButton(bg.rectTransform, "BuyAWP", "PHANTOM AWP SNIPER (SCOPE)  —  $3,600", new Vector2(0f, 55f), new Vector2(580f, 46f), () => TryBuyWeapon(WeaponConfig.CreateSniperAwp()));
+            CreateButton(bg.rectTransform, "BuyDeagle", "GOLDEN DESERT EAGLE  —  $700", new Vector2(0f, 0f), new Vector2(580f, 46f), () => TryBuyWeapon(WeaponConfig.CreateDesertEagle()));
+            CreateButton(bg.rectTransform, "BuyGrenade", "HE FRAG GRENADES (+2)  —  $300", new Vector2(0f, -55f), new Vector2(580f, 46f), TryBuyGrenades);
+            CreateButton(bg.rectTransform, "BuyArmor", "KEVLAR ARMOR (+50 AP)  —  $650", new Vector2(0f, -110f), new Vector2(580f, 46f), TryBuyArmor);
+            CreateButton(bg.rectTransform, "BuyMedAmmo", "MEDKIT + FULL AMMO  —  $300", new Vector2(0f, -165f), new Vector2(580f, 46f), TryBuySupply);
+            CreateButton(bg.rectTransform, "CloseBuy", "CLOSE  [B]", new Vector2(0f, -245f), new Vector2(260f, 46f), () => GameLoop.Instance?.SetBuyMenu(false));
             _buyPanel.SetActive(false);
         }
 
@@ -939,6 +1002,19 @@ namespace StrikeZone
             AudioManager.Instance?.PlayBuyConfirm();
             ShowFloatingPopup($"EQUIPPED {cfg.displayName}", Palette.HealthGreen);
             GameLoop.Instance.SetBuyMenu(false);
+        }
+
+        private void TryBuyGrenades()
+        {
+            if (GameLoop.Instance == null || GameLoop.Instance.Player == null) return;
+            if (!GameLoop.Instance.TrySpendCash(300))
+            {
+                ShowFloatingPopup("INSUFFICIENT CASH", Palette.DangerRed);
+                return;
+            }
+            GameLoop.Instance.Player.Arsenal?.AddGrenades(2);
+            AudioManager.Instance?.PlayBuyConfirm();
+            ShowFloatingPopup("+2 HE FRAG GRENADES", Palette.Accent);
         }
 
         private void TryBuyArmor()

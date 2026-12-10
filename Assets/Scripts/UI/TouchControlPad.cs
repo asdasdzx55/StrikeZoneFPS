@@ -16,11 +16,14 @@ namespace StrikeZone
     public class TouchControlPad : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         public TouchPadKind kind = TouchPadKind.LookZone;
+        public RectTransform joystickRing;
         public RectTransform joystickKnob;
-        public float joystickRadius = 70f;
+        public float joystickRadius = 74f;
+        public bool dynamicJoystick = true;
 
         private int _activePointerId = -999;
         private Vector2 _lastPos;
+        private Vector2 _restRingPos;
         private RectTransform _rt;
         private Vector3 _baseScale = Vector3.one;
 
@@ -28,6 +31,8 @@ namespace StrikeZone
         {
             _rt = GetComponent<RectTransform>();
             _baseScale = transform.localScale;
+            if (joystickRing != null)
+                _restRingPos = joystickRing.anchoredPosition;
         }
 
         public void OnPointerDown(PointerEventData eventData)
@@ -38,11 +43,16 @@ namespace StrikeZone
 
             if (kind == TouchPadKind.FireButton)
             {
-                transform.localScale = _baseScale * 0.90f;
+                transform.localScale = _baseScale * 0.88f;
                 MobileTouchInput.Instance?.TriggerFireDown();
             }
             else if (kind == TouchPadKind.Joystick)
             {
+                if (dynamicJoystick && joystickRing != null && _rt != null &&
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(_rt, eventData.position, eventData.pressEventCamera, out Vector2 localHit))
+                {
+                    joystickRing.anchoredPosition = localHit;
+                }
                 UpdateJoystick(eventData);
             }
         }
@@ -76,6 +86,7 @@ namespace StrikeZone
             else if (kind == TouchPadKind.Joystick)
             {
                 if (joystickKnob != null) joystickKnob.anchoredPosition = Vector2.zero;
+                if (dynamicJoystick && joystickRing != null) joystickRing.anchoredPosition = _restRingPos;
                 if (MobileTouchInput.Instance != null) MobileTouchInput.Instance.MoveAxis = Vector2.zero;
             }
         }
@@ -85,6 +96,7 @@ namespace StrikeZone
             _activePointerId = -999;
             transform.localScale = _baseScale;
             if (joystickKnob != null) joystickKnob.anchoredPosition = Vector2.zero;
+            if (dynamicJoystick && joystickRing != null) joystickRing.anchoredPosition = _restRingPos;
             if (kind == TouchPadKind.Joystick && MobileTouchInput.Instance != null)
                 MobileTouchInput.Instance.MoveAxis = Vector2.zero;
             if (kind == TouchPadKind.FireButton && MobileTouchInput.Instance != null)
@@ -93,8 +105,9 @@ namespace StrikeZone
 
         private void UpdateJoystick(PointerEventData eventData)
         {
-            if (_rt == null) return;
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_rt, eventData.position, eventData.pressEventCamera, out Vector2 local))
+            RectTransform spaceRt = joystickRing != null ? joystickRing : _rt;
+            if (spaceRt == null) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(spaceRt, eventData.position, eventData.pressEventCamera, out Vector2 local))
                 return;
 
             Vector2 clamped = Vector2.ClampMagnitude(local, joystickRadius);

@@ -84,6 +84,23 @@ namespace StrikeZone
             StartCoroutine(FadeTracerRoutine(lr, c));
         }
 
+        public void SpawnExplosion(Vector3 center)
+        {
+            Color[] cols = { Palette.MuzzleFlash, Palette.DangerRed, Palette.SmokeTint, Palette.Accent };
+            for (int i = 0; i < 4; i++)
+            {
+                ParticleSystem ps = _sparkPool.Get();
+                ps.transform.position = center + Vector3.up * (0.25f + i * 0.25f);
+                ps.transform.rotation = Quaternion.Euler(-90f, i * 90f, 0f);
+                var main = ps.main;
+                main.startColor = cols[i];
+                main.startSpeed = new ParticleSystem.MinMaxCurve(6f, 14f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.48f);
+                ps.Emit(24);
+                StartCoroutine(ReleaseAfter(ps, 0.9f));
+            }
+        }
+
         public void SpawnCelebrationBurst(Vector3 center)
         {
             for (int i = 0; i < 3; i++)

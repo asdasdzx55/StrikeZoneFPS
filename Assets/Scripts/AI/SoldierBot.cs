@@ -62,6 +62,7 @@ namespace StrikeZone
         private GameObject _zombieWalkerObj;
         private GameObject _zombieBossObj;
         private Animator _activeZombieAnim;
+        private Transform _botRifleMount;
         private static readonly int AttackParam = Animator.StringToHash("Attack");
         private static readonly int DeadParam = Animator.StringToHash("Dead");
         private readonly Dictionary<Renderer, Material[]> _origMats = new Dictionary<Renderer, Material[]>();
@@ -108,6 +109,14 @@ namespace StrikeZone
                 _ragdoll = visualRoot.GetComponent<RagdollHelper>();
                 if (_ragdoll == null) _ragdoll = visualRoot.AddComponent<RagdollHelper>();
                 _ragdoll.Initialize(_animator);
+
+                _botRifleMount = visualRoot.transform.Find("BotRifleMount");
+                if (_botRifleMount != null && _animator != null && _animator.isHuman)
+                {
+                    var weaponIk = _animator.gameObject.GetComponent<SoldierWeaponIK>();
+                    if (weaponIk == null) weaponIk = _animator.gameObject.AddComponent<SoldierWeaponIK>();
+                    weaponIk.Initialize(_animator, this, _botRifleMount, muzzlePoint);
+                }
             }
 
             _healthBar = gameObject.GetComponent<BotHealthBar>();
@@ -154,7 +163,7 @@ namespace StrikeZone
 
             if (visualRoot != null)
             {
-                Transform rifle = visualRoot.transform.Find("BotRifleMount");
+                Transform rifle = _botRifleMount != null ? _botRifleMount : visualRoot.transform.Find("BotRifleMount");
                 if (rifle != null) rifle.gameObject.SetActive(!zombie);
 
                 foreach (Renderer r in visualRoot.GetComponentsInChildren<Renderer>(true))
@@ -349,9 +358,9 @@ namespace StrikeZone
             }
 
             if (_animator != null && _animator.enabled && _agent.isOnNavMesh)
-                _animator.SetFloat(SpeedParam, _agent.velocity.magnitude);
+                _animator.SetFloat(SpeedParam, _agent.velocity.magnitude, 0.12f, Time.deltaTime);
             if (_activeZombieAnim != null && _activeZombieAnim.enabled && _agent.isOnNavMesh)
-                _activeZombieAnim.SetFloat(SpeedParam, _agent.velocity.magnitude);
+                _activeZombieAnim.SetFloat(SpeedParam, _agent.velocity.magnitude, 0.10f, Time.deltaTime);
         }
 
         private void MoveToNextWaypoint()
@@ -477,7 +486,7 @@ namespace StrikeZone
             VfxPool.Instance?.SpawnTracer(origin, endPos, false);
         }
 
-        public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, Vector3 hitDirection, bool attackerIsPlayer)
+        public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, Vector3 hitDirection, bool attackerIsPlayer, string weaponOverride = null)
         {
             if (IsDead || attackerTeam == team) return false;
             if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return false;
@@ -487,12 +496,12 @@ namespace StrikeZone
 
             if (Health <= 0)
             {
-                Die(attackerName, attackerTeam, headshot, hitDirection, attackerIsPlayer);
+                Die(attackerName, attackerTeam, headshot, hitDirection, attackerIsPlayer, weaponOverride);
             }
             return true;
         }
 
-        private void Die(string killerName, TeamSide killerTeam, bool headshot, Vector3 hitDirection, bool killerIsPlayer)
+        private void Die(string killerName, TeamSide killerTeam, bool headshot, Vector3 hitDirection, bool killerIsPlayer, string weaponOverride = null)
         {
             IsDead = true;
             _respawnTimer = 4.2f;
@@ -522,9 +531,11 @@ namespace StrikeZone
                 PickupItem.SpawnRuntimeDrop(dropType, transform.position);
             }
 
-            string weap = killerTeam == TeamSide.Zombie
-                ? "CLAWS"
-                : (killerIsPlayer ? (GameLoop.Instance.Player?.Arsenal?.ActiveWeapon?.displayName ?? "HK416") : "HK416");
+            string weap = !string.IsNullOrEmpty(weaponOverride)
+                ? weaponOverride
+                : (killerTeam == TeamSide.Zombie
+                    ? "CLAWS"
+                    : (killerIsPlayer ? (GameLoop.Instance.Player?.Arsenal?.ActiveWeapon?.displayName ?? "HK416") : "HK416"));
             GameLoop.Instance?.RegisterKill(killerTeam, killerName, botName, weap, headshot, killerIsPlayer, false);
         }
 
@@ -576,6 +587,14 @@ namespace StrikeZone
             muz.transform.SetParent(visualRoot != null ? visualRoot.transform : transform);
             muz.transform.localPosition = new Vector3(0.22f, 1.32f, 0.85f);
             muzzlePoint = muz.transform;
+
+            _botRifleMount = anchor;
+            if (_animator != null && _animator.isHuman)
+            {
+                var weaponIk = _animator.gameObject.GetComponent<SoldierWeaponIK>();
+                if (weaponIk == null) weaponIk = _animator.gameObject.AddComponent<SoldierWeaponIK>();
+                weaponIk.Initialize(_animator, this, _botRifleMount, muzzlePoint);
+            }
         }
     }
 }
