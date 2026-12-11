@@ -69,10 +69,21 @@ namespace StrikeZone
             }
 
             bool isDesert = scene.name == "DesertOutpost";
+            bool isMega = scene.name == "MegaOutpost";
 
             // Hemisphere trilight bounce so character armor, rifles, and dark corners pop cleanly
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            if (isDesert)
+            if (isMega)
+            {
+                RenderSettings.ambientSkyColor = new Color(0.68f, 0.78f, 0.94f);
+                RenderSettings.ambientEquatorColor = new Color(0.54f, 0.56f, 0.58f);
+                RenderSettings.ambientGroundColor = new Color(0.32f, 0.31f, 0.28f);
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.ExponentialSquared;
+                RenderSettings.fogColor = new Color(0.62f, 0.72f, 0.84f);
+                RenderSettings.fogDensity = 0.0020f;
+            }
+            else if (isDesert)
             {
                 RenderSettings.ambientSkyColor = new Color(0.76f, 0.84f, 0.96f);
                 RenderSettings.ambientEquatorColor = new Color(0.68f, 0.60f, 0.48f);
@@ -100,7 +111,7 @@ namespace StrikeZone
                 {
                     l.shadows = LightShadows.Soft;
                     l.shadowStrength = 0.85f;
-                    if (l.intensity < 1.35f) l.intensity = isDesert ? 1.75f : 1.50f;
+                    if (l.intensity < 1.35f) l.intensity = isDesert ? 1.75f : (isMega ? 1.65f : 1.50f);
                 }
             }
         }

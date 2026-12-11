@@ -46,6 +46,8 @@ namespace StrikeZone
         public bool IsScoped => _isScoped;
         public bool IsSniperScope => _isScoped && arsenal != null && arsenal.ActiveWeapon != null && arsenal.ActiveWeapon.id == "awp_sniper";
         public float ScopeBlend => _scopeBlend;
+        public float SpawnProtectionRemaining { get; private set; }
+        public bool HasSpawnProtection => SpawnProtectionRemaining > 0f;
 
         private CharacterController _cc;
         private float _yaw;
@@ -186,6 +188,9 @@ namespace StrikeZone
                     Respawn();
                 return;
             }
+
+            if (SpawnProtectionRemaining > 0f)
+                SpawnProtectionRemaining = Mathf.Max(0f, SpawnProtectionRemaining - Time.deltaTime);
 
             // Mouse & Touch Look + Soft Aim-Assist Friction & Magnetism
             float curFov = fpsCamera != null ? fpsCamera.Lens.FieldOfView : 68f;
@@ -397,7 +402,7 @@ namespace StrikeZone
 
         public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint)
         {
-            if (IsDead || attackerTeam == Team) return false;
+            if (IsDead || HasSpawnProtection || attackerTeam == Team) return false;
             if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return false;
 
             int armorAbsorb = Mathf.Min(Armor, Mathf.RoundToInt(amount * 0.35f));
@@ -426,9 +431,15 @@ namespace StrikeZone
             return true;
         }
 
+        public void ActivateSpawnProtection(float duration = 3.0f)
+        {
+            SpawnProtectionRemaining = Mathf.Max(SpawnProtectionRemaining, duration);
+        }
+
         public void ConfigureForMatch(TeamSide team)
         {
             Team = team;
+            ActivateSpawnProtection(3.0f);
         }
 
         public void SwapSpawnWithBot(SoldierBot bot)
@@ -486,6 +497,7 @@ namespace StrikeZone
             }
             _cc.enabled = true;
             arsenal?.RefillAllAmmo();
+            ActivateSpawnProtection(3.0f);
             bool showViewmodel = GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing;
             if (weaponMount != null) weaponMount.gameObject.SetActive(showViewmodel);
             arsenal?.SetHandsVisible(showViewmodel);

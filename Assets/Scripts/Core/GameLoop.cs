@@ -59,7 +59,7 @@ namespace StrikeZone
         public int ZombieKills { get; private set; }
         public int ZombieScore { get; private set; }
 
-        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost" };
+        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost" };
 
         public bool LastMatchWon { get; private set; }
 
