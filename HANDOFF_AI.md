@@ -1,6 +1,6 @@
 # StrikeZoneFPS — AI & Developer Handoff Guide (ملف متابعة المشروع)
 
-> **آخر تحديث:** 2026-12-11 (`v15` — Commit `d6ab4b3`)  
+> **آخر تحديث:** 2026-12-11 (`v16` — M870 Shotgun + Realistic 3D Bullets & Casings + Difficulty Levels)  
 > **للمستخدم:** تقدر تعطي هذا الملف (`HANDOFF_AI.md`) لأي AI جديد أو تفتحه في محادثة جديدة، وهيفهم فوراً إحنا وصلنا لفين، بنية المشروع، إزاي يبني APK/EXE بدون مشاكل، وإزاي يكمّل شغل على اللعبة مباشرة.
 
 ---
@@ -49,19 +49,21 @@
 
 ---
 
-## 3. وصلنا لفين؟ (Current State — v15)
+## 3. وصلنا لفين؟ (Current State — v16)
 
-آخر نسخة مجمّعة ومجربة ومرفوعة (`v15` — Commit `d6ab4b3`) تشمل كل الميزات التالية:
+آخر نسخة مجمّعة ومجربة ومرفوعة (`v16`) تشمل كل الميزات التالية:
 
 ### أ) شاشة البداية والاختيار بالصور (`Assets/Scripts/UI/TacticalHUD.cs` + `Assets/Editor/MapAndLobbyBuilder.cs`)
 - شاشة بداية وتجهيز احترافية بعمودين (`1620 x 900`) تدعم اللمس والماوس (`BuildTitleScreen`, `CreateVisualChoiceCard`, `RefreshTitleLobbyVisuals`).
+- **اختيار مستوى الصعوبة (`DifficultyLevel`):** `EASY` / `MEDIUM` / `HARD` — يضبط صحة الأعداء والزومبي، دقة تصويبهم، سرعة رد فعلهم، سرعة إطلاقهم، ضررهم، وسرعة حركتهم (`GameLoop.cs` + `SoldierBot.cs`).
 - **اختيار المرحلة بالصور والأزرار (3 مراحل مجانية بالكامل):**
   1. `HANGAR DEPOT` -> `ArenaDepot.unity` (`Map_0.png`)
   2. `DESERT WIDE` -> `DesertOutpost.unity` (`Map_1.png`)
   3. `MILITARY BASE HUGE 220x220` -> `MegaOutpost.unity` (`Map_2.png`)
 - **اختيار الأسلحة من مكتبة ما قبل المباراة بالصور (بدون شراء داخل اللعبة):**
-  - **أسلحة أساسية:** `HK416 TACTICAL` (`Wep_HK416.png`)، `VANGUARD AK-47` (`Wep_AK47.png`)، `SPECTRE SMG` (`Wep_SMG.png`)، `PHANTOM AWP` (`Wep_AWP.png`).
+  - **أسلحة أساسية (5 أسلحة):** `HK416 TACTICAL` (`Wep_HK416.png`)، `VANGUARD AK-47` (`Wep_AK47.png`)، `SPECTRE SMG` (`Wep_SMG.png`)، `PHANTOM AWP` (`Wep_AWP.png`)، و**الشوت جن `M870 TACTICAL SHOTGUN` (`Wep_Shotgun.png` — 8 رشّات + صوت ضخ خاص)**.
   - **أسلحة ثانوية:** `M1911 SIDEARM` (`Wep_M1911.png`)، `GOLDEN DESERT EAGLE` (`Wep_Deagle.png`).
+- **الرصاص والمؤثرات الواقعية (`VfxPool.cs`):** رصاص ثلاثي الأبعاد دوّار برأس نحاسي مدبب (`SpitzerBulletMesh`) أو رشّات شوت جن، ذيل هوائي متلاشي، تطاير فوارغ نحاسية أو فوارغ خرطوش حمراء مع ارتداد أرضي، وشرار دائري متوهج ناعم.
 - **إعدادات المباراة:** اختيار الطور (`TeamDeathmatch` أو `ZombieSurvival`)، اختيار الفريق (`Swat` أو `Hostile`)، ومؤقت المباراة، وزر `PLAY — START MATCH`.
 
 ### ب) الخرائط المتاحة (`Assets/Scenes/`)

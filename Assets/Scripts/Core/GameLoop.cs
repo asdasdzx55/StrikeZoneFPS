@@ -26,6 +26,13 @@ namespace StrikeZone
         ZombieSurvival
     }
 
+    public enum DifficultyLevel
+    {
+        Easy = 0,
+        Medium = 1,
+        Hard = 2
+    }
+
     public struct KillFeedEntry
     {
         public string killer;
@@ -50,6 +57,7 @@ namespace StrikeZone
 
         public GameState State { get; private set; } = GameState.Title;
         public GameModeType SelectedMode { get; private set; } = GameModeType.TeamDeathmatch;
+        public DifficultyLevel SelectedDifficulty { get; private set; } = DifficultyLevel.Medium;
         public TeamSide PlayerTeam { get; private set; } = TeamSide.Swat;
         public float SelectedDurationSeconds { get; private set; } = 180f;
         public int SelectedMapIndex { get; private set; }
@@ -99,11 +107,12 @@ namespace StrikeZone
             Instance = this;
             Time.timeScale = 1f;
             SelectedMode = (GameModeType)PlayerPrefs.GetInt("StrikeZone_Mode", (int)GameModeType.TeamDeathmatch);
+            SelectedDifficulty = (DifficultyLevel)Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Difficulty", (int)DifficultyLevel.Medium), 0, 2);
             int savedTeam = PlayerPrefs.GetInt("StrikeZone_Team", (int)TeamSide.Swat);
             PlayerTeam = savedTeam == (int)TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
             SelectedDurationSeconds = PlayerPrefs.GetFloat("StrikeZone_Duration", matchDurationSeconds);
             SelectedMapIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Map", 0), 0, MapSceneNames.Length - 1);
-            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 0), 0, 3);
+            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 0), 0, 4);
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 1);
             MatchTimeRemaining = SelectedDurationSeconds;
             PlayerCash = startingCash;
@@ -119,17 +128,19 @@ namespace StrikeZone
             }
         }
 
-        public void SetLobbyOptions(GameModeType mode, TeamSide team, float durationSeconds, int mapIndex = -1, int primaryIndex = -1, int secondaryIndex = -1)
+        public void SetLobbyOptions(GameModeType mode, TeamSide team, float durationSeconds, int mapIndex = -1, int primaryIndex = -1, int secondaryIndex = -1, int difficultyIndex = -1)
         {
             SelectedMode = mode;
             PlayerTeam = team == TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
             SelectedDurationSeconds = Mathf.Clamp(durationSeconds, 60f, 600f);
             if (mapIndex >= 0 && mapIndex < MapSceneNames.Length)
                 SelectedMapIndex = mapIndex;
-            if (primaryIndex >= 0 && primaryIndex <= 3)
+            if (primaryIndex >= 0 && primaryIndex <= 4)
                 SelectedPrimaryIndex = primaryIndex;
             if (secondaryIndex >= 0 && secondaryIndex <= 1)
                 SelectedSecondaryIndex = secondaryIndex;
+            if (difficultyIndex >= 0 && difficultyIndex <= 2)
+                SelectedDifficulty = (DifficultyLevel)difficultyIndex;
             MatchTimeRemaining = SelectedDurationSeconds;
             PlayerPrefs.SetInt("StrikeZone_Mode", (int)SelectedMode);
             PlayerPrefs.SetInt("StrikeZone_Team", (int)PlayerTeam);
@@ -137,8 +148,17 @@ namespace StrikeZone
             PlayerPrefs.SetInt("StrikeZone_Map", SelectedMapIndex);
             PlayerPrefs.SetInt("StrikeZone_Primary", SelectedPrimaryIndex);
             PlayerPrefs.SetInt("StrikeZone_Secondary", SelectedSecondaryIndex);
+            PlayerPrefs.SetInt("StrikeZone_Difficulty", (int)SelectedDifficulty);
             LobbyOptionsChanged?.Invoke();
         }
+
+        public float DifficultyHealthMult => SelectedDifficulty == DifficultyLevel.Easy ? 0.75f : (SelectedDifficulty == DifficultyLevel.Hard ? 1.35f : 1.0f);
+        public float DifficultyDamageMult => SelectedDifficulty == DifficultyLevel.Easy ? 0.60f : (SelectedDifficulty == DifficultyLevel.Hard ? 1.45f : 1.0f);
+        public float DifficultySpreadMult => SelectedDifficulty == DifficultyLevel.Easy ? 1.90f : (SelectedDifficulty == DifficultyLevel.Hard ? 0.45f : 1.0f);
+        public float DifficultyFireIntervalMult => SelectedDifficulty == DifficultyLevel.Easy ? 1.45f : (SelectedDifficulty == DifficultyLevel.Hard ? 0.68f : 1.0f);
+        public float DifficultySpeedMult => SelectedDifficulty == DifficultyLevel.Easy ? 0.85f : (SelectedDifficulty == DifficultyLevel.Hard ? 1.18f : 1.0f);
+        public float DifficultyDetectMult => SelectedDifficulty == DifficultyLevel.Easy ? 0.82f : (SelectedDifficulty == DifficultyLevel.Hard ? 1.30f : 1.0f);
+        public float DifficultyReactionDelay => SelectedDifficulty == DifficultyLevel.Easy ? 0.55f : (SelectedDifficulty == DifficultyLevel.Hard ? 0.05f : 0.24f);
 
         public WeaponConfig CreateSelectedPrimary()
         {
@@ -147,6 +167,7 @@ namespace StrikeZone
                 1 => WeaponConfig.CreateHeavyRifle(),
                 2 => WeaponConfig.CreateCompactSmg(),
                 3 => WeaponConfig.CreateSniperAwp(),
+                4 => WeaponConfig.CreateShotgunM870(),
                 _ => WeaponConfig.CreateHK416()
             };
         }

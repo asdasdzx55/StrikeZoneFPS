@@ -271,6 +271,7 @@ namespace StrikeZone
             RenderWeaponThumb("ak_heavy", Path.Combine(outDir, "Wep_AK47.png"));
             RenderWeaponThumb("smg_mp", Path.Combine(outDir, "Wep_SMG.png"));
             RenderWeaponThumb("awp_sniper", Path.Combine(outDir, "Wep_AWP.png"));
+            RenderWeaponThumb("shotgun_m870", Path.Combine(outDir, "Wep_Shotgun.png"));
             RenderWeaponThumb("m1911", Path.Combine(outDir, "Wep_M1911.png"));
             RenderWeaponThumb("deagle_gold", Path.Combine(outDir, "Wep_Deagle.png"));
 
@@ -342,6 +343,30 @@ namespace StrikeZone
                 AddStudioPart(wep.transform, PrimitiveType.Cube, new Vector3(0.000f, 0.048f, -0.005f), new Vector3(0.012f, 0.018f, 0.014f), Vector3.zero, Palette.WeaponOlive);
                 AddStudioPart(wep.transform, PrimitiveType.Cube, new Vector3(0.070f, 0.048f, -0.005f), new Vector3(0.012f, 0.018f, 0.014f), Vector3.zero, Palette.WeaponOlive);
             }
+            else if (weaponId == "shotgun_m870")
+            {
+                foreach (Renderer r in wep.GetComponentsInChildren<Renderer>(true))
+                    r.enabled = false;
+                wep.transform.localScale = new Vector3(1.05f, 1.08f, 1.08f);
+                AddStudioPart(wep.transform, PrimitiveType.Cube, new Vector3(0.015f, 0.018f, -0.005f), new Vector3(0.145f, 0.048f, 0.030f), Vector3.zero, Palette.WeaponDarkSteel);
+                AddStudioPart(wep.transform, PrimitiveType.Cube, new Vector3(0.025f, 0.024f, 0.010f), new Vector3(0.044f, 0.016f, 0.004f), Vector3.zero, Palette.TextMuted);
+                AddStudioPart(wep.transform, PrimitiveType.Cube, new Vector3(-0.125f, -0.004f, -0.005f), new Vector3(0.145f, 0.040f, 0.024f), new Vector3(0f, 0f, 12f), Palette.WoodStock);
+                AddStudioPart(wep.transform, PrimitiveType.Cube, new Vector3(-0.194f, -0.018f, -0.005f), new Vector3(0.014f, 0.052f, 0.026f), new Vector3(0f, 0f, 12f), Palette.Shadow);
+                AddStudioPart(wep.transform, PrimitiveType.Cube, new Vector3(-0.048f, -0.026f, -0.005f), new Vector3(0.028f, 0.062f, 0.022f), new Vector3(0f, 0f, 26f), Palette.WoodStock);
+                AddStudioPart(wep.transform, PrimitiveType.Cube, new Vector3(-0.015f, -0.016f, -0.005f), new Vector3(0.036f, 0.020f, 0.010f), Vector3.zero, Palette.Shadow);
+                AddStudioPart(wep.transform, PrimitiveType.Cylinder, new Vector3(0.245f, 0.032f, -0.005f), new Vector3(0.017f, 0.175f, 0.017f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel);
+                AddStudioPart(wep.transform, PrimitiveType.Cylinder, new Vector3(0.215f, 0.011f, -0.005f), new Vector3(0.015f, 0.145f, 0.015f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel);
+                AddStudioPart(wep.transform, PrimitiveType.Cube, new Vector3(0.340f, 0.022f, -0.005f), new Vector3(0.016f, 0.034f, 0.020f), Vector3.zero, Palette.Shadow);
+                AddStudioPart(wep.transform, PrimitiveType.Sphere, new Vector3(0.410f, 0.043f, -0.005f), new Vector3(0.007f, 0.007f, 0.007f), Vector3.zero, Palette.Accent);
+                AddStudioPart(wep.transform, PrimitiveType.Cylinder, new Vector3(0.180f, 0.008f, -0.005f), new Vector3(0.028f, 0.068f, 0.028f), new Vector3(0f, 0f, 90f), Palette.WoodStock);
+                for (int r = 0; r < 4; r++)
+                    AddStudioPart(wep.transform, PrimitiveType.Cylinder, new Vector3(0.138f + r * 0.026f, 0.008f, -0.005f), new Vector3(0.030f, 0.005f, 0.030f), new Vector3(0f, 0f, 90f), Palette.Shadow);
+                for (int s = 0; s < 4; s++)
+                {
+                    AddStudioPart(wep.transform, PrimitiveType.Cylinder, new Vector3(-0.012f + s * 0.016f, 0.018f, -0.021f), new Vector3(0.009f, 0.012f, 0.009f), Vector3.zero, Palette.DangerRed);
+                    AddStudioPart(wep.transform, PrimitiveType.Cylinder, new Vector3(-0.012f + s * 0.016f, 0.007f, -0.021f), new Vector3(0.010f, 0.003f, 0.010f), Vector3.zero, Palette.WeaponGold);
+                }
+            }
             else if (weaponId == "deagle_gold")
             {
                 TintObj(wep, Palette.WeaponGold);
@@ -351,8 +376,13 @@ namespace StrikeZone
 
             // Compute fitted bounds center so weapon fills the frame cleanly
             Bounds b = new Bounds(wep.transform.position, Vector3.zero);
+            bool hasBounds = false;
             foreach (Renderer r in wep.GetComponentsInChildren<Renderer>(true))
-                b.Encapsulate(r.bounds);
+            {
+                if (!r.enabled) continue;
+                if (!hasBounds) { b = r.bounds; hasBounds = true; }
+                else b.Encapsulate(r.bounds);
+            }
 
             GameObject lightObj = new GameObject("StudioKeyLight");
             lightObj.transform.SetParent(studio.transform);

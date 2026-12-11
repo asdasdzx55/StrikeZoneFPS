@@ -50,6 +50,8 @@ namespace StrikeZone
         private Quaternion _spawnRot;
         private int _waypointIndex;
         private float _nextFireTime;
+        private float _reactionWaitUntil;
+        private Transform _lastSeenTarget;
         private float _strafeTimer;
         private float _strafeDir = 1f;
         private float _respawnTimer;
@@ -205,35 +207,43 @@ namespace StrikeZone
                 }
             }
 
+            bool isEnemy = GameLoop.Instance == null || assignedTeam != GameLoop.Instance.PlayerTeam;
+            float hpMult = isEnemy && GameLoop.Instance != null ? GameLoop.Instance.DifficultyHealthMult : 1f;
+            float dmgMult = isEnemy && GameLoop.Instance != null ? GameLoop.Instance.DifficultyDamageMult : 1f;
+            float spdMult = isEnemy && GameLoop.Instance != null ? GameLoop.Instance.DifficultySpeedMult : 1f;
+            float rateMult = isEnemy && GameLoop.Instance != null ? GameLoop.Instance.DifficultyFireIntervalMult : 1f;
+            float sprMult = isEnemy && GameLoop.Instance != null ? GameLoop.Instance.DifficultySpreadMult : 1f;
+            float detMult = isEnemy && GameLoop.Instance != null ? GameLoop.Instance.DifficultyDetectMult : 1f;
+
             if (zombie)
             {
                 if (_isBossZombie)
                 {
                     botName = "GIANT BOSS MUTANT";
-                    maxHealth = 420 + (wave - 1) * 140;
+                    maxHealth = Mathf.RoundToInt((420 + (wave - 1) * 140) * hpMult);
                     Health = maxHealth;
-                    detectRange = 110f;
+                    detectRange = 110f * detMult;
                     engageRange = 2.65f;
-                    fireInterval = 1.05f;
-                    botDamage = 32;
+                    fireInterval = 1.05f * rateMult;
+                    botDamage = Mathf.Max(8, Mathf.RoundToInt(32 * dmgMult));
                     if (_agent != null)
                     {
-                        _agent.speed = 4.6f + (wave - 1) * 0.18f;
+                        _agent.speed = (4.6f + (wave - 1) * 0.18f) * spdMult;
                         _agent.stoppingDistance = 1.95f;
                     }
                 }
                 else
                 {
                     botName = $"ZOMBIE-{Mathf.Abs(GetInstanceID() % 89) + 10}";
-                    maxHealth = 100 + (wave - 1) * 25;
+                    maxHealth = Mathf.RoundToInt((100 + (wave - 1) * 25) * hpMult);
                     Health = maxHealth;
-                    detectRange = 110f;
+                    detectRange = 110f * detMult;
                     engageRange = 2.15f;
-                    fireInterval = 0.85f;
-                    botDamage = 18;
+                    fireInterval = 0.85f * rateMult;
+                    botDamage = Mathf.Max(5, Mathf.RoundToInt(18 * dmgMult));
                     if (_agent != null)
                     {
-                        _agent.speed = 5.2f + (wave - 1) * 0.25f;
+                        _agent.speed = (5.2f + (wave - 1) * 0.25f) * spdMult;
                         _agent.stoppingDistance = 1.45f;
                     }
                 }
@@ -246,15 +256,16 @@ namespace StrikeZone
             else
             {
                 botName = string.IsNullOrEmpty(_originalName) ? "BOT" : _originalName;
-                maxHealth = 100;
+                maxHealth = Mathf.RoundToInt(100 * hpMult);
                 Health = maxHealth;
-                detectRange = 45f;
+                detectRange = 45f * detMult;
                 engageRange = 24f;
-                fireInterval = 0.25f;
-                botDamage = 15;
+                fireInterval = 0.25f * rateMult;
+                botDamage = Mathf.Max(4, Mathf.RoundToInt(15 * dmgMult));
+                aimSpread = 0.045f * sprMult;
                 if (_agent != null)
                 {
-                    _agent.speed = _baseSpeed;
+                    _agent.speed = _baseSpeed * (isEnemy ? spdMult : 1f);
                     _agent.stoppingDistance = 1.15f;
                 }
             }
@@ -322,6 +333,12 @@ namespace StrikeZone
                 _agent.isStopped = false;
 
             _currentTarget = FindNearestVisibleEnemy();
+            if (_currentTarget != _lastSeenTarget)
+            {
+                _lastSeenTarget = _currentTarget;
+                if (_currentTarget != null && !_isZombie)
+                    _reactionWaitUntil = Time.time + (GameLoop.Instance != null ? GameLoop.Instance.DifficultyReactionDelay : 0.2f);
+            }
             _weaponIk?.SetAimTarget(_currentTarget);
 
             if (_isZombie && Time.time >= _nextZombieGroanTime)
@@ -363,7 +380,7 @@ namespace StrikeZone
                             }
                         }
 
-                        if (Time.time >= _nextFireTime)
+                        if (Time.time >= _nextFireTime && Time.time >= _reactionWaitUntil)
                             FireBurst(_currentTarget);
                     }
                 }
@@ -569,8 +586,8 @@ namespace StrikeZone
             if (_isZombie && GameLoop.Instance != null)
             {
                 int w = GameLoop.Instance.ZombieWave;
-                maxHealth = _isBossZombie ? (420 + (w - 1) * 140) : (100 + (w - 1) * 25);
-                if (_agent != null) _agent.speed = (_isBossZombie ? 4.6f : 5.2f) + (w - 1) * 0.22f;
+                maxHealth = Mathf.RoundToInt((_isBossZombie ? (420 + (w - 1) * 140) : (100 + (w - 1) * 25)) * GameLoop.Instance.DifficultyHealthMult);
+                if (_agent != null) _agent.speed = ((_isBossZombie ? 4.6f : 5.2f) + (w - 1) * 0.22f) * GameLoop.Instance.DifficultySpeedMult;
             }
             Health = maxHealth;
             if (_activeZombieAnim != null && _activeZombieAnim.enabled)

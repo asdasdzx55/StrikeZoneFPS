@@ -33,6 +33,8 @@ namespace StrikeZone
         public float audioPitch = 1f;
         public float audioVolume = 1f;
         public float zoomFov = 0f;
+        public int pellets = 1;
+        public float pelletSpread = 0f;
 
         public static WeaponConfig CreateHK416() => new WeaponConfig
         {
@@ -130,6 +132,33 @@ namespace StrikeZone
             audioPitch = 0.65f,
             audioVolume = 1.25f,
             zoomFov = 20f
+        };
+
+        public static WeaponConfig CreateShotgunM870() => new WeaponConfig
+        {
+            id = "shotgun_m870",
+            displayName = "M870 TACTICAL SHOTGUN",
+            kind = WeaponKind.Rifle,
+            slotIndex = 0,
+            cost = 0,
+            damage = 19,
+            headshotMultiplier = 1.85f,
+            fireInterval = 0.82f,
+            magSize = 8,
+            reserveMax = 40,
+            reloadDuration = 1.95f,
+            baseSpread = 0.012f,
+            moveSpread = 0.025f,
+            recoilPitch = 2.6f,
+            recoilYaw = 0.55f,
+            range = 52f,
+            automatic = false,
+            moveSpeedMult = 0.96f,
+            audioPitch = 0.72f,
+            audioVolume = 1.30f,
+            zoomFov = 54f,
+            pellets = 8,
+            pelletSpread = 0.048f
         };
 
         public static WeaponConfig CreateDesertEagle() => new WeaponConfig

@@ -322,6 +322,34 @@ namespace StrikeZone
             return BuildClip("SynthExplosionBoom", data);
         }
 
+        public static AudioClip CreateShotgunBlast()
+        {
+            float duration = 0.62f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(1201);
+            float lp = 0f, pSub = 0f, pRack = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                float sec = t * duration;
+                float subFreq = Mathf.Lerp(155f, 38f, Mathf.Min(1f, t * 2.5f));
+                pSub += (2f * Mathf.PI * subFreq) / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + 0.32f * (white - lp);
+
+                float blast = (Mathf.Sin(pSub) * 0.65f + white * 0.55f + lp * 0.65f) * Mathf.Exp(-9.5f * sec);
+                // Crisp metallic pump-action rack ("chk-chk") around 0.34s and 0.44s
+                pRack += (2f * Mathf.PI * (sec > 0.41f ? 1950f : 1420f)) / SampleRate;
+                float rackA = sec > 0.32f && sec < 0.39f ? Mathf.Exp(-42f * (sec - 0.32f)) * 0.34f : 0f;
+                float rackB = sec > 0.41f && sec < 0.50f ? Mathf.Exp(-42f * (sec - 0.41f)) * 0.36f : 0f;
+                float rack = (Mathf.Sin(pRack) * 0.6f + white * 0.4f) * (rackA + rackB);
+
+                data[i] = Mathf.Clamp((blast + rack) * Envelope(i, count), -0.95f, 0.95f);
+            }
+            return BuildClip("SynthShotgunBlast", data);
+        }
+
         private static float Envelope(int i, int total)
         {
             int fadeSamples = Mathf.Min(Mathf.CeilToInt(SampleRate * 0.005f), total / 4);

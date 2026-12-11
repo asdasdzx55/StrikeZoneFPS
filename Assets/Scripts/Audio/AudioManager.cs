@@ -36,6 +36,7 @@ namespace StrikeZone
         private AudioClip _zombieDeathClip;
         private AudioClip _grenadeThrowClip;
         private AudioClip _explosionClip;
+        private AudioClip _shotgunClip;
         private AudioClip _winStingClip;
         private AudioClip _loseStingClip;
         private AudioClip _ambientClip;
@@ -68,6 +69,7 @@ namespace StrikeZone
             _zombieDeathClip = AudioSynth.CreateZombieDeathGroan();
             _grenadeThrowClip = AudioSynth.CreateGrenadeThrow();
             _explosionClip = AudioSynth.CreateExplosionBoom();
+            _shotgunClip = AudioSynth.CreateShotgunBlast();
             _winStingClip = AudioSynth.CreateMilestoneSting(true);
             _loseStingClip = AudioSynth.CreateMilestoneSting(false);
             _ambientClip = AudioSynth.CreateAmbientDepotLoop();
@@ -123,8 +125,16 @@ namespace StrikeZone
         public void PlayExplosion(Vector3 pos) => Play3D(_explosionClip, pos, 1.0f, Random.Range(0.92f, 1.06f));
         public void PlayMilestone(bool victory) => Play2D(victory ? _winStingClip : _loseStingClip, 0.85f, 1f);
 
-        public void PlayWeaponFire(WeaponKind kind, Vector3 pos, bool isPlayer, float pitchMult = 1f, float volMult = 1f)
+        public void PlayWeaponFire(WeaponKind kind, Vector3 pos, bool isPlayer, float pitchMult = 1f, float volMult = 1f, string weaponId = null)
         {
+            if (weaponId == "shotgun_m870" && _shotgunClip != null)
+            {
+                float sVol = 0.85f * volMult;
+                float sPitch = Random.Range(0.95f, 1.05f);
+                if (isPlayer) Play2D(_shotgunClip, sVol, sPitch);
+                else Play3D(_shotgunClip, pos, sVol * 0.72f, sPitch);
+                return;
+            }
             AudioClip clip = kind switch
             {
                 WeaponKind.Pistol => pistolShotClip != null ? pistolShotClip : _blipClip,

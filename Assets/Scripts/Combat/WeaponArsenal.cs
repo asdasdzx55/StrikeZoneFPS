@@ -59,6 +59,7 @@ namespace StrikeZone
         private readonly List<GameObject> _akParts = new List<GameObject>();
         private readonly List<GameObject> _smgParts = new List<GameObject>();
         private readonly List<GameObject> _awpParts = new List<GameObject>();
+        private readonly List<GameObject> _shotgunParts = new List<GameObject>();
         private readonly List<GameObject> _deagleParts = new List<GameObject>();
         private Vector3 _rifleBaseScale = Vector3.one * 1.55f;
         private Vector3 _pistolBaseScale = Vector3.one * 1.5f;
@@ -311,71 +312,99 @@ namespace StrikeZone
             _magAmmo[ActiveSlot]--;
             GameLoop.Instance?.RecordShotFired();
 
+            bool isShotgun = cfg.pellets > 1;
             float recoilMult = (_owner != null && _owner.IsScoped) ? 0.65f : 1f;
-            _recoilZ = -0.044f * recoilMult;
-            _recoilPitchVis = -3.4f * recoilMult;
-            DynamicSpread += 0.007f * recoilMult;
+            float kickScale = isShotgun ? 1.18f : 1f;
+            _recoilZ = -0.042f * recoilMult * kickScale;
+            _recoilPitchVis = -3.2f * recoilMult * kickScale;
+            DynamicSpread += (isShotgun ? 0.018f : 0.007f) * recoilMult;
             _owner?.ApplyRecoil(cfg.recoilPitch * recoilMult, UnityEngine.Random.Range(-cfg.recoilYaw, cfg.recoilYaw) * recoilMult);
-            if (_muzzleLight != null) _muzzleLight.intensity = 5.2f;
+            if (_muzzleLight != null) _muzzleLight.intensity = isShotgun ? 6.8f : 5.2f;
 
-            Vector3 muzzlePos = viewCamera.transform.position + viewCamera.transform.forward * 0.65f + viewCamera.transform.right * 0.18f - viewCamera.transform.up * 0.14f;
-            VfxPool.Instance?.SpawnMuzzleBurst(muzzlePos, viewCamera.transform.forward);
-            AudioManager.Instance?.PlayWeaponFire(cfg.kind, transform.position, true, cfg.audioPitch, cfg.audioVolume);
-
-            Vector2 jitter = UnityEngine.Random.insideUnitCircle * DynamicSpread;
-            Vector3 dir = (viewCamera.transform.forward + viewCamera.transform.right * jitter.x + viewCamera.transform.up * jitter.y).normalized;
             Vector3 camOrigin = viewCamera.transform.position;
-            Vector3 endPoint = camOrigin + dir * cfg.range;
+            Vector3 muzzlePos = camOrigin + viewCamera.transform.forward * 0.65f + viewCamera.transform.right * 0.18f - viewCamera.transform.up * 0.14f;
+            Vector3 ejectPos = camOrigin + viewCamera.transform.forward * 0.36f + viewCamera.transform.right * 0.19f - viewCamera.transform.up * 0.12f;
+            VfxPool.Instance?.SpawnMuzzleBurst(muzzlePos, viewCamera.transform.forward);
+            VfxPool.Instance?.SpawnShellCasing(ejectPos, viewCamera.transform.right, viewCamera.transform.up, viewCamera.transform.forward, isShotgun);
+            AudioManager.Instance?.PlayWeaponFire(cfg.kind, transform.position, true, cfg.audioPitch, cfg.audioVolume, cfg.id);
 
             string pName = _owner != null ? _owner.PlayerLabel : "YOU (SWAT)";
             TeamSide pTeam = _owner != null ? _owner.Team : TeamSide.Swat;
 
-            bool rayHitEnv = Physics.Raycast(camOrigin, dir, out RaycastHit hit, cfg.range, hitMask, QueryTriggerInteraction.Ignore);
-            Hitbox directHb = rayHitEnv ? hit.collider.GetComponent<Hitbox>() : null;
+            int pelletCount = Mathf.Max(1, cfg.pellets);
+            float effectiveSpread = DynamicSpread + cfg.pelletSpread;
+            bool anyPelletHit = false;
+            bool anyHeadshot = false;
 
-            if (directHb != null && directHb.ownerPlayer == null && directHb.ownerBot != null && directHb.ownerBot.Team != pTeam)
+            for (int p = 0; p < pelletCount; p++)
             {
-                endPoint = hit.point;
-                if (directHb.ApplyHit(cfg.damage, cfg.headshotMultiplier, pName, pTeam, hit.point, hit.normal, dir, true))
-                {
-                    GameLoop.Instance?.RecordShotHit();
-                    AudioManager.Instance?.PlayHitmarker(directHb.isHeadshot);
-                    HitConfirmed?.Invoke(directHb.isHeadshot);
-                }
-                VfxPool.Instance?.SpawnImpact(hit.point, hit.normal, true);
-            }
-            else
-            {
-                float maxCheckDist = rayHitEnv ? hit.distance + 0.25f : cfg.range;
-                bool assistMatched = false;
-                if (Physics.SphereCast(camOrigin, 0.14f, dir, out RaycastHit assistHit, maxCheckDist, hitMask, QueryTriggerInteraction.Ignore))
-                {
-                    Hitbox ahb = assistHit.collider.GetComponent<Hitbox>();
-                    if (ahb != null && ahb.ownerPlayer == null && ahb.ownerBot != null && ahb.ownerBot.Team != pTeam)
-                    {
-                        endPoint = assistHit.point;
-                        if (ahb.ApplyHit(cfg.damage, cfg.headshotMultiplier, pName, pTeam, assistHit.point, assistHit.normal, dir, true))
-                        {
-                            GameLoop.Instance?.RecordShotHit();
-                            AudioManager.Instance?.PlayHitmarker(ahb.isHeadshot);
-                            HitConfirmed?.Invoke(ahb.isHeadshot);
-                        }
-                        VfxPool.Instance?.SpawnImpact(assistHit.point, assistHit.normal, true);
-                        assistMatched = true;
-                    }
-                }
-                if (!assistMatched && rayHitEnv)
+                Vector2 jitter = UnityEngine.Random.insideUnitCircle * effectiveSpread;
+                Vector3 dir = (viewCamera.transform.forward + viewCamera.transform.right * jitter.x + viewCamera.transform.up * jitter.y).normalized;
+                Vector3 endPoint = camOrigin + dir * cfg.range;
+
+                bool rayHitEnv = Physics.Raycast(camOrigin, dir, out RaycastHit hit, cfg.range, hitMask, QueryTriggerInteraction.Ignore);
+                Hitbox directHb = rayHitEnv ? hit.collider.GetComponent<Hitbox>() : null;
+
+                if (directHb != null && directHb.ownerPlayer == null && directHb.ownerBot != null && directHb.ownerBot.Team != pTeam)
                 {
                     endPoint = hit.point;
-                    VfxPool.Instance?.SpawnImpact(hit.point, hit.normal, false);
+                    int dmg = isShotgun ? ComputeShotgunPelletDamage(cfg.damage, hit.distance) : cfg.damage;
+                    if (directHb.ApplyHit(dmg, cfg.headshotMultiplier, pName, pTeam, hit.point, hit.normal, dir, true))
+                    {
+                        anyPelletHit = true;
+                        if (directHb.isHeadshot) anyHeadshot = true;
+                    }
+                    VfxPool.Instance?.SpawnImpact(hit.point, hit.normal, true);
                 }
+                else
+                {
+                    float maxCheckDist = rayHitEnv ? hit.distance + 0.25f : cfg.range;
+                    float assistRadius = isShotgun ? 0.09f : 0.14f;
+                    bool assistMatched = false;
+                    if (Physics.SphereCast(camOrigin, assistRadius, dir, out RaycastHit assistHit, maxCheckDist, hitMask, QueryTriggerInteraction.Ignore))
+                    {
+                        Hitbox ahb = assistHit.collider.GetComponent<Hitbox>();
+                        if (ahb != null && ahb.ownerPlayer == null && ahb.ownerBot != null && ahb.ownerBot.Team != pTeam)
+                        {
+                            endPoint = assistHit.point;
+                            int dmg = isShotgun ? ComputeShotgunPelletDamage(cfg.damage, assistHit.distance) : cfg.damage;
+                            if (ahb.ApplyHit(dmg, cfg.headshotMultiplier, pName, pTeam, assistHit.point, assistHit.normal, dir, true))
+                            {
+                                anyPelletHit = true;
+                                if (ahb.isHeadshot) anyHeadshot = true;
+                            }
+                            VfxPool.Instance?.SpawnImpact(assistHit.point, assistHit.normal, true);
+                            assistMatched = true;
+                        }
+                    }
+                    if (!assistMatched && rayHitEnv)
+                    {
+                        endPoint = hit.point;
+                        VfxPool.Instance?.SpawnImpact(hit.point, hit.normal, false);
+                    }
+                }
+
+                VfxPool.Instance?.SpawnTracer(muzzlePos, endPoint, true, cfg.id);
             }
 
-            VfxPool.Instance?.SpawnTracer(muzzlePos, endPoint, true);
+            if (anyPelletHit)
+            {
+                GameLoop.Instance?.RecordShotHit();
+                AudioManager.Instance?.PlayHitmarker(anyHeadshot);
+                HitConfirmed?.Invoke(anyHeadshot);
+            }
+
             ArsenalChanged?.Invoke();
 
             if (_magAmmo[ActiveSlot] == 0 && _reserveAmmo[ActiveSlot] > 0)
                 StartReload();
+        }
+
+        private static int ComputeShotgunPelletDamage(int basePelletDamage, float dist)
+        {
+            if (dist <= 16f) return basePelletDamage;
+            float t = Mathf.Clamp01((dist - 16f) / 30f);
+            return Mathf.Max(5, Mathf.RoundToInt(Mathf.Lerp(basePelletDamage, basePelletDamage * 0.42f, t)));
         }
 
         private void FireKnife(bool heavy)
@@ -505,6 +534,26 @@ namespace StrikeZone
             _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeTube", PrimitiveType.Cylinder, new Vector3(0.035f, 0.062f, -0.005f), new Vector3(0.016f, 0.065f, 0.016f), new Vector3(0f, 0f, 90f), Palette.Shadow));
             _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeRingA", PrimitiveType.Cube, new Vector3(0.000f, 0.048f, -0.005f), new Vector3(0.012f, 0.018f, 0.014f), Vector3.zero, Palette.WeaponOlive));
             _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeRingB", PrimitiveType.Cube, new Vector3(0.070f, 0.048f, -0.005f), new Vector3(0.012f, 0.018f, 0.014f), Vector3.zero, Palette.WeaponOlive));
+
+            // 4. M870 Tactical Pump-Action Shotgun (clean dedicated shotgun receiver, angled stock, twin tubes, ribbed cylinder pump, bolt, red 12g side-saddle)
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Receiver", PrimitiveType.Cube, new Vector3(0.015f, 0.018f, -0.005f), new Vector3(0.145f, 0.048f, 0.030f), Vector3.zero, Palette.WeaponDarkSteel));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Bolt", PrimitiveType.Cube, new Vector3(0.025f, 0.024f, 0.010f), new Vector3(0.044f, 0.016f, 0.004f), Vector3.zero, Palette.TextMuted));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Stock", PrimitiveType.Cube, new Vector3(-0.125f, -0.004f, -0.005f), new Vector3(0.145f, 0.040f, 0.024f), new Vector3(0f, 0f, 12f), Palette.WoodStock));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Buttpad", PrimitiveType.Cube, new Vector3(-0.194f, -0.018f, -0.005f), new Vector3(0.014f, 0.052f, 0.026f), new Vector3(0f, 0f, 12f), Palette.Shadow));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Grip", PrimitiveType.Cube, new Vector3(-0.048f, -0.026f, -0.005f), new Vector3(0.028f, 0.062f, 0.022f), new Vector3(0f, 0f, 26f), Palette.WoodStock));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_TriggerGuard", PrimitiveType.Cube, new Vector3(-0.015f, -0.016f, -0.005f), new Vector3(0.036f, 0.020f, 0.010f), Vector3.zero, Palette.Shadow));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_HeavyBarrel", PrimitiveType.Cylinder, new Vector3(0.245f, 0.032f, -0.005f), new Vector3(0.017f, 0.175f, 0.017f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_TubeMag", PrimitiveType.Cylinder, new Vector3(0.215f, 0.011f, -0.005f), new Vector3(0.015f, 0.145f, 0.015f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Clamp", PrimitiveType.Cube, new Vector3(0.340f, 0.022f, -0.005f), new Vector3(0.016f, 0.034f, 0.020f), Vector3.zero, Palette.Shadow));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_FrontBead", PrimitiveType.Sphere, new Vector3(0.410f, 0.043f, -0.005f), new Vector3(0.007f, 0.007f, 0.007f), Vector3.zero, Palette.Accent));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_PumpForend", PrimitiveType.Cylinder, new Vector3(0.180f, 0.008f, -0.005f), new Vector3(0.028f, 0.068f, 0.028f), new Vector3(0f, 0f, 90f), Palette.WoodStock));
+            for (int r = 0; r < 4; r++)
+                _shotgunParts.Add(MakePart(rifleRoot, $"Shotgun_Rib{r}", PrimitiveType.Cylinder, new Vector3(0.138f + r * 0.026f, 0.008f, -0.005f), new Vector3(0.030f, 0.005f, 0.030f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            for (int s = 0; s < 4; s++)
+            {
+                _shotgunParts.Add(MakePart(rifleRoot, $"Shotgun_Shell{s}", PrimitiveType.Cylinder, new Vector3(-0.012f + s * 0.016f, 0.018f, -0.021f), new Vector3(0.009f, 0.012f, 0.009f), Vector3.zero, Palette.DangerRed));
+                _shotgunParts.Add(MakePart(rifleRoot, $"Shotgun_ShellRim{s}", PrimitiveType.Cylinder, new Vector3(-0.012f + s * 0.016f, 0.007f, -0.021f), new Vector3(0.010f, 0.003f, 0.010f), Vector3.zero, Palette.WeaponGold));
+            }
         }
 
         private void BuildPistolVariants(Transform pistolRoot)
@@ -523,10 +572,12 @@ namespace StrikeZone
                 foreach (var go in _akParts) if (go != null) go.SetActive(weaponId == "ak_heavy");
                 foreach (var go in _smgParts) if (go != null) go.SetActive(weaponId == "smg_mp");
                 foreach (var go in _awpParts) if (go != null) go.SetActive(weaponId == "awp_sniper");
+                foreach (var go in _shotgunParts) if (go != null) go.SetActive(weaponId == "shotgun_m870");
 
                 Vector3 sc = _rifleBaseScale;
                 if (weaponId == "smg_mp") sc = new Vector3(_rifleBaseScale.x * 0.78f, _rifleBaseScale.y * 0.96f, _rifleBaseScale.z);
                 else if (weaponId == "awp_sniper") sc = new Vector3(_rifleBaseScale.x * 1.15f, _rifleBaseScale.y * 1.05f, _rifleBaseScale.z);
+                else if (weaponId == "shotgun_m870") sc = new Vector3(_rifleBaseScale.x * 1.02f, _rifleBaseScale.y * 1.10f, _rifleBaseScale.z * 1.15f);
                 _viewmodels[0].transform.localScale = sc;
 
                 Color tint = weaponId switch
@@ -534,9 +585,11 @@ namespace StrikeZone
                     "ak_heavy" => Palette.WeaponDarkSteel,
                     "smg_mp" => Palette.WeaponOlive,
                     "awp_sniper" => Palette.WeaponOlive,
+                    "shotgun_m870" => Palette.WeaponDarkSteel,
                     _ => Palette.TextLight
                 };
                 TintBaseWeapon(_viewmodels[0], tint, weaponId == "hk416");
+                SetBaseWeaponRenderersVisible(_viewmodels[0], weaponId != "shotgun_m870");
             }
             else if (slot == 1)
             {
@@ -569,12 +622,22 @@ namespace StrikeZone
             return go;
         }
 
+        private static void SetBaseWeaponRenderersVisible(GameObject root, bool visible)
+        {
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null || r.name.StartsWith("AK_") || r.name.StartsWith("SMG_") || r.name.StartsWith("AWP_") || r.name.StartsWith("Shotgun_") || r.name.StartsWith("Deagle_"))
+                    continue;
+                r.enabled = visible;
+            }
+        }
+
         private static void TintBaseWeapon(GameObject root, Color tint, bool resetToOriginal)
         {
             MaterialPropertyBlock mpb = new MaterialPropertyBlock();
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             {
-                if (r == null || r.name.StartsWith("AK_") || r.name.StartsWith("SMG_") || r.name.StartsWith("AWP_") || r.name.StartsWith("Deagle_"))
+                if (r == null || r.name.StartsWith("AK_") || r.name.StartsWith("SMG_") || r.name.StartsWith("AWP_") || r.name.StartsWith("Shotgun_") || r.name.StartsWith("Deagle_"))
                     continue;
                 if (resetToOriginal)
                 {
