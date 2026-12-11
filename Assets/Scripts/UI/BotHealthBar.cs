@@ -14,6 +14,11 @@ namespace StrikeZone
 
         public void Initialize(TeamSide team)
         {
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                if (transform.GetChild(i).name == "BotHpCanvas")
+                    Destroy(transform.GetChild(i).gameObject);
+            }
             GameObject cObj = new GameObject("BotHpCanvas");
             cObj.transform.SetParent(transform, false);
             cObj.transform.localPosition = new Vector3(0f, 2.12f, 0f);

@@ -17,16 +17,21 @@ namespace StrikeZone
         public int soldiers;
         public int zombies;
         public int bosses;
+        public bool useHorrorTitanBoss;
         public bool requiresExtraction;
+        public bool isAntidoteFinale;
+        public bool staggerReinforcements;
         public float enemyHpScale;
         public float enemySpeedScale;
         public int completionBonusCash;
         public string shortDesc;
+        public string storyNarrative;
     }
 
     /// <summary>
-    /// Controls all 10 sequential unlockable Story Campaign Episodes across corridor & arena maps,
-    /// with mixed Soldiers, Zombies, Mutant Bosses, Blast Gates, Extraction Pads, and Waypoint Beacons.
+    /// Controls all 10 sequential unlockable Story Campaign Episodes across corridor &amp; arena maps,
+    /// with connected narrative briefings, mixed Soldiers, ground-emerging Zombies, the Omega Hammer Titan Boss,
+    /// NavMesh-carved Blast Gates, and the Episode 10 Antidote Serum finale.
     /// </summary>
     public class StoryMissionManager : MonoBehaviour
     {
@@ -34,16 +39,76 @@ namespace StrikeZone
 
         public static readonly StoryEpisodeDef[] Episodes =
         {
-            new StoryEpisodeDef { index = 0, code = "EP 01", title = "OPERATION BREACH", sceneName = "StoryCampaign", isCorridorSectors = true, soldiers = 9, zombies = 7, bosses = 1, requiresExtraction = true, enemyHpScale = 0.90f, enemySpeedScale = 0.95f, completionBonusCash = 300, shortDesc = "4-SECTOR ROUTE • GUARDS + ZOMBIES + BOSS" },
-            new StoryEpisodeDef { index = 1, code = "EP 02", title = "DEPOT LOCKDOWN", sceneName = "ArenaDepot", isCorridorSectors = false, soldiers = 10, zombies = 0, bosses = 0, requiresExtraction = false, enemyHpScale = 1.00f, enemySpeedScale = 1.00f, completionBonusCash = 350, shortDesc = "CQB ARENA • 10 COMMANDO SOLDIERS" },
-            new StoryEpisodeDef { index = 2, code = "EP 03", title = "DESERT CONVOY", sceneName = "DesertOutpost", isCorridorSectors = false, soldiers = 6, zombies = 5, bosses = 0, requiresExtraction = true, enemyHpScale = 1.05f, enemySpeedScale = 1.02f, completionBonusCash = 400, shortDesc = "DESERT RAID • GUARDS + ZOMBIES + EXTRACT" },
-            new StoryEpisodeDef { index = 3, code = "EP 04", title = "BIOHAZARD CORRIDOR", sceneName = "StoryCampaign", isCorridorSectors = true, soldiers = 3, zombies = 12, bosses = 2, requiresExtraction = true, enemyHpScale = 1.08f, enemySpeedScale = 1.08f, completionBonusCash = 450, shortDesc = "QUARANTINE ROUTE • 12 ZOMBIES + 2 BOSSES" },
-            new StoryEpisodeDef { index = 4, code = "EP 05", title = "BOUNTY: RED VIPER", sceneName = "DesertOutpost", isCorridorSectors = false, soldiers = 8, zombies = 0, bosses = 1, requiresExtraction = false, enemyHpScale = 1.15f, enemySpeedScale = 1.05f, completionBonusCash = 500, shortDesc = "ASSASSINATION • WARLORD BOSS + 8 GUARDS" },
-            new StoryEpisodeDef { index = 5, code = "EP 06", title = "HANGAR SIEGE", sceneName = "ArenaDepot", isCorridorSectors = false, soldiers = 7, zombies = 7, bosses = 1, requiresExtraction = false, enemyHpScale = 1.15f, enemySpeedScale = 1.08f, completionBonusCash = 550, shortDesc = "MIXED SIEGE • 7 GUARDS + 7 ZOMBIES + BOSS" },
-            new StoryEpisodeDef { index = 6, code = "EP 07", title = "RECON OVERWATCH", sceneName = "MegaOutpost", isCorridorSectors = false, soldiers = 12, zombies = 0, bosses = 0, requiresExtraction = true, enemyHpScale = 1.18f, enemySpeedScale = 1.08f, completionBonusCash = 600, shortDesc = "220x220 BASE • 12 PATROLS + HELIPAD EXTRACT" },
-            new StoryEpisodeDef { index = 7, code = "EP 08", title = "DEAD AIRFIELD", sceneName = "MegaOutpost", isCorridorSectors = false, soldiers = 0, zombies = 14, bosses = 2, requiresExtraction = true, enemyHpScale = 1.22f, enemySpeedScale = 1.12f, completionBonusCash = 650, shortDesc = "MEGA SWARM • 14 ZOMBIES + 2 MUTANT BOSSES" },
-            new StoryEpisodeDef { index = 8, code = "EP 09", title = "IRON GAUNTLET", sceneName = "StoryCampaign", isCorridorSectors = true, soldiers = 10, zombies = 6, bosses = 2, requiresExtraction = true, enemyHpScale = 1.28f, enemySpeedScale = 1.12f, completionBonusCash = 750, shortDesc = "ELITE ROUTE • ARMORED GUARDS + 2 BOSSES" },
-            new StoryEpisodeDef { index = 9, code = "EP 10", title = "ZERO HOUR FINALE", sceneName = "MegaOutpost", isCorridorSectors = false, soldiers = 8, zombies = 8, bosses = 2, requiresExtraction = true, enemyHpScale = 1.38f, enemySpeedScale = 1.16f, completionBonusCash = 1000, shortDesc = "GRAND FINALE • ELITE SQUAD + HORDE + 2 BOSSES" }
+            new StoryEpisodeDef {
+                index = 0, code = "EP 01", title = "THE SECRET DEPOT", sceneName = "StoryCampaign", isCorridorSectors = true,
+                soldiers = 8, zombies = 5, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true,
+                enemyHpScale = 0.88f, enemySpeedScale = 0.94f, completionBonusCash = 300,
+                shortDesc = "4-SECTOR BUNKER • GUARDS + FIRST INFECTED",
+                storyNarrative = "Encrypted Syndicate radio led you to a hidden underground bunker. Heavy blast doors seal illicit weapon crates—and rumors of biological smugglers deep inside. Breach with your pistol and uncover their secret."
+            },
+            new StoryEpisodeDef {
+                index = 1, code = "EP 02", title = "DEPOT LOCKDOWN", sceneName = "ArenaDepot", isCorridorSectors = false,
+                soldiers = 6, zombies = 0, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = false, staggerReinforcements = true,
+                enemyHpScale = 0.95f, enemySpeedScale = 0.98f, completionBonusCash = 350,
+                shortDesc = "CQB ARENA • 6 COMMANDOS (2 WAVES)",
+                storyNarrative = "Inside the seized Warehouse Depot, cargo manifests expose a mercenary Syndicate locking down stolen military tech. Eliminate both waves of Syndicate commandos holding the cargo bay."
+            },
+            new StoryEpisodeDef {
+                index = 2, code = "EP 03", title = "DESERT CONVOY", sceneName = "DesertOutpost", isCorridorSectors = false,
+                soldiers = 5, zombies = 4, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
+                enemyHpScale = 1.00f, enemySpeedScale = 1.00f, completionBonusCash = 400,
+                shortDesc = "DESERT RAID • 5 GUARDS + 4 ZOMBIES + EXTRACT",
+                storyNarrative = "Tracking the convoy into the scorched canyons reveals shattered bio-pods in the sand. Mutated test subjects crawl from the earth alongside rogue escorts—clear the ambush and reach extraction."
+            },
+            new StoryEpisodeDef {
+                index = 3, code = "EP 04", title = "SECRET LAB TUNNEL", sceneName = "StoryCampaign", isCorridorSectors = true,
+                soldiers = 4, zombies = 9, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true,
+                enemyHpScale = 1.05f, enemySpeedScale = 1.04f, completionBonusCash = 450,
+                shortDesc = "QUARANTINE ROUTE • 9 ZOMBIES + LAB BOSS",
+                storyNarrative = "Beneath the outpost lies Quarantine Corridor B. Leaked server logs confirm PROJECT OMEGA: illegal secret lab experiments turning captives into relentless mutants. Push through the tunnel alive."
+            },
+            new StoryEpisodeDef {
+                index = 4, code = "EP 05", title = "KEYCARD: RED VIPER", sceneName = "DesertOutpost", isCorridorSectors = false,
+                soldiers = 6, zombies = 0, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = false, staggerReinforcements = true,
+                enemyHpScale = 1.10f, enemySpeedScale = 1.04f, completionBonusCash = 500,
+                shortDesc = "BOUNTY HUNT • VIPER BOSS + 6 BODYGUARDS",
+                storyNarrative = "Warlord 'Red Viper' holds the encrypted Master Keycard to the Black-Site Secret Lab. Hunt him down in the canyon outpost through his bodyguard detail and claim the keycard."
+            },
+            new StoryEpisodeDef {
+                index = 5, code = "EP 06", title = "HANGAR PURGE", sceneName = "ArenaDepot", isCorridorSectors = false,
+                soldiers = 4, zombies = 4, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = false, staggerReinforcements = true,
+                enemyHpScale = 1.12f, enemySpeedScale = 1.06f, completionBonusCash = 550,
+                shortDesc = "MIXED SIEGE • 4 GUARDS + 4 ZOMBIES + BOSS",
+                storyNarrative = "Using Viper's keycard, you trace the main staging hangar—where mercenaries unleash feral lab mutants to destroy the research mainframe before SWAT backup arrives."
+            },
+            new StoryEpisodeDef {
+                index = 6, code = "EP 07", title = "BLACK-SITE AIRFIELD", sceneName = "MegaOutpost", isCorridorSectors = false,
+                soldiers = 10, zombies = 0, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
+                enemyHpScale = 1.15f, enemySpeedScale = 1.06f, completionBonusCash = 600,
+                shortDesc = "220x220 BASE • 10 TOWER PATROLS + EXTRACT",
+                storyNarrative = "You breach the massive 220x220 Black-Site Airfield concealing the Secret Lab Core. Neutralize the watchtower patrols and cross the tarmac to reach the underground lab elevator."
+            },
+            new StoryEpisodeDef {
+                index = 7, code = "EP 08", title = "GRAVEYARD BREACH", sceneName = "MegaOutpost", isCorridorSectors = false,
+                soldiers = 0, zombies = 11, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
+                enemyHpScale = 1.20f, enemySpeedScale = 1.10f, completionBonusCash = 650,
+                shortDesc = "LAB SWARM • 11 ZOMBIES + 1 MUTANT BOSS",
+                storyNarrative = "Bio-alarms blare across the airfield! Containment vents rupture as dozens of failed Omega test subjects erupt straight from the burial soil. Survive the outbreak and unlock the inner vault."
+            },
+            new StoryEpisodeDef {
+                index = 8, code = "EP 09", title = "INNER LAB GAUNTLET", sceneName = "StoryCampaign", isCorridorSectors = true,
+                soldiers = 8, zombies = 6, bosses = 1, useHorrorTitanBoss = true, requiresExtraction = true,
+                enemyHpScale = 1.25f, enemySpeedScale = 1.10f, completionBonusCash = 750,
+                shortDesc = "ELITE ROUTE • ARMORED GUARDS + HORROR TITAN",
+                storyNarrative = "Inside the Inner Secret Lab Corridor, Syndicate elites release their deadliest prototype—a horned Horror Titan wielding a spiked war hammer—to stall you before reaching the Antidote Chamber."
+            },
+            new StoryEpisodeDef {
+                index = 9, code = "EP 10", title = "LAB CORE: THE ANTIDOTE", sceneName = "MegaOutpost", isCorridorSectors = false,
+                soldiers = 4, zombies = 6, bosses = 1, useHorrorTitanBoss = true, requiresExtraction = true, isAntidoteFinale = true, staggerReinforcements = true,
+                enemyHpScale = 1.32f, enemySpeedScale = 1.12f, completionBonusCash = 1000,
+                shortDesc = "FINALE • DEFEAT HAMMER TITAN & CLAIM ANTIDOTE",
+                storyNarrative = "THE SECRET LAB CORE: Humanity's only cure sits on the central altar. Slay the terrifying OMEGA HAMMER TITAN and his mutated horde, then grab the glowing ANTIDOTE SERUM to end the nightmare forever!"
+            }
         };
 
         public static StoryEpisodeDef GetEpisode(int index) => Episodes[Mathf.Clamp(index, 0, Episodes.Length - 1)];
@@ -61,6 +126,10 @@ namespace StrikeZone
             new List<SoldierBot>(), new List<SoldierBot>(), new List<SoldierBot>(), new List<SoldierBot>()
         };
         private readonly List<SoldierBot> _arenaEnemies = new List<SoldierBot>();
+        private readonly List<SoldierBot> _reinforcementWave = new List<SoldierBot>();
+        private bool _reinforcementsReleased;
+        private bool _antidoteSpawned;
+
         private readonly GameObject[] _gates = new GameObject[3];
         private readonly Renderer[] _gateBeacons = new Renderer[3];
         private readonly Vector3[] _gateTargetPositions = {
@@ -104,9 +173,12 @@ namespace StrikeZone
             TotalSectors = ActiveEpisode.isCorridorSectors ? 4 : 1;
             ExtractionUnlocked = false;
             MissionCompleted = false;
+            _reinforcementsReleased = false;
+            _antidoteSpawned = false;
 
             for (int i = 0; i < 4; i++) _sectorEnemies[i].Clear();
             _arenaEnemies.Clear();
+            _reinforcementWave.Clear();
 
             if (ActiveEpisode.isCorridorSectors)
                 SetupCorridorMission();
@@ -134,7 +206,7 @@ namespace StrikeZone
                 Transform r = extObj.transform.Find("ExtractionRim");
                 _extractionRing = r != null ? r.GetComponent<Renderer>() : null;
             }
-            EnsureBeaconVisual();
+            EnsureBeaconVisual(false);
 
             PlayerFPSController player = GameLoop.Instance?.Player;
             if (player != null)
@@ -147,53 +219,43 @@ namespace StrikeZone
                 if (cc != null) cc.enabled = true;
             }
 
-            // Distribute episode's custom enemy mix across the 17 corridor slots
+            // Use up to target episode enemy total (max 17 corridor slots) so rooms stay crisp, never overcrowded
             var bots = new List<SoldierBot>(SoldierBot.ActiveBots);
             bots.Sort((a, b) => a.SpawnPos.z.CompareTo(b.SpawnPos.z));
 
             int soldiersLeft = ActiveEpisode.soldiers;
             int zombiesLeft = ActiveEpisode.zombies;
             int bossesLeft = ActiveEpisode.bosses;
+            int needed = Mathf.Clamp(soldiersLeft + zombiesLeft + bossesLeft, 4, bots.Count);
 
-            // Place bosses near end (from back to front), then zombies in later sectors, soldiers in front
-            var roles = new (bool zombie, bool boss)[bots.Count];
-            for (int i = bots.Count - 1; i >= 0; i--)
-            {
-                if (bossesLeft > 0)
-                {
-                    roles[i] = (true, true);
-                    bossesLeft--;
-                }
-                else if (zombiesLeft > 0 && (bots[i].SpawnPos.z >= 14f || soldiersLeft <= 0))
-                {
-                    roles[i] = (true, false);
-                    zombiesLeft--;
-                }
-                else if (soldiersLeft > 0)
-                {
-                    roles[i] = (false, false);
-                    soldiersLeft--;
-                }
-                else if (zombiesLeft > 0)
-                {
-                    roles[i] = (true, false);
-                    zombiesLeft--;
-                }
-                else
-                {
-                    roles[i] = (false, false);
-                }
-            }
-
+            // Pick evenly across the 4 sectors (keeping bosses at end)
             for (int i = 0; i < bots.Count; i++)
             {
                 SoldierBot bot = bots[i];
                 if (bot == null) continue;
+                if (i >= needed)
+                {
+                    bot.gameObject.SetActive(false);
+                    continue;
+                }
+
                 float z = bot.SpawnPos.z;
                 int sec = z < -56f ? 0 : (z < 14f ? 1 : (z < 78f ? 2 : 3));
+
+                bool makeBoss = bossesLeft > 0 && i >= needed - bossesLeft;
+                bool makeZombie = makeBoss || (zombiesLeft > 0 && (sec >= 2 || soldiersLeft <= 0));
+                if (makeBoss) bossesLeft--;
+                else if (makeZombie) zombiesLeft--;
+                else soldiersLeft--;
+
                 bot.DisableRespawn = true;
                 bot.HoldInStandby = sec > 0;
-                bot.ApplyMatchRole(roles[i].zombie ? TeamSide.Zombie : TeamSide.Hostile, roles[i].zombie, ActiveEpisode.index >= 7 ? 2 : 1, roles[i].boss);
+                bot.ApplyMatchRole(
+                    makeZombie ? TeamSide.Zombie : TeamSide.Hostile,
+                    makeZombie,
+                    ActiveEpisode.index >= 7 ? 2 : 1,
+                    makeBoss,
+                    makeBoss && ActiveEpisode.useHorrorTitanBoss);
                 _sectorEnemies[sec].Add(bot);
             }
         }
@@ -203,9 +265,8 @@ namespace StrikeZone
             _extractionPos = new Vector3(0f, 0.1f, 0f);
             if (ActiveEpisode.requiresExtraction)
                 EnsureArenaExtractionPad();
-            EnsureBeaconVisual();
+            EnsureBeaconVisual(false);
 
-            // Gather template & clear allied SWAT bots for solo campaign mission
             var existing = new List<SoldierBot>(SoldierBot.ActiveBots);
             SoldierBot template = null;
             foreach (var b in existing)
@@ -233,7 +294,6 @@ namespace StrikeZone
             for (int i = total; i < spawned.Count; i++)
                 spawned[i].gameObject.SetActive(false);
 
-            // Spread enemies cleanly across scene Waypoints or tactical perimeter ring
             var spawnPoints = new List<Vector3>();
             GameObject wpRoot = GameObject.Find("Waypoints");
             if (wpRoot != null)
@@ -242,33 +302,45 @@ namespace StrikeZone
                     spawnPoints.Add(wpRoot.transform.GetChild(i).position);
             }
             if (spawnPoints.Count == 0)
-                spawnPoints.Add(new Vector3(0f, 0f, 18f));
+                spawnPoints.Add(new Vector3(0f, 0f, 22f));
 
             Vector3 playerPos = GameLoop.Instance?.Player != null ? GameLoop.Instance.Player.transform.position : Vector3.zero;
             int sLeft = ActiveEpisode.soldiers;
             int zLeft = ActiveEpisode.zombies;
             int bLeft = ActiveEpisode.bosses;
+            int wave1Limit = ActiveEpisode.staggerReinforcements ? Mathf.CeilToInt(total * 0.52f) : total;
 
             for (int i = 0; i < total && i < spawned.Count; i++)
             {
                 SoldierBot bot = spawned[i];
-                Vector3 anchor = spawnPoints[i % spawnPoints.Count];
-                Vector2 jitter = UnityEngine.Random.insideUnitCircle * 4.5f;
-                Vector3 candidate = anchor + new Vector3(jitter.x, 0f, jitter.y);
-                if (Vector3.Distance(candidate, playerPos) < 18f)
-                    candidate += (candidate - playerPos).normalized * 16f;
-                if (NavMesh.SamplePosition(candidate, out NavMeshHit nh, 8f, NavMesh.AllAreas))
-                    bot.SetSpawnPoint(nh.position, Quaternion.LookRotation((playerPos - nh.position).normalized));
-
                 bool makeBoss = bLeft > 0 && i >= total - bLeft;
                 bool makeZombie = makeBoss || (sLeft <= 0 && zLeft > 0) || (zLeft > 0 && i % 2 == 1 && sLeft > 0);
                 if (makeBoss) bLeft--;
                 else if (makeZombie) zLeft--;
                 else sLeft--;
 
+                Vector3 anchor = spawnPoints[i % spawnPoints.Count];
+                Vector2 jitter = UnityEngine.Random.insideUnitCircle * 5.0f;
+                Vector3 candidate = makeBoss ? new Vector3(0f, 0f, 34f) : (anchor + new Vector3(jitter.x, 0f, jitter.y));
+                if (!makeBoss && Vector3.Distance(candidate, playerPos) < 24f)
+                    candidate = playerPos + (candidate - playerPos).normalized * 26f;
+                if (NavMesh.SamplePosition(candidate, out NavMeshHit nh, 10f, NavMesh.AllAreas))
+                    bot.SetSpawnPoint(nh.position, Quaternion.LookRotation((playerPos - nh.position).normalized));
+
+                bool isWave2 = i >= wave1Limit;
                 bot.DisableRespawn = true;
-                bot.HoldInStandby = false;
-                bot.ApplyMatchRole(makeZombie ? TeamSide.Zombie : TeamSide.Hostile, makeZombie, ActiveEpisode.index >= 6 ? 2 : 1, makeBoss);
+                bot.HoldInStandby = isWave2;
+                bot.ApplyMatchRole(
+                    makeZombie ? TeamSide.Zombie : TeamSide.Hostile,
+                    makeZombie,
+                    ActiveEpisode.index >= 6 ? 2 : 1,
+                    makeBoss,
+                    makeBoss && ActiveEpisode.useHorrorTitanBoss);
+                if (isWave2)
+                {
+                    bot.gameObject.SetActive(false);
+                    _reinforcementWave.Add(bot);
+                }
                 _arenaEnemies.Add(bot);
             }
         }
@@ -298,6 +370,13 @@ namespace StrikeZone
             }
         }
 
+        public void CollectAntidote()
+        {
+            if (MissionCompleted) return;
+            AudioManager.Instance?.PlayMilestone(true);
+            CompleteEpisodeSuccess();
+        }
+
         private void Update()
         {
             if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return;
@@ -324,6 +403,8 @@ namespace StrikeZone
                 {
                     ExtractionUnlocked = true;
                     SetRendererGlow(_extractionRing, Palette.HealthGreen);
+                    EnsureBeaconVisual(true);
+                    UpdateBeaconVisual(_extractionPos);
                     GameLoop.Instance.AddStoryCash(300, "BOSS DEFEATED +$300 — REACH EXTRACTION!");
                     AudioManager.Instance?.PlayMilestone(true);
                 }
@@ -335,6 +416,7 @@ namespace StrikeZone
                 if (ExtractionUnlocked)
                 {
                     ObjectiveDistanceMeters = FlatDist(player.transform.position, _extractionPos);
+                    UpdateBeaconVisual(_extractionPos);
                     if (ObjectiveDistanceMeters <= 6.2f)
                     {
                         CompleteEpisodeSuccess();
@@ -343,17 +425,43 @@ namespace StrikeZone
                 }
                 else
                 {
-                    Vector3 targetPos = GetAliveEnemyPos(_sectorEnemies[CurrentSector], CurrentSector < 3 ? _gateTargetPositions[CurrentSector] : _extractionPos);
-                    ObjectiveDistanceMeters = FlatDist(player.transform.position, targetPos);
+                    Vector3 gatePos = CurrentSector < 3 ? _gateTargetPositions[CurrentSector] : _extractionPos;
+                    ObjectiveDistanceMeters = FlatDist(player.transform.position, gatePos);
                 }
             }
 
             UpdateObjectiveState();
-            UpdateBeaconVisual(ExtractionUnlocked ? _extractionPos : (CurrentSector < 3 ? _gateTargetPositions[CurrentSector] : _extractionPos));
         }
 
         private void TickArenaMission()
         {
+            // Release staggered Wave 2 reinforcements once Wave 1 is cleared (prevents tiny-room crowding!)
+            if (!_reinforcementsReleased && _reinforcementWave.Count > 0)
+            {
+                int activeAlive = 0;
+                for (int i = 0; i < _arenaEnemies.Count; i++)
+                {
+                    SoldierBot b = _arenaEnemies[i];
+                    if (b != null && b.gameObject.activeInHierarchy && !b.IsDead) activeAlive++;
+                }
+                if (activeAlive == 0)
+                {
+                    _reinforcementsReleased = true;
+                    for (int i = 0; i < _reinforcementWave.Count; i++)
+                    {
+                        SoldierBot rb = _reinforcementWave[i];
+                        if (rb == null) continue;
+                        rb.gameObject.SetActive(true);
+                        rb.HoldInStandby = false;
+                        if (rb.IsZombie) rb.TriggerEmergeFromGround();
+                    }
+                    string warn = ActiveEpisode.useHorrorTitanBoss
+                        ? "WARNING: OMEGA HAMMER TITAN HAS ENTERED THE LAB!"
+                        : "ENEMY REINFORCEMENTS INCOMING!";
+                    GameLoop.Instance?.NotifyPickup(warn, Palette.BossCrimson);
+                }
+            }
+
             RemainingEnemies = CountAliveInList(_arenaEnemies);
             if (!ExtractionUnlocked && RemainingEnemies == 0)
             {
@@ -363,8 +471,20 @@ namespace StrikeZone
                     return;
                 }
                 ExtractionUnlocked = true;
-                SetRendererGlow(_extractionRing, Palette.HealthGreen);
-                GameLoop.Instance.AddStoryCash(200, $"{ActiveEpisode.code} CLEAR — REACH EXTRACTION BEACON!");
+                SetRendererGlow(_extractionRing, ActiveEpisode.isAntidoteFinale ? new Color(0.06f, 0.38f, 0.34f) : Palette.HealthGreen, 0.45f);
+                EnsureBeaconVisual(true);
+                UpdateBeaconVisual(_extractionPos);
+
+                if (ActiveEpisode.isAntidoteFinale && !_antidoteSpawned)
+                {
+                    _antidoteSpawned = true;
+                    PickupItem.SpawnRuntimeDrop(PickupType.Antidote, _extractionPos);
+                    GameLoop.Instance.AddStoryCash(400, "TITAN DEFEATED! PICK UP THE ANTIDOTE AT THE LAB CORE!");
+                }
+                else
+                {
+                    GameLoop.Instance.AddStoryCash(200, $"{ActiveEpisode.code} CLEAR — REACH EXTRACTION BEACON!");
+                }
                 AudioManager.Instance?.PlayMilestone(true);
             }
 
@@ -374,7 +494,8 @@ namespace StrikeZone
                 if (ExtractionUnlocked)
                 {
                     ObjectiveDistanceMeters = FlatDist(player.transform.position, _extractionPos);
-                    if (ObjectiveDistanceMeters <= 6.2f)
+                    UpdateBeaconVisual(_extractionPos);
+                    if (!ActiveEpisode.isAntidoteFinale && ObjectiveDistanceMeters <= 6.2f)
                     {
                         CompleteEpisodeSuccess();
                         return;
@@ -382,13 +503,11 @@ namespace StrikeZone
                 }
                 else
                 {
-                    Vector3 targetPos = GetAliveEnemyPos(_arenaEnemies, _extractionPos);
-                    ObjectiveDistanceMeters = FlatDist(player.transform.position, targetPos);
+                    ObjectiveDistanceMeters = FlatDist(player.transform.position, _extractionPos);
                 }
             }
 
             UpdateObjectiveState();
-            UpdateBeaconVisual(ExtractionUnlocked ? _extractionPos : GetAliveEnemyPos(_arenaEnemies, _extractionPos));
         }
 
         private void CompleteEpisodeSuccess()
@@ -414,8 +533,8 @@ namespace StrikeZone
             string label = CurrentSector switch
             {
                 1 => $"GATE 1 OPEN +${bonus} — PRESS [B] OR SHOP FOR WEAPONS!",
-                2 => $"GATE 2 OPEN +${bonus} — ENTERING BIOHAZARD SECTOR!",
-                _ => $"FINAL GATE OPEN +${bonus} — DEFEAT BOSS & EXTRACT!"
+                2 => $"GATE 2 OPEN +${bonus} — ZOMBIES RISING FROM THE GROUND!",
+                _ => $"FINAL GATE OPEN +${bonus} — DEFEAT LAB BOSS & EXTRACT!"
             };
             GameLoop.Instance?.AddStoryCash(bonus, label);
             AudioManager.Instance?.PlayBuyConfirm();
@@ -424,7 +543,11 @@ namespace StrikeZone
                 GameLoop.Instance.Player.SetRespawnPoint(_checkpoints[CurrentSector], Quaternion.identity);
 
             foreach (SoldierBot bot in _sectorEnemies[CurrentSector])
-                if (bot != null) bot.HoldInStandby = false;
+            {
+                if (bot == null) continue;
+                bot.HoldInStandby = false;
+                if (bot.IsZombie) bot.TriggerEmergeFromGround();
+            }
         }
 
         private int CountAllAliveCorridor()
@@ -442,13 +565,6 @@ namespace StrikeZone
             return count;
         }
 
-        private static Vector3 GetAliveEnemyPos(List<SoldierBot> list, Vector3 fallback)
-        {
-            for (int i = 0; i < list.Count; i++)
-                if (list[i] != null && !list[i].IsDead) return list[i].transform.position;
-            return fallback;
-        }
-
         private static float FlatDist(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
 
         private void UpdateObjectiveState()
@@ -456,54 +572,55 @@ namespace StrikeZone
             if (ActiveEpisode == null) return;
             if (ExtractionUnlocked)
             {
-                ObjectiveText = $"{ActiveEpisode.code}: REACH EXTRACTION PAD ({ObjectiveDistanceMeters:F0}m)";
+                ObjectiveText = ActiveEpisode.isAntidoteFinale
+                    ? $"{ActiveEpisode.code}: CLAIM ANTIDOTE SERUM ({ObjectiveDistanceMeters:F0}m)"
+                    : $"{ActiveEpisode.code}: REACH EXTRACTION PAD ({ObjectiveDistanceMeters:F0}m)";
                 return;
             }
             if (ActiveEpisode.isCorridorSectors)
             {
                 int alive = CountAliveInList(_sectorEnemies[CurrentSector]);
-                ObjectiveText = $"{ActiveEpisode.code} • SEC {CurrentSector + 1}/4: CLEAR ENEMIES ({alive} LEFT • {ObjectiveDistanceMeters:F0}m)";
+                ObjectiveText = $"{ActiveEpisode.code} • SEC {CurrentSector + 1}/4: CLEAR ENEMIES ({alive} LEFT)";
             }
             else
             {
-                ObjectiveText = $"{ActiveEpisode.code} • {ActiveEpisode.title}: {RemainingEnemies} ENEMIES LEFT ({ObjectiveDistanceMeters:F0}m)";
+                ObjectiveText = $"{ActiveEpisode.code} • {ActiveEpisode.title}: {RemainingEnemies} ENEMIES LEFT";
             }
         }
 
-        private void EnsureBeaconVisual()
+        private void EnsureBeaconVisual(bool visible)
         {
-            if (_beaconPillar != null) return;
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = "StoryObjectiveBeacon";
-            Destroy(go.GetComponent<Collider>());
-            go.transform.localScale = new Vector3(0.45f, 9f, 0.45f);
-            _beaconRenderer = go.GetComponent<Renderer>();
-            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material mat = new Material(lit);
-            mat.color = Palette.Accent;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Palette.Accent);
-            mat.EnableKeyword("_EMISSION");
-            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", Palette.Accent * 1.4f);
-            _beaconRenderer.sharedMaterial = mat;
-            _beaconPillar = go.transform;
+            if (_beaconPillar == null)
+            {
+                GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                go.name = "StoryExtractionBeacon";
+                Destroy(go.GetComponent<Collider>());
+                go.transform.localScale = new Vector3(0.35f, 8f, 0.35f);
+                _beaconRenderer = go.GetComponent<Renderer>();
+                Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                Material mat = new Material(lit);
+                Color col = ActiveEpisode != null && ActiveEpisode.isAntidoteFinale ? new Color(0.15f, 0.95f, 0.85f) : Palette.HealthGreen;
+                mat.color = col;
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+                mat.EnableKeyword("_EMISSION");
+                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", col * 1.6f);
+                _beaconRenderer.sharedMaterial = mat;
+                _beaconPillar = go.transform;
+            }
+            _beaconPillar.gameObject.SetActive(visible);
         }
 
         private void UpdateBeaconVisual(Vector3 target)
         {
-            if (_beaconPillar == null) return;
-            _beaconPillar.position = new Vector3(target.x, 9f + Mathf.Sin(Time.time * 3f) * 0.6f, target.z);
-            Color col = ExtractionUnlocked ? Palette.HealthGreen : Palette.Accent;
-            if (_beaconRenderer != null && _beaconRenderer.sharedMaterial != null)
-            {
-                Material m = _beaconRenderer.sharedMaterial;
-                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
-                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", col * 1.5f);
-            }
+            if (_beaconPillar == null || !_beaconPillar.gameObject.activeSelf) return;
+            _beaconPillar.position = new Vector3(target.x, 8f + Mathf.Sin(Time.time * 3f) * 0.5f, target.z);
         }
 
         private static IEnumerator SlideGateOpenRoutine(Transform gate)
         {
             if (gate == null) yield break;
+            var obs = gate.GetComponent<NavMeshObstacle>();
+            if (obs != null) obs.enabled = false;
             Vector3 start = gate.position;
             Vector3 end = start + new Vector3(0f, 7.6f, 0f);
             float t = 0f;
@@ -516,14 +633,14 @@ namespace StrikeZone
             gate.gameObject.SetActive(false);
         }
 
-        private static void SetRendererGlow(Renderer rend, Color col)
+        private static void SetRendererGlow(Renderer rend, Color col, float emissionMult = 1.6f)
         {
             if (rend == null || rend.sharedMaterial == null) return;
             Material m = new Material(rend.sharedMaterial);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
             if (m.HasProperty("_Color")) m.SetColor("_Color", col);
             m.EnableKeyword("_EMISSION");
-            if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", col * 1.8f);
+            if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", col * emissionMult);
             rend.sharedMaterial = m;
         }
     }

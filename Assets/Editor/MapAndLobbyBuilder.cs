@@ -3,6 +3,7 @@ using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 
 namespace StrikeZone
@@ -303,14 +304,14 @@ namespace StrikeZone
             SpawnBlock(arena.transform, "WallWest", new Vector3(-22.5f, 5f, 6f), new Vector3(3f, 10f, 276f), wallMat);
             SpawnBlock(arena.transform, "WallEast", new Vector3(22.5f, 5f, 6f), new Vector3(3f, 10f, 276f), wallMat);
 
-            // Sector Chokepoint Flanking Walls leaving central 14m doorway for Blast Gates
+            // Sector Chokepoint Flanking Walls sealed tightly into outer perimeter walls leaving 14m doorway for Blast Gates
             float[] gateZs = { -56f, 14f, 78f };
             for (int i = 0; i < gateZs.Length; i++)
             {
                 float gz = gateZs[i];
-                SpawnBlock(arena.transform, $"GateFlankW_{i + 1}", new Vector3(-14.5f, 4.5f, gz), new Vector3(14f, 9f, 2.2f), wallMat);
-                SpawnBlock(arena.transform, $"GateFlankE_{i + 1}", new Vector3(14.5f, 4.5f, gz), new Vector3(14f, 9f, 2.2f), wallMat);
-                SpawnBlock(arena.transform, $"GateLintol_{i + 1}", new Vector3(0f, 8.0f, gz), new Vector3(15f, 2f, 2.4f), steelMat);
+                SpawnBlock(arena.transform, $"GateFlankW_{i + 1}", new Vector3(-16f, 4.5f, gz), new Vector3(18f, 9f, 2.6f), wallMat);
+                SpawnBlock(arena.transform, $"GateFlankE_{i + 1}", new Vector3(16f, 4.5f, gz), new Vector3(18f, 9f, 2.6f), wallMat);
+                SpawnBlock(arena.transform, $"GateLintol_{i + 1}", new Vector3(0f, 8.2f, gz), new Vector3(16f, 2.2f, 2.6f), steelMat);
             }
 
             // Sector 2 Armory Supply Booth (Visual landmark for Field Shop)
@@ -377,14 +378,19 @@ namespace StrikeZone
             nav.collectObjects = CollectObjects.All;
             nav.BuildNavMesh();
 
-            // Dynamic Blast Gates (block player & bots physically until Sector cleared)
+            // Dynamic Blast Gates with NavMeshObstacle carving (physically seals doorway until Sector cleared)
             for (int i = 0; i < gateZs.Length; i++)
             {
                 GameObject gate = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 gate.name = $"StoryGate_{i + 1}";
                 gate.transform.position = new Vector3(0f, 3.5f, gateZs[i]);
-                gate.transform.localScale = new Vector3(15f, 7f, 1.2f);
+                gate.transform.localScale = new Vector3(15.5f, 7f, 1.8f);
                 gate.GetComponent<Renderer>().sharedMaterial = steelMat;
+                var obs = gate.AddComponent<NavMeshObstacle>();
+                obs.shape = NavMeshObstacleShape.Box;
+                obs.size = Vector3.one;
+                obs.carving = true;
+                obs.carveOnlyStationary = false;
 
                 GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 beacon.name = "GateBeacon";

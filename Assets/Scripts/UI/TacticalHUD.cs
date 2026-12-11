@@ -125,6 +125,11 @@ namespace StrikeZone
         private TMP_Text _endPlayAgainLabel;
         private TMP_Text _endRewardAdLabel;
 
+        private GameObject _storyBriefingPanel;
+        private TMP_Text _briefTitleText;
+        private TMP_Text _briefBodyText;
+        private TMP_Text _briefIntelText;
+
         private Coroutine _hpTween;
         private Coroutine _armorTween;
         private Coroutine _popupRoutine;
@@ -359,8 +364,15 @@ namespace StrikeZone
             _endPanel.SetActive(state == GameState.Ended);
             if (state != GameState.Playing && _storyShopPanel != null && _storyShopPanel.activeSelf)
                 SetStoryShopOpen(false);
+            if (state != GameState.Playing && _storyBriefingPanel != null && _storyBriefingPanel.activeSelf)
+                CloseStoryBriefing();
             RefreshTouchControlsVisibility();
-            if (state == GameState.Playing) RefreshScoresAndCash();
+            if (state == GameState.Playing)
+            {
+                RefreshScoresAndCash();
+                if (GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign)
+                    ShowStoryBriefing(StoryMissionManager.Instance?.ActiveEpisode ?? StoryMissionManager.GetEpisode(GameLoop.Instance.SelectedStoryEpisode));
+            }
 
             if (state == GameState.Paused && AudioManager.Instance != null)
             {
@@ -707,6 +719,7 @@ namespace StrikeZone
             BuildStoryShopOverlay(root);
             BuildAdOverlay(root);
             BuildVipModalOverlay(root);
+            BuildStoryBriefingOverlay(root);
 
             var fadeImg = CreatePanel(root, "TransitionFade", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Palette.Shadow);
             fadeImg.raycastTarget = false;
@@ -1573,9 +1586,69 @@ namespace StrikeZone
         {
             if (_storyShopPanel == null) return;
             _storyShopPanel.SetActive(open);
-            IsModalOverlayOpen = open || (_adOverlayPanel != null && _adOverlayPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf);
+            IsModalOverlayOpen = open || (_adOverlayPanel != null && _adOverlayPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf) || (_storyBriefingPanel != null && _storyBriefingPanel.activeSelf);
             Time.timeScale = IsModalOverlayOpen ? 0f : 1f;
             if (open) RefreshScoresAndCash();
+            GameLoop.Instance?.Player?.SyncCursorState();
+        }
+
+        private void BuildStoryBriefingOverlay(RectTransform root)
+        {
+            var bg = CreatePanel(root, "StoryBriefingPanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.03f, 0.04f, 0.06f, 0.90f));
+            _storyBriefingPanel = bg.gameObject;
+
+            var card = CreatePanel(bg.rectTransform, "BriefCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(920f, 520f), Palette.PanelDark);
+            CreatePanel(card.rectTransform, "BriefAccent", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
+
+            TMP_Text tag = CreateText(card.rectTransform, "BriefTag", "CLASSIFIED MISSION BRIEFING  •  PROJECT OMEGA", 15, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            tag.characterSpacing = 2.6f;
+            SetRect(tag.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(820f, 26f));
+
+            _briefTitleText = CreateText(card.rectTransform, "BriefTitle", "EP 01: THE SECRET DEPOT", 34, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_briefTitleText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -76f), new Vector2(840f, 48f));
+
+            _briefBodyText = CreateText(card.rectTransform, "BriefBody", "", 21, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Normal);
+            SetRect(_briefBodyText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 18f), new Vector2(800f, 180f));
+
+            _briefIntelText = CreateText(card.rectTransform, "BriefIntel", "", 17, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_briefIntelText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -98f), new Vector2(820f, 40f));
+
+            var startBtn = CreateButton(card.rectTransform, "BriefStartBtn", "DEPLOY INTO MISSION", new Vector2(0f, -184f), new Vector2(400f, 62f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                CloseStoryBriefing();
+            });
+            SetButtonAccentColor(startBtn, Palette.HealthGreen, Palette.Shadow);
+            var sbTxt = startBtn.GetComponentInChildren<TMP_Text>();
+            if (sbTxt != null) sbTxt.fontSize = 22;
+
+            _storyBriefingPanel.SetActive(false);
+        }
+
+        public void ShowStoryBriefing(StoryEpisodeDef ep)
+        {
+            if (_storyBriefingPanel == null || ep == null) return;
+            if (_briefTitleText != null) _briefTitleText.text = $"{ep.code}:  {ep.title}";
+            if (_briefBodyText != null) _briefBodyText.text = ep.storyNarrative;
+            if (_briefIntelText != null)
+            {
+                string goal = ep.isAntidoteFinale
+                    ? "KILL OMEGA HAMMER TITAN & GRAB THE ANTIDOTE!"
+                    : (ep.requiresExtraction ? "CLEAR ALL ENEMIES & REACH EXTRACTION" : "ELIMINATE ALL ENEMIES");
+                _briefIntelText.text = $"INTEL:  {ep.shortDesc}   •   GOAL:  {goal}";
+            }
+            _storyBriefingPanel.SetActive(true);
+            IsModalOverlayOpen = true;
+            Time.timeScale = 0f;
+            GameLoop.Instance?.Player?.SyncCursorState();
+        }
+
+        public void CloseStoryBriefing()
+        {
+            if (_storyBriefingPanel != null) _storyBriefingPanel.SetActive(false);
+            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf) || (_adOverlayPanel != null && _adOverlayPanel.activeSelf);
+            if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
+                Time.timeScale = 1f;
             GameLoop.Instance?.Player?.SyncCursorState();
         }
 
@@ -1631,7 +1704,7 @@ namespace StrikeZone
             if (_vipModalPanel != null) _vipModalPanel.SetActive(false);
             var cb = _vipModalCallback;
             _vipModalCallback = null;
-            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_adOverlayPanel != null && _adOverlayPanel.activeSelf);
+            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_adOverlayPanel != null && _adOverlayPanel.activeSelf) || (_storyBriefingPanel != null && _storyBriefingPanel.activeSelf);
             if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
                 Time.timeScale = 1f;
             GameLoop.Instance?.Player?.SyncCursorState();
@@ -1750,7 +1823,7 @@ namespace StrikeZone
             bool completed = _adRewardReady;
             var cb = _activeAdCallback;
             _activeAdCallback = null;
-            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf);
+            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf) || (_storyBriefingPanel != null && _storyBriefingPanel.activeSelf);
             if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
                 Time.timeScale = 1f;
             GameLoop.Instance?.Player?.SyncCursorState();

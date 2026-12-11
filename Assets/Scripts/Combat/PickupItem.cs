@@ -7,7 +7,8 @@ namespace StrikeZone
     {
         Ammo,
         Medkit,
-        Cash
+        Cash,
+        Antidote
     }
 
     /// <summary>
@@ -59,7 +60,13 @@ namespace StrikeZone
             if (player == null || player.IsDead) return;
 
             bool consumed = false;
-            if (pickupType == PickupType.Cash)
+            if (pickupType == PickupType.Antidote)
+            {
+                consumed = true;
+                ShowFeedback("ANTIDOTE SECURED! SAVING HUMANITY...", Palette.HealthGreen);
+                StoryMissionManager.Instance?.CollectAntidote();
+            }
+            else if (pickupType == PickupType.Cash)
             {
                 GameLoop.Instance?.AddStoryCash(150, "+$150 CASH CRATE");
                 consumed = true;
@@ -134,10 +141,12 @@ namespace StrikeZone
         public void BuildVisual()
         {
             Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
-            Color mainCol = pickupType == PickupType.Medkit ? Palette.HealthGreen : (pickupType == PickupType.Cash ? Palette.WeaponGold : Palette.Accent);
+            Color mainCol = pickupType == PickupType.Antidote
+                ? new Color(0.15f, 0.95f, 0.85f)
+                : (pickupType == PickupType.Medkit ? Palette.HealthGreen : (pickupType == PickupType.Cash ? Palette.WeaponGold : Palette.Accent));
 
             Material boxMat = new Material(urpLit);
-            boxMat.SetColor("_BaseColor", pickupType == PickupType.Cash ? Palette.WeaponOlive : Palette.Trim);
+            boxMat.SetColor("_BaseColor", pickupType == PickupType.Cash ? Palette.WeaponOlive : (pickupType == PickupType.Antidote ? new Color(0.08f, 0.25f, 0.30f) : Palette.Trim));
             boxMat.SetFloat("_Metallic", 0.55f);
             boxMat.SetFloat("_Smoothness", 0.45f);
 
@@ -170,6 +179,24 @@ namespace StrikeZone
                 cross.transform.localScale = new Vector3(0.12f, 0.04f, 0.26f);
                 Destroy(cross.GetComponent<Collider>());
                 cross.GetComponent<Renderer>().sharedMaterial = glowMat;
+            }
+            else if (pickupType == PickupType.Antidote)
+            {
+                GameObject vial = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                vial.name = "AntidoteVial";
+                vial.transform.SetParent(transform, false);
+                vial.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+                vial.transform.localScale = new Vector3(0.18f, 0.32f, 0.18f);
+                Destroy(vial.GetComponent<Collider>());
+                vial.GetComponent<Renderer>().sharedMaterial = glowMat;
+
+                GameObject halo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                halo.name = "AntidoteHalo";
+                halo.transform.SetParent(transform, false);
+                halo.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+                halo.transform.localScale = new Vector3(0.55f, 0.03f, 0.55f);
+                Destroy(halo.GetComponent<Collider>());
+                halo.GetComponent<Renderer>().sharedMaterial = glowMat;
             }
             _renderers = GetComponentsInChildren<Renderer>(true);
         }

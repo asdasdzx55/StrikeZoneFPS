@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
@@ -61,11 +62,16 @@ namespace StrikeZone
         private Collider[] _hitboxColliders;
         private bool _isZombie;
         private bool _isBossZombie;
+        private bool _isHorrorTitan;
+        private bool _isEmerging;
+        private bool _horrorGearBuilt;
         private string _originalName;
         private float _baseSpeed = 3.8f;
         private GameObject _zombieWalkerObj;
         private GameObject _zombieBossObj;
+        private GameObject _activeZombieRoot;
         private Animator _activeZombieAnim;
+        private Coroutine _emergeRoutine;
         private Transform _botRifleMount;
         private SoldierWeaponIK _weaponIk;
         private float _nextZombieGroanTime;
@@ -152,20 +158,30 @@ namespace StrikeZone
             transform.rotation = rot;
         }
 
-        public void ApplyMatchRole(TeamSide assignedTeam, bool zombie, int wave, bool isBoss = false)
+        public static bool AreAllied(TeamSide a, TeamSide b)
+        {
+            if (a == b) return true;
+            if (GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign)
+                return a != TeamSide.Swat && b != TeamSide.Swat;
+            return false;
+        }
+
+        public void ApplyMatchRole(TeamSide assignedTeam, bool zombie, int wave, bool isBoss = false, bool isHorrorTitan = false)
         {
             team = assignedTeam;
             _isZombie = zombie;
-            _isBossZombie = zombie && isBoss;
+            _isBossZombie = zombie && (isBoss || isHorrorTitan);
+            _isHorrorTitan = zombie && isHorrorTitan;
 
-            bool hasCustomZombieMesh = zombie && EnsureZombieVisual(_isBossZombie);
+            bool hasCustomZombieMesh = zombie && EnsureZombieVisual(_isBossZombie, _isHorrorTitan);
             if (!zombie)
             {
                 if (_zombieWalkerObj != null) _zombieWalkerObj.SetActive(false);
                 if (_zombieBossObj != null) _zombieBossObj.SetActive(false);
+                _activeZombieRoot = null;
                 _activeZombieAnim = null;
             }
-            transform.localScale = _isBossZombie ? Vector3.one * 1.48f : Vector3.one;
+            transform.localScale = _isHorrorTitan ? Vector3.one * 1.85f : (_isBossZombie ? Vector3.one * 1.48f : Vector3.one);
 
             if (visualRoot != null)
             {
@@ -219,10 +235,25 @@ namespace StrikeZone
 
             if (zombie)
             {
-                if (_isBossZombie)
+                if (_isHorrorTitan)
+                {
+                    botName = "OMEGA HAMMER TITAN";
+                    maxHealth = Mathf.RoundToInt((580 + (wave - 1) * 140) * hpMult);
+                    Health = maxHealth;
+                    detectRange = 130f * detMult;
+                    engageRange = 3.25f;
+                    fireInterval = 1.10f * rateMult;
+                    botDamage = Mathf.Max(14, Mathf.RoundToInt(42 * dmgMult));
+                    if (_agent != null)
+                    {
+                        _agent.speed = (4.85f + (wave - 1) * 0.16f) * spdMult;
+                        _agent.stoppingDistance = 2.25f;
+                    }
+                }
+                else if (_isBossZombie)
                 {
                     botName = "GIANT BOSS MUTANT";
-                    maxHealth = Mathf.RoundToInt((420 + (wave - 1) * 140) * hpMult);
+                    maxHealth = Mathf.RoundToInt((400 + (wave - 1) * 130) * hpMult);
                     Health = maxHealth;
                     detectRange = 110f * detMult;
                     engageRange = 2.65f;
@@ -254,6 +285,8 @@ namespace StrikeZone
                     _activeZombieAnim.SetBool(DeadParam, false);
                     _activeZombieAnim.SetFloat(SpeedParam, 0f);
                 }
+                if (!HoldInStandby)
+                    TriggerEmergeFromGround();
             }
             else
             {
@@ -276,11 +309,12 @@ namespace StrikeZone
             _healthBar?.SetHealthRatio(1f, true);
         }
 
-        private bool EnsureZombieVisual(bool boss)
+        private bool EnsureZombieVisual(bool boss, bool horrorTitan)
         {
             if (_zombieWalkerObj != null) _zombieWalkerObj.SetActive(false);
             if (_zombieBossObj != null) _zombieBossObj.SetActive(false);
             _activeZombieAnim = null;
+            _activeZombieRoot = null;
 
             GameObject targetObj = boss ? _zombieBossObj : _zombieWalkerObj;
             if (targetObj == null)
@@ -297,8 +331,154 @@ namespace StrikeZone
             }
 
             targetObj.SetActive(true);
+            _activeZombieRoot = targetObj;
             _activeZombieAnim = targetObj.GetComponentInChildren<Animator>(true);
+            if (horrorTitan && !_horrorGearBuilt && _activeZombieAnim != null)
+                BuildHorrorTitanGear(targetObj, _activeZombieAnim);
             return true;
+        }
+
+        private void BuildHorrorTitanGear(GameObject bossRoot, Animator anim)
+        {
+            _horrorGearBuilt = true;
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+
+            // Keep gritty dark horror skin texture intact while darkening to menacing burnt blood-charcoal
+            foreach (Renderer r in bossRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                Material m = r.sharedMaterial != null ? new Material(r.sharedMaterial) : new Material(lit);
+                Color flesh = new Color(0.46f, 0.16f, 0.16f, 1f);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", flesh);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", flesh);
+                m.EnableKeyword("_EMISSION");
+                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", new Color(0.14f, 0.015f, 0.015f));
+                r.sharedMaterial = m;
+            }
+
+            Material obsidianMat = MakeHorrorPartMat(lit, new Color(0.10f, 0.11f, 0.13f), 0.85f, 0.60f, Color.black);
+            Material bloodSteelMat = MakeHorrorPartMat(lit, new Color(0.38f, 0.04f, 0.04f), 0.80f, 0.55f, new Color(0.55f, 0.03f, 0.02f));
+            Material boneMat = MakeHorrorPartMat(lit, new Color(0.18f, 0.08f, 0.07f), 0.25f, 0.45f, Color.black);
+            Material crimsonEyeMat = MakeHorrorPartMat(lit, Palette.DangerRed, 0.2f, 0.9f, new Color(2.4f, 0.12f, 0.08f));
+
+            // 1. Giant Spiked War Hammer in Right Hand (lossyScale-normalized so size is exact in meters!)
+            Transform rHand = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
+            if (rHand != null)
+            {
+                float hNorm = 1.65f / Mathf.Max(0.02f, rHand.lossyScale.x);
+                GameObject hammer = new GameObject("TitanWarHammer");
+                hammer.transform.SetParent(rHand, false);
+                hammer.transform.localPosition = new Vector3(0.02f * hNorm, 0.04f * hNorm, 0.02f * hNorm);
+                hammer.transform.localRotation = Quaternion.Euler(78f, 0f, -12f);
+                hammer.transform.localScale = Vector3.one * hNorm;
+
+                MakeHorrorMesh(hammer.transform, "Shaft", PrimitiveType.Cylinder, new Vector3(0f, 0.38f, 0f), new Vector3(0.042f, 0.58f, 0.042f), Vector3.zero, obsidianMat);
+                MakeHorrorMesh(hammer.transform, "HeadCore", PrimitiveType.Cube, new Vector3(0f, 0.94f, 0f), new Vector3(0.24f, 0.24f, 0.44f), Vector3.zero, obsidianMat);
+                MakeHorrorMesh(hammer.transform, "MoltenBand", PrimitiveType.Cube, new Vector3(0f, 0.94f, 0f), new Vector3(0.255f, 0.07f, 0.36f), Vector3.zero, bloodSteelMat);
+                MakeHorrorMesh(hammer.transform, "FrontSpike", PrimitiveType.Cylinder, new Vector3(0f, 0.94f, 0.25f), new Vector3(0.065f, 0.09f, 0.065f), new Vector3(90f, 0f, 0f), bloodSteelMat);
+                MakeHorrorMesh(hammer.transform, "BackSpike", PrimitiveType.Cylinder, new Vector3(0f, 0.94f, -0.25f), new Vector3(0.065f, 0.09f, 0.065f), new Vector3(90f, 0f, 0f), bloodSteelMat);
+                MakeHorrorMesh(hammer.transform, "TopSpike", PrimitiveType.Cylinder, new Vector3(0f, 1.12f, 0f), new Vector3(0.045f, 0.10f, 0.045f), Vector3.zero, bloodSteelMat);
+            }
+
+            // 2. Demon Horns + Glowing Blazing Eyes on Head
+            Transform head = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (head != null)
+            {
+                float headNorm = 1.65f / Mathf.Max(0.02f, head.lossyScale.x);
+                GameObject headGear = new GameObject("TitanHeadGear");
+                headGear.transform.SetParent(head, false);
+                headGear.transform.localScale = Vector3.one * headNorm;
+
+                MakeHorrorMesh(headGear.transform, "HornL", PrimitiveType.Cylinder, new Vector3(-0.09f, 0.18f, 0.02f), new Vector3(0.036f, 0.14f, 0.036f), new Vector3(14f, 0f, 34f), boneMat);
+                MakeHorrorMesh(headGear.transform, "HornR", PrimitiveType.Cylinder, new Vector3(0.09f, 0.18f, 0.02f), new Vector3(0.036f, 0.14f, 0.036f), new Vector3(14f, 0f, -34f), boneMat);
+                MakeHorrorMesh(headGear.transform, "EyeL", PrimitiveType.Sphere, new Vector3(-0.045f, 0.06f, 0.105f), new Vector3(0.028f, 0.020f, 0.020f), Vector3.zero, crimsonEyeMat);
+                MakeHorrorMesh(headGear.transform, "EyeR", PrimitiveType.Sphere, new Vector3(0.045f, 0.06f, 0.105f), new Vector3(0.028f, 0.020f, 0.020f), Vector3.zero, crimsonEyeMat);
+            }
+
+            // 3. Spinal & Shoulder Horror Spikes
+            Transform chest = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.UpperChest) ?? anim.GetBoneTransform(HumanBodyBones.Chest) : null;
+            if (chest != null)
+            {
+                float chNorm = 1.65f / Mathf.Max(0.02f, chest.lossyScale.x);
+                GameObject chestGear = new GameObject("TitanChestSpikes");
+                chestGear.transform.SetParent(chest, false);
+                chestGear.transform.localScale = Vector3.one * chNorm;
+
+                MakeHorrorMesh(chestGear.transform, "ShoulderSpikeL", PrimitiveType.Cylinder, new Vector3(-0.26f, 0.14f, 0f), new Vector3(0.048f, 0.13f, 0.048f), new Vector3(0f, 0f, 45f), bloodSteelMat);
+                MakeHorrorMesh(chestGear.transform, "ShoulderSpikeR", PrimitiveType.Cylinder, new Vector3(0.26f, 0.14f, 0f), new Vector3(0.048f, 0.13f, 0.048f), new Vector3(0f, 0f, -45f), bloodSteelMat);
+                for (int s = 0; s < 3; s++)
+                    MakeHorrorMesh(chestGear.transform, $"SpineSpike_{s}", PrimitiveType.Cylinder, new Vector3(0f, 0.12f - s * 0.10f, -0.18f), new Vector3(0.035f, 0.09f, 0.035f), new Vector3(-65f, 0f, 0f), boneMat);
+            }
+        }
+
+        private static Material MakeHorrorPartMat(Shader lit, Color baseCol, float metallic, float smooth, Color emission)
+        {
+            Material m = new Material(lit);
+            m.color = baseCol;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", baseCol);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
+            if (emission.maxColorComponent > 0.01f)
+            {
+                m.EnableKeyword("_EMISSION");
+                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", emission);
+            }
+            return m;
+        }
+
+        private static void MakeHorrorMesh(Transform parent, string name, PrimitiveType type, Vector3 pos, Vector3 scale, Vector3 euler, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = scale;
+            go.transform.localRotation = Quaternion.Euler(euler);
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
+        public void TriggerEmergeFromGround()
+        {
+            if (!_isZombie || _activeZombieRoot == null || !gameObject.activeInHierarchy) return;
+            if (_emergeRoutine != null) StopCoroutine(_emergeRoutine);
+            _emergeRoutine = StartCoroutine(EmergeFromGroundRoutine());
+        }
+
+        private IEnumerator EmergeFromGroundRoutine()
+        {
+            _isEmerging = true;
+            if (_agent != null && _agent.isOnNavMesh)
+            {
+                _agent.ResetPath();
+                _agent.isStopped = true;
+            }
+            VfxPool.Instance?.SpawnImpact(transform.position + Vector3.up * 0.12f, Vector3.up, false);
+            if (_activeZombieAnim != null && _activeZombieAnim.enabled)
+                _activeZombieAnim.SetTrigger(AttackParam);
+
+            float elapsed = 0f;
+            float dur = _isBossZombie ? 1.45f : 1.15f;
+            while (elapsed < dur && !IsDead && _activeZombieRoot != null)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / dur);
+                float ease = 1f - Mathf.Pow(1f - t, 2.2f);
+                _activeZombieRoot.transform.localPosition = new Vector3(0f, Mathf.Lerp(-1.95f, 0f, ease), 0f);
+                float rock = (1f - t) * Mathf.Sin(elapsed * 14f) * 9f;
+                _activeZombieRoot.transform.localRotation = Quaternion.Euler(Mathf.Lerp(18f, 0f, t), 0f, rock);
+                if (Mathf.FloorToInt(elapsed * 4f) != Mathf.FloorToInt((elapsed - Time.deltaTime) * 4f))
+                    VfxPool.Instance?.SpawnImpact(transform.position + Vector3.up * 0.08f, Vector3.up, false);
+                yield return null;
+            }
+            if (_activeZombieRoot != null)
+            {
+                _activeZombieRoot.transform.localPosition = Vector3.zero;
+                _activeZombieRoot.transform.localRotation = Quaternion.identity;
+            }
+            _isEmerging = false;
+            if (_agent != null && _agent.isOnNavMesh && !IsDead)
+                _agent.isStopped = false;
         }
 
         private void Start()
@@ -317,7 +497,7 @@ namespace StrikeZone
                 return;
             }
 
-            if (GameLoop.Instance.State != GameState.Playing || HoldInStandby)
+            if (GameLoop.Instance.State != GameState.Playing || HoldInStandby || _isEmerging)
             {
                 if (_agent.isOnNavMesh && !_agent.isStopped) _agent.isStopped = true;
                 return;
@@ -418,7 +598,7 @@ namespace StrikeZone
             float bestDist = detectRange;
             Vector3 eyePos = transform.position + Vector3.up * 1.50f;
 
-            if (GameLoop.Instance.Player != null && !GameLoop.Instance.Player.IsDead && GameLoop.Instance.Player.Team != team)
+            if (GameLoop.Instance.Player != null && !GameLoop.Instance.Player.IsDead && !AreAllied(team, GameLoop.Instance.Player.Team))
             {
                 Transform pTr = GameLoop.Instance.Player.transform;
                 float d = Vector3.Distance(transform.position, pTr.position);
@@ -432,7 +612,7 @@ namespace StrikeZone
             for (int i = 0; i < AllBots.Count; i++)
             {
                 SoldierBot other = AllBots[i];
-                if (other == null || other == this || other.IsDead || other.team == team) continue;
+                if (other == null || other == this || other.IsDead || AreAllied(team, other.team)) continue;
                 float d = Vector3.Distance(transform.position, other.transform.position);
                 if (d < bestDist && (_isZombie || HasLineOfSight(eyePos, other.transform.position + Vector3.up * 1.35f, other.transform)))
                 {
@@ -455,6 +635,7 @@ namespace StrikeZone
             if (player != null)
             {
                 player.TakeDamage(botDamage, false, botName, team, player.transform.position + Vector3.up);
+                if (_isHorrorTitan) player.ApplyExplosionShake(0.45f);
                 VfxPool.Instance?.SpawnImpact(player.transform.position + Vector3.up * 1.2f, -dir, true);
                 return;
             }
@@ -512,7 +693,7 @@ namespace StrikeZone
                 Hitbox hb = hit.collider.GetComponent<Hitbox>();
                 if (hb != null)
                 {
-                    if ((hb.ownerBot != null && hb.ownerBot.team == team) || (hb.ownerPlayer != null && hb.ownerPlayer.Team == team))
+                    if ((hb.ownerBot != null && AreAllied(team, hb.ownerBot.team)) || (hb.ownerPlayer != null && AreAllied(team, hb.ownerPlayer.Team)))
                         continue;
 
                     hb.ApplyHit(botDamage, 1.5f, botName, team, hit.point, hit.normal, dir, false);
@@ -530,7 +711,7 @@ namespace StrikeZone
 
         public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, Vector3 hitDirection, bool attackerIsPlayer, string weaponOverride = null)
         {
-            if (IsDead || attackerTeam == team) return false;
+            if (IsDead || AreAllied(attackerTeam, team)) return false;
             if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return false;
 
             Health = Mathf.Max(0, Health - amount);
@@ -610,6 +791,7 @@ namespace StrikeZone
                 _agent.isStopped = false;
                 MoveToNextWaypoint();
             }
+            if (_isZombie) TriggerEmergeFromGround();
             transform.rotation = _spawnRot;
         }
 
