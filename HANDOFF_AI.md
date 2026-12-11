@@ -1,0 +1,141 @@
+# StrikeZoneFPS — AI & Developer Handoff Guide (ملف متابعة المشروع)
+
+> **آخر تحديث:** 2026-12-11 (`v15` — Commit `d6ab4b3`)  
+> **للمستخدم:** تقدر تعطي هذا الملف (`HANDOFF_AI.md`) لأي AI جديد أو تفتحه في محادثة جديدة، وهيفهم فوراً إحنا وصلنا لفين، بنية المشروع، إزاي يبني APK/EXE بدون مشاكل، وإزاي يكمّل شغل على اللعبة مباشرة.
+
+---
+
+## 1. هوية المشروع والمسارات الأساسية (Project Info)
+
+- **اسم المشروع:** `StrikeZoneFPS` (لعبة تصويب تكتيكية FPS 3D لنظام Windows و Android).
+- **المسار الفعلي للمشروع:** `C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS`
+- **إصدار Unity:** `6000.0.36f1 (9fe3b5f71dbb)` — خط رسم **URP** (`Assets/Settings/PC_RPAsset.asset` و `Mobile_RPAsset.asset`).
+- **معرّف حزمة الأندرويد:** `com.StrikeZone.FPS` (IL2CPP، معمارية `ARMv7 | ARM64`، وضع أفقي فقط Landscape).
+- **اسم المبرمج الظاهر في اللعبة:** `برمجة: أحمد عبد الوهاب` (داخل شاشة البداية).
+- **رابط تحميل آخر نسخة Android APK (Google Drive):**  
+  - Link: `https://drive.google.com/file/d/1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q/view?usp=drivesdk`  
+  - File ID: `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q` (يتم تحديثه في مكانه بنفس الرابط باستخدام `gdrive mutate update`).
+
+---
+
+## 2. تحذير تقني حرج للـ AI القادم (CRITICAL Windows / Unity Batchmode Rule)
+
+1. **مشكلة المسار العربي (`لعبة حرب`):**  
+   المسار الرئيسي يحتوي على حروف عربية (`لعبة حرب`)، وUnity CLI (`Unity.exe -batchmode -projectPath ... -logFile ...`) قد يفشل أو يواجه مشاكل ترميز مع المسارات غير الإنجليزية.
+2. **الحل الإجباري عند البناء أو فتح المحرر من سطر الأوامر:**
+   أنشئ **Directory Junction** مؤقت في مسار إنجليزي بالكامل، وابنِ منه:
+   ```powershell
+   $real = "C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS"
+   $junc = "C:\Users\ghfra\StrikeZoneFPS_Build"
+   New-Item -ItemType Junction -Path $junc -Target $real | Out-Null
+
+   # بناء Win64
+   Start-Process -FilePath "C:\Program Files\Unity\Hub\Editor\6000.0.36f1\Editor\Unity.exe" `
+     -ArgumentList "-batchmode","-nographics","-quit","-projectPath",$junc,"-buildTarget","Win64","-executeMethod","StrikeZone.BatchApkBuilder.BuildWin64","-logFile","$junc\Build\win64_build.log" `
+     -Wait -PassThru
+
+   # بناء Android APK
+   Start-Process -FilePath "C:\Program Files\Unity\Hub\Editor\6000.0.36f1\Editor\Unity.exe" `
+     -ArgumentList "-batchmode","-nographics","-quit","-projectPath",$junc,"-buildTarget","Android","-executeMethod","StrikeZone.BatchApkBuilder.BuildApk","-logFile","$junc\Build\apk_build.log" `
+     -Wait -PassThru
+   ```
+3. **تحذير عند حذف الـ Junction:**  
+   **ممنوع تماماً** استخدام `Remove-Item -Recurse` على مجلد الـ Junction حتى لا يمسح ملفات المشروع الأصلية! استخدم فقط:
+   ```powershell
+   [System.IO.Directory]::Delete("C:\Users\ghfra\StrikeZoneFPS_Build")
+   ```
+4. **ملاحظة Android SDK/NDK في `BatchApkBuilder.cs`:**  
+   البناء يضبط تلقائياً `%LOCALAPPDATA%\Android\Sdk` و`ndk\23.1.7779620` ويستخدم `JAVA_TOOL_OPTIONS="-Dfile.encoding=UTF-8 -Duser.language=en -Duser.country=US"`.
+
+---
+
+## 3. وصلنا لفين؟ (Current State — v15)
+
+آخر نسخة مجمّعة ومجربة ومرفوعة (`v15` — Commit `d6ab4b3`) تشمل كل الميزات التالية:
+
+### أ) شاشة البداية والاختيار بالصور (`Assets/Scripts/UI/TacticalHUD.cs` + `Assets/Editor/MapAndLobbyBuilder.cs`)
+- شاشة بداية وتجهيز احترافية بعمودين (`1620 x 900`) تدعم اللمس والماوس (`BuildTitleScreen`, `CreateVisualChoiceCard`, `RefreshTitleLobbyVisuals`).
+- **اختيار المرحلة بالصور والأزرار (3 مراحل مجانية بالكامل):**
+  1. `HANGAR DEPOT` -> `ArenaDepot.unity` (`Map_0.png`)
+  2. `DESERT WIDE` -> `DesertOutpost.unity` (`Map_1.png`)
+  3. `MILITARY BASE HUGE 220x220` -> `MegaOutpost.unity` (`Map_2.png`)
+- **اختيار الأسلحة من مكتبة ما قبل المباراة بالصور (بدون شراء داخل اللعبة):**
+  - **أسلحة أساسية:** `HK416 TACTICAL` (`Wep_HK416.png`)، `VANGUARD AK-47` (`Wep_AK47.png`)، `SPECTRE SMG` (`Wep_SMG.png`)، `PHANTOM AWP` (`Wep_AWP.png`).
+  - **أسلحة ثانوية:** `M1911 SIDEARM` (`Wep_M1911.png`)، `GOLDEN DESERT EAGLE` (`Wep_Deagle.png`).
+- **إعدادات المباراة:** اختيار الطور (`TeamDeathmatch` أو `ZombieSurvival`)، اختيار الفريق (`Swat` أو `Hostile`)، ومؤقت المباراة، وزر `PLAY — START MATCH`.
+
+### ب) الخرائط المتاحة (`Assets/Scenes/`)
+1. `ArenaDepot.unity` — ساحة الهنجر الأصلية.
+2. `DesertOutpost.unity` — خريطة الصحراء الواسعة.
+3. `MegaOutpost.unity` — **الخريطة الثالثة الجديدة الضخمة والمجانية (`220m × 220m`)**:
+   - مبنية بالكامل عبر `MapAndLobbyBuilder.BuildMegaOutpostScene()`.
+   - تضم مدرجاً مركزياً، مهبط مروحيات، هنجرين مفتوحين، 4 أبراج مراقبة بمنحدرات صعود مزدوجة، مخابئ شمال/جنوب، حاويات وسواتر، 13 عنصر التقاط (`PickupItem`)، 12 نقطة دورية (`Waypoints`)، و`NavMeshSurface` مخبوز.
+   - مسجلة في `GameLoop.MapSceneNames` و`BatchApkBuilder.cs` (`BuildWin64` و`BuildApk`) وإضاءتها مهيأة في `SceneVisualEnhancer.cs` (`isMega`).
+- *(ملاحظة: `SampleScene.unity` موجود في المجلد لكنه غير داخل في `BuildPlayer`).*
+
+### ج) القتال، الأسلحة، السكوب، الإيم، والزومبي
+- **إزالة الشراء داخل اللعبة:** اللاعب يبدأ بأسلحته المختارة من اللوبي.
+- **السكوب (ADS) لكل الأسلحة:** كل سلاح يدعم التصويب/السكوب، وسلاح القناص `AWP` يملك سكوب دائري قوي ومكبر (`TacticalHUD` + `PlayerFPSController`).
+- **تسهيل الإيم (Aim Assist) والفيزياء:** دعم مساعدة تصويب ناعمة وتحسين فيزياء الحركة والارتداد والأنيميشن (`FpsHandsRig.cs`, `SoldierWeaponIK.cs`, `RagdollHelper.cs`, `FragGrenade.cs`).
+- **الزومبي والأصوات:** نماذج زومبي PBR واقعية مع زعيم عملاق (`Assets/Resources/Zombies/ZombieWalker.prefab`, `ZombieBoss.prefab`) + أصوات زومبي مولّدة إجرائياً (`AudioSynth.cs`, `AudioManager.cs`).
+
+### د) حماية النزول 3 ثوانٍ (`Spawn Protection`)
+- مدمجة في `Assets/Scripts/Player/PlayerFPSController.cs`:
+  - `SpawnProtectionRemaining`, `HasSpawnProtection`, `ActivateSpawnProtection(float duration = 3.0f)`.
+  - تُفعّل تلقائياً في `ConfigureForMatch()` وعند كل `Respawn()`، وتمنع الضرر تماماً في `TakeDamage()` طالما الحماية فعالة.
+  - يظهر عدّ تنازلي واضح في الـ HUD: `SPAWN SHIELD  X.Xs` (`_spawnShieldObj` / `_spawnShieldText` في `TacticalHUD.cs`).
+
+### هـ) التحكم للموبايل (Mobile Touch Controls)
+- واجهة لمس دائرية متكاملة مع عصا تحكم ديناميكية وأزرار إطلاق/سكوب/قفز/انحناء/إعادة تعبئة/قنبلة (`MobileTouchInput.cs`, `TouchControlPad.cs`, `InstantTouchButton.cs`, وأيقونات `Assets/Resources/TouchUI/*.png`).
+
+---
+
+## 4. خريطة الملفات البرمجية (Code Map)
+
+### Editor Tools (`Assets/Editor/`)
+- `BatchApkBuilder.cs` — بناء `Win64` (`Build/StrikeZoneFPS.exe`) و`Android` (`Build/StrikeZoneFPS.apk`) وتطبيق أيقونة اللعبة (`Assets/Textures/AppIcon.png`).
+- `MapAndLobbyBuilder.cs` — بناء مشهد `MegaOutpost.unity` وتوليد صور معاينة الخرائط والأسلحة (`Assets/Resources/LobbyUI/*.png`).
+- `ZombieAndMapBuilder.cs` — أدوات بناء الزومبي وخريطة `DesertOutpost`.
+
+### Runtime Scripts (`Assets/Scripts/`)
+- **Core:** `GameLoop.cs`, `SceneVisualEnhancer.cs`, `Palette.cs`, `Ease.cs`, `LiveServiceBridge.cs`
+- **Player:** `PlayerFPSController.cs`, `MobileTouchInput.cs`
+- **Combat:** `WeaponData.cs`, `WeaponArsenal.cs`, `FpsHandsRig.cs`, `FragGrenade.cs`, `Hitbox.cs`, `PickupItem.cs`
+- **AI:** `SoldierBot.cs`, `SoldierWeaponIK.cs`, `RagdollHelper.cs`
+- **UI:** `TacticalHUD.cs`, `TouchControlPad.cs`, `InstantTouchButton.cs`, `BotHealthBar.cs`, `ArabicShaper.cs`
+- **Audio / VFX:** `AudioManager.cs`, `AudioSynth.cs`, `VfxPool.cs`
+
+---
+
+## 5. سجل الإصدارات الأخيرة (Git History)
+
+| Commit | الوصف |
+|---|---|
+| `d6ab4b3` | `v15: visual map/weapon lobby cards, MegaOutpost 220x220 free map, 3s spawn shield` |
+| `fd93da7` | `v14: pre-match armory library, no in-game shop, all-weapon ADS & circular AWP scope, aim assist, zombie audio, graphics/physics/IK upgrades` |
+| `483ce75` | `v13: dedicated circular TouchUI, dynamic joystick, Frag Grenades, SoldierWeaponIK, smooth gait & pistol pose` |
+| `53d9ee8` | `Replace cartoon zombies with realistic PBR Zombies and Giant FatZombie Boss Mutant` |
+| `9b20db9` | `Add instant multi-touch mobile controls, AppIcon, Arabic dev credit, CC0 Zombies + Giant Boss, and wide DesertOutpost map` |
+
+---
+
+## 6. حالة البناء والتحقق الحالية (Verified Build Status)
+
+- **Git Status:** نظيف لملفات المشروع (`Assets`, `ProjectSettings`) — ملاحظة: ملف `.vscode/settings.json` فقط به تعديل محلي بسيط.
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=1`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=15`, الحجم `220.0 MB` / `230,710,688` bytes).
+- **Google Drive Sync:** تم رفع التحديث الأخير إلى ID `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q` بنجاح.
+
+---
+
+## 7. برومبت جاهز للنسخ في أي AI جديد (Copy-Paste Prompt)
+
+إذا فتحت محادثة جديدة مع أي مساعد ذكي، انسخ له الرسالة التالية:
+
+```text
+أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
+C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
+
+اقرأ أولاً ملف HANDOFF_AI.md الموجود داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v15) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+بعد قراءة الملف، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
+```
