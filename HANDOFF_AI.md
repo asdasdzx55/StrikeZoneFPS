@@ -1,6 +1,6 @@
 # StrikeZoneFPS — AI & Developer Handoff Guide (ملف متابعة المشروع)
 
-> **آخر تحديث:** 2026-12-11 (`v17` — Story Campaign Mode + Field Shop Economy + Ads Integration)  
+> **آخر تحديث:** 2026-12-11 (`v18` — 10 Unlockable Story Episodes + Mixed Enemies + VIP Ad-Free All-Guns Pass)  
 > **للمستخدم:** تقدر تعطي هذا الملف (`HANDOFF_AI.md`) لأي AI جديد أو تفتحه في محادثة جديدة، وهيفهم فوراً إحنا وصلنا لفين، بنية المشروع، إزاي يبني APK/EXE بدون مشاكل، وإزاي يكمّل شغل على اللعبة مباشرة.
 
 ---
@@ -49,14 +49,17 @@
 
 ---
 
-## 3. وصلنا لفين؟ (Current State — v17)
+## 3. وصلنا لفين؟ (Current State — v18)
 
-آخر نسخة مجمّعة ومجربة (`v17`) تشمل كل الميزات التالية:
+آخر نسخة مجمّعة ومجربة (`v18`) تشمل كل الميزات التالية:
 
-### أ) الأوضاع الثلاثة ومود القصة (`StoryMissionManager.cs` + `StoryCampaign.unity`)
-- **مود القصة الجديد (`StoryCampaign`):** مسار خطي موجّه من 4 قطاعات (`Sector 1..4`) ببوابات مغلقة تفتح عند تصفية الأعداء الموزعين في كل قطاع (جنود أعداء + زومبي في قطاع الحجر + الزعيم العملاق + مهبط الإخلاء في النهاية)، مع نقاط حفظ (`Checkpoints`) وعمود ضوئي يوضح اتجاه الهدف.
+### أ) مود القصة من 10 حلقات تتابعية (`StoryMissionManager.cs`)
+- **10 حلقات متدرجة الفتح (`EP 01` إلى `EP 10`):** تفتح حلقة بحلقة عند الفوز (`StrikeZone_StoryUnlocked`), مع شبكة اختيار الحلقات في اللوبي (`TacticalHUD`) وتشكيلة أعداء مختلفة في كل حلقة عبر الخرائط الأربع (`StoryCampaign`, `ArenaDepot`, `DesertOutpost`, `MegaOutpost`): جنود، زومبي، زعيم عملاق، ومهمات إخلاء أو تصفية.
 - **الاقتصاد في القصة:** اللاعب يبدأ بـ **`$450` ومسدسه فقط (والسكين)** بدون سلاح أساسي، ويكسب أموالاً من قتل الأعداء وفتح البوابات وصناديق المال لشراء الأسلحة من **المتجر الميداني (`SHOP` أو `[B]`)** (`SMG $500`, `M870 Shotgun $650`, `HK416 $850`, `AK-47 $1000`, `AWP $1350`, `Deagle $450`, `Armor+HP $250`, `Ammo+Frags $200`).
 - **الأوضاع السابقة محفوظة بالكامل:** `TeamDeathmatch` و`ZombieSurvival` يتيحان اللعب بأسلحة اللوبي المجانية على الخرائط الثلاث (`ArenaDepot`, `DesertOutpost`, `MegaOutpost`).
+
+### ب) نظام الإعلانات واشتراك VIP (`AdManager.cs` + `StoreManager.cs`)
+- **اشتراك VIP (`VIP PASS $1.99` في [`StoreManager.cs`](file:///C:/Users/ghfra/Downloads/لعبة%20حرب/StrikeZoneFPS/Assets/Scripts/Core/StoreManager.cs)):** يلغي جميع الإعلانات نهائياً (`HasVipPass`)، ويفتح جميع أسلحة القصة مجاناً (`$0`)، ويبدأ القصة بسلاحك الأساسي + `$1000` (مع ربط جاهز لـ `#if UNITY_PURCHASING` / Google Play Billing).
 
 ### ب) نظام الإعلانات (`AdManager.cs`)
 - **إعلانات بمكافآت (`ShowRewarded`):** داخل المتجر الميداني (`+$350 CASH`)، وعند الموت (`INSTANT REVIVE`)، وعند نهاية المباراة (`+$300 BONUS`).
@@ -110,7 +113,7 @@
 - `ZombieAndMapBuilder.cs` — أدوات بناء الزومبي وخريطة `DesertOutpost`.
 
 ### Runtime Scripts (`Assets/Scripts/`)
-- **Core:** `GameLoop.cs`, `StoryMissionManager.cs`, `AdManager.cs`, `SceneVisualEnhancer.cs`, `Palette.cs`, `Ease.cs`, `LiveServiceBridge.cs`
+- **Core:** `GameLoop.cs`, `StoryMissionManager.cs`, `AdManager.cs`, `StoreManager.cs`, `SceneVisualEnhancer.cs`, `Palette.cs`, `Ease.cs`, `LiveServiceBridge.cs`
 - **Player:** `PlayerFPSController.cs`, `MobileTouchInput.cs`
 - **Combat:** `WeaponData.cs`, `WeaponArsenal.cs`, `FpsHandsRig.cs`, `FragGrenade.cs`, `Hitbox.cs`, `PickupItem.cs`
 - **AI:** `SoldierBot.cs`, `SoldierWeaponIK.cs`, `RagdollHelper.cs`

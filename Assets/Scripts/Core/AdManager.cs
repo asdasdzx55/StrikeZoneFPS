@@ -55,11 +55,17 @@ namespace StrikeZone
 
         public bool CanShowInterstitial()
         {
+            if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass) return false;
             return !IsAdShowing && Time.unscaledTime >= _nextInterstitialTime;
         }
 
         public void ShowRewarded(string rewardLabel, Action onRewardEarned, Action onAborted = null)
         {
+            if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass)
+            {
+                onRewardEarned?.Invoke();
+                return;
+            }
             if (IsAdShowing)
             {
                 onAborted?.Invoke();

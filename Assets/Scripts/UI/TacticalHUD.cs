@@ -33,6 +33,12 @@ namespace StrikeZone
         private readonly UnityEngine.UI.Image[] _timerBtnImgs = new UnityEngine.UI.Image[4];
         private readonly UnityEngine.UI.Image[] _diffBtnImgs = new UnityEngine.UI.Image[3];
         private readonly UnityEngine.UI.Image[] _mapCardImgs = new UnityEngine.UI.Image[3];
+        private readonly UnityEngine.UI.Button[] _episodeBtns = new UnityEngine.UI.Button[10];
+        private GameObject _arenaMapsRoot;
+        private GameObject _storyEpisodesRoot;
+        private TMP_Text _storyEpisodeDescText;
+        private UnityEngine.UI.Button _lobbyVipBtn;
+        private TMP_Text _lobbyVipBtnLabel;
         private readonly float[] _timerOptions = { 120f, 180f, 300f, 480f };
         private readonly UnityEngine.UI.Image[] _primaryBtnImgs = new UnityEngine.UI.Image[5];
         private readonly UnityEngine.UI.Image[] _secondaryBtnImgs = new UnityEngine.UI.Image[2];
@@ -112,6 +118,13 @@ namespace StrikeZone
         private System.Action<bool> _activeAdCallback;
         private bool _adRewardReady;
 
+        private GameObject _vipModalPanel;
+        private TMP_Text _vipModalTitle;
+        private TMP_Text _vipModalDesc;
+        private System.Action<bool> _vipModalCallback;
+        private TMP_Text _endPlayAgainLabel;
+        private TMP_Text _endRewardAdLabel;
+
         private Coroutine _hpTween;
         private Coroutine _armorTween;
         private Coroutine _popupRoutine;
@@ -163,6 +176,8 @@ namespace StrikeZone
                 LiveServiceBridge.Instance.LiveInfoUpdated += RefreshLiveEndText;
 
             AdManager.EnsureExists().AdRequested += OnAdRequested;
+            StoreManager.EnsureExists().PurchaseModalRequested += OnPurchaseModalRequested;
+            StoreManager.Instance.VipStatusChanged += RefreshTitleLobbyVisuals;
 
             RefreshScoresAndCash();
             RefreshVitals();
@@ -210,6 +225,11 @@ namespace StrikeZone
             IsModalOverlayOpen = false;
             if (AdManager.Instance != null)
                 AdManager.Instance.AdRequested -= OnAdRequested;
+            if (StoreManager.Instance != null)
+            {
+                StoreManager.Instance.PurchaseModalRequested -= OnPurchaseModalRequested;
+                StoreManager.Instance.VipStatusChanged -= RefreshTitleLobbyVisuals;
+            }
             if (LiveServiceBridge.Instance != null)
                 LiveServiceBridge.Instance.LiveInfoUpdated -= RefreshLiveEndText;
             UnbindPlayer();
@@ -364,8 +384,12 @@ namespace StrikeZone
 
             if (gl != null)
             {
+                string epBadge = StoryMissionManager.Instance != null && StoryMissionManager.Instance.ActiveEpisode != null
+                    ? StoryMissionManager.Instance.ActiveEpisode.code : "EP 01";
                 string topLine = story
-                    ? $"STORY CAMPAIGN  •  SECTOR {(StoryMissionManager.Instance != null ? StoryMissionManager.Instance.CurrentSector + 1 : 1)} / 4  •  CASH: ${gl.PlayerCash}"
+                    ? (gl.JustUnlockedNextEpisode
+                        ? $"{epBadge} COMPLETE  •  NEXT EPISODE UNLOCKED!  •  CASH: ${gl.PlayerCash}"
+                        : $"{epBadge}  •  CASH: ${gl.PlayerCash}")
                     : (zombie
                         ? $"ZOMBIES KILLED: {gl.ZombieKills}    FINAL WAVE: {gl.ZombieWave}"
                         : $"TEAM SCORE   SWAT {gl.SwatScore}  :  {gl.HostileScore} HOSTILE");
@@ -374,6 +398,10 @@ namespace StrikeZone
                     $"KILLS: {gl.PlayerKills}    HEADSHOTS: {gl.PlayerHeadshots}    DEATHS: {gl.PlayerDeaths}\n" +
                     $"ACCURACY: {gl.AccuracyPercent:F0}%    MATCH SCORE: {gl.MatchScore}";
             }
+            if (_endPlayAgainLabel != null)
+                _endPlayAgainLabel.text = story ? (won ? "NEXT EPISODE" : "RETRY EPISODE") : "DEPLOY AGAIN";
+            if (_endRewardAdLabel != null)
+                _endRewardAdLabel.text = (StoreManager.Instance != null && StoreManager.Instance.HasVipPass) ? "VIP +$300" : "WATCH AD +$300";
 
             RefreshLiveEndText();
 
@@ -437,23 +465,28 @@ namespace StrikeZone
             GameLoop gl = GameLoop.Instance;
             if (gl.SelectedMode == GameModeType.StoryCampaign)
             {
+                bool vip = StoreManager.Instance != null && StoreManager.Instance.HasVipPass;
+                StoryEpisodeDef ep = StoryMissionManager.Instance != null && StoryMissionManager.Instance.ActiveEpisode != null
+                    ? StoryMissionManager.Instance.ActiveEpisode
+                    : StoryMissionManager.GetEpisode(gl.SelectedStoryEpisode);
                 if (_swatScoreText != null)
                 {
-                    _swatScoreText.text = $"CASH  ${gl.PlayerCash}";
+                    _swatScoreText.text = vip ? "VIP  $FREE" : $"CASH  ${gl.PlayerCash}";
                     _swatScoreText.color = Palette.HealthGreen;
                 }
                 if (_hostileScoreText != null)
                 {
-                    int sec = StoryMissionManager.Instance != null ? StoryMissionManager.Instance.CurrentSector + 1 : 1;
-                    _hostileScoreText.text = $"SECTOR  {sec} / 4";
+                    _hostileScoreText.text = ep.isCorridorSectors
+                        ? $"{ep.code} • SEC {(StoryMissionManager.Instance != null ? StoryMissionManager.Instance.CurrentSector + 1 : 1)}/4"
+                        : $"{ep.code} • {(StoryMissionManager.Instance != null ? StoryMissionManager.Instance.RemainingEnemies : ep.soldiers + ep.zombies)} LEFT";
                     _hostileScoreText.color = Palette.Accent;
                 }
                 if (_goalLabelText != null)
-                    _goalLabelText.text = "STORY MISSION  |  [B] FIELD SHOP  [R] RELOAD  [G] FRAG";
+                    _goalLabelText.text = $"{ep.title}  |  [B] FIELD SHOP  [R] RELOAD  [G] FRAG";
                 if (_storyShopBtnLabel != null)
-                    _storyShopBtnLabel.text = $"SHOP ${gl.PlayerCash}";
+                    _storyShopBtnLabel.text = vip ? "SHOP (VIP $0)" : $"SHOP ${gl.PlayerCash}";
                 if (_storyShopCashText != null)
-                    _storyShopCashText.text = $"AVAILABLE CASH:  ${gl.PlayerCash}";
+                    _storyShopCashText.text = vip ? "VIP PASS ACTIVE: ALL WEAPONS FREE ($0)!" : $"AVAILABLE CASH:  ${gl.PlayerCash}";
             }
             else if (gl.SelectedMode == GameModeType.ZombieSurvival)
             {
@@ -673,6 +706,7 @@ namespace StrikeZone
             BuildEndScreen(root);
             BuildStoryShopOverlay(root);
             BuildAdOverlay(root);
+            BuildVipModalOverlay(root);
 
             var fadeImg = CreatePanel(root, "TransitionFade", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Palette.Shadow);
             fadeImg.raycastTarget = false;
@@ -754,7 +788,15 @@ namespace StrikeZone
                 _diffBtnImgs[i] = db.GetComponent<UnityEngine.UI.Image>();
             }
 
-            TMP_Text mapLbl = CreateText(card.rectTransform, "MapLbl", "SELECT ARENA MAP (CLICK IMAGE OR CARD)", 17, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            // Container A: 3 Arena Maps (TDM & Zombie Survival)
+            _arenaMapsRoot = new GameObject("ArenaMapsRoot");
+            var amRt = _arenaMapsRoot.AddComponent<RectTransform>();
+            amRt.SetParent(card.rectTransform, false);
+            amRt.anchorMin = new Vector2(0.5f, 0.5f);
+            amRt.anchorMax = new Vector2(0.5f, 0.5f);
+            amRt.sizeDelta = Vector2.zero;
+
+            TMP_Text mapLbl = CreateText(amRt, "MapLbl", "SELECT ARENA MAP (CLICK IMAGE OR CARD)", 17, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
             SetRect(mapLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-395f, 82f), new Vector2(720f, 28f));
 
             string[] mapNames = { "HANGAR DEPOT", "DESERT WIDE", "MILITARY BASE" };
@@ -763,7 +805,7 @@ namespace StrikeZone
             {
                 int idx = i;
                 _mapCardImgs[i] = CreateVisualChoiceCard(
-                    card.rectTransform,
+                    amRt,
                     $"MapCard_{i}",
                     $"LobbyUI/Map_{i}",
                     mapNames[i],
@@ -778,6 +820,44 @@ namespace StrikeZone
                         GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
                     });
             }
+
+            // Container B: 10 Unlockable Story Episodes Grid (Story Campaign Mode)
+            _storyEpisodesRoot = new GameObject("StoryEpisodesRoot");
+            var seRt = _storyEpisodesRoot.AddComponent<RectTransform>();
+            seRt.SetParent(card.rectTransform, false);
+            seRt.anchorMin = new Vector2(0.5f, 0.5f);
+            seRt.anchorMax = new Vector2(0.5f, 0.5f);
+            seRt.sizeDelta = Vector2.zero;
+
+            TMP_Text epHdr = CreateText(seRt, "EpLbl", "SELECT STORY EPISODE (10 MISSIONS — BEAT ONE TO UNLOCK NEXT)", 15, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(epHdr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-395f, 82f), new Vector2(720f, 28f));
+
+            for (int i = 0; i < 10; i++)
+            {
+                int epIdx = i;
+                int col = i % 5;
+                int row = i / 5;
+                Vector2 epPos = new Vector2(-672f + col * 138f, 22f - row * 82f);
+                StoryEpisodeDef epDef = StoryMissionManager.GetEpisode(i);
+                var eb = CreateButton(seRt, $"EpBtn_{i}", $"{epDef.code}", epPos, new Vector2(128f, 70f), () =>
+                {
+                    if (GameLoop.Instance != null && GameLoop.Instance.IsEpisodeUnlocked(epIdx))
+                    {
+                        AudioManager.Instance?.PlayUiClick();
+                        GameLoop.Instance.SetStoryEpisode(epIdx);
+                    }
+                    else
+                    {
+                        AudioManager.Instance?.PlayDryFire();
+                    }
+                });
+                var ebTxt = eb.GetComponentInChildren<TMP_Text>();
+                if (ebTxt != null) ebTxt.fontSize = 15;
+                _episodeBtns[i] = eb;
+            }
+            _storyEpisodeDescText = CreateText(seRt, "EpDescTxt", "", 14, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_storyEpisodeDescText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-395f, -132f), new Vector2(720f, 44f));
+            _storyEpisodesRoot.SetActive(false);
 
             // === RIGHT COLUMN: VISUAL WEAPON ARMORY CARDS (5 PRIMARY + 2 SIDEARM) ===
             TMP_Text primLbl = CreateText(card.rectTransform, "PrimaryLibLbl", "PRIMARY WEAPON ARMORY", 17, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
@@ -844,26 +924,24 @@ namespace StrikeZone
             _armoryStatText = CreateText(card.rectTransform, "ArmoryStatLine", "", 15, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_armoryStatText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -268f), new Vector2(1460f, 28f));
 
-            var playBtn = CreateButton(card.rectTransform, "StartMatchBtn", "PLAY  —  START MATCH", new Vector2(0f, -336f), new Vector2(500f, 70f), () =>
+            var playBtn = CreateButton(card.rectTransform, "StartMatchBtn", "PLAY  —  START MATCH", new Vector2(-180f, -336f), new Vector2(440f, 68f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
                 GameLoop.Instance?.BeginMatchFromLobby();
             });
-            var playImg = playBtn.GetComponent<UnityEngine.UI.Image>();
-            playImg.color = Palette.HealthGreen;
-            var pColors = playBtn.colors;
-            pColors.normalColor = Palette.HealthGreen;
-            pColors.highlightedColor = Palette.Accent;
-            pColors.pressedColor = Palette.Props;
-            playBtn.colors = pColors;
+            SetButtonAccentColor(playBtn, Palette.HealthGreen, Palette.Shadow);
             _titlePromptText = playBtn.GetComponentInChildren<TMP_Text>();
-            if (_titlePromptText != null)
+            if (_titlePromptText != null) _titlePromptText.fontSize = 24;
+
+            _lobbyVipBtn = CreateButton(card.rectTransform, "LobbyVipBtn", "VIP PASS: NO ADS + ALL GUNS ($1.99)", new Vector2(290f, -336f), new Vector2(420f, 68f), () =>
             {
-                _titlePromptText.fontSize = 26;
-                _titlePromptText.color = Palette.Shadow;
-                _titlePromptText.outlineWidth = 0f;
-            }
+                AudioManager.Instance?.PlayUiClick();
+                StoreManager.EnsureExists().RequestPurchaseVip();
+            });
+            SetButtonAccentColor(_lobbyVipBtn, Palette.Accent, Palette.Shadow);
+            _lobbyVipBtnLabel = _lobbyVipBtn.GetComponentInChildren<TMP_Text>();
+            if (_lobbyVipBtnLabel != null) _lobbyVipBtnLabel.fontSize = 18;
 
             CreateArabicCredit(card.rectTransform, new Vector2(0f, -406f), 20);
         }
@@ -958,13 +1036,48 @@ namespace StrikeZone
                 if (_secondaryBtnImgs[i] != null)
                     _secondaryBtnImgs[i].color = _draftSecondary == i ? Palette.Accent : new Color(0.20f, 0.24f, 0.30f, 0.9f);
             }
+            bool isStory = _draftMode == GameModeType.StoryCampaign;
+            bool vip = StoreManager.Instance != null && StoreManager.Instance.HasVipPass;
+            if (_arenaMapsRoot != null) _arenaMapsRoot.SetActive(!isStory);
+            if (_storyEpisodesRoot != null) _storyEpisodesRoot.SetActive(isStory);
+
+            int selEp = GameLoop.Instance != null ? GameLoop.Instance.SelectedStoryEpisode : 0;
+            int unlEp = GameLoop.Instance != null ? GameLoop.Instance.UnlockedStoryEpisode : 0;
+            for (int i = 0; i < _episodeBtns.Length; i++)
+            {
+                if (_episodeBtns[i] == null) continue;
+                bool unlocked = i <= unlEp;
+                bool selected = i == selEp;
+                StoryEpisodeDef epd = StoryMissionManager.GetEpisode(i);
+                var lbl = _episodeBtns[i].GetComponentInChildren<TMP_Text>();
+                if (lbl != null)
+                    lbl.text = unlocked ? $"{epd.code}\n{epd.sceneName.Replace("Outpost", "").Replace("Campaign", "Route")}" : $"{epd.code}\nLOCKED";
+                Color col = selected ? Palette.Accent : (unlocked ? new Color(0.18f, 0.34f, 0.28f, 0.96f) : new Color(0.12f, 0.14f, 0.17f, 0.90f));
+                Color tCol = selected ? Palette.Shadow : (unlocked ? Palette.TextLight : Palette.TextMuted);
+                SetButtonAccentColor(_episodeBtns[i], col, tCol);
+                if (lbl != null) lbl.fontSize = 13;
+            }
+            if (_storyEpisodeDescText != null)
+            {
+                StoryEpisodeDef epd = StoryMissionManager.GetEpisode(selEp);
+                _storyEpisodeDescText.text = $"{epd.code}: {epd.title}   •   {epd.shortDesc}";
+            }
+            if (_lobbyVipBtn != null && _lobbyVipBtnLabel != null)
+            {
+                SetButtonAccentColor(_lobbyVipBtn, vip ? Palette.HealthGreen : Palette.Accent, Palette.Shadow);
+                _lobbyVipBtnLabel.text = vip ? "VIP PASS ACTIVE ✓  (NO ADS + ALL GUNS)" : $"VIP PASS: NO ADS + ALL GUNS ({StoreManager.VipPriceText})";
+            }
+
             if (_armoryStatText != null)
             {
                 string diffDesc = _draftDifficulty switch { 0 => "EASY", 2 => "HARD", _ => "MEDIUM" };
                 string secDesc = _draftSecondary == 1 ? "DESERT EAGLE" : "M1911";
-                if (_draftMode == GameModeType.StoryCampaign)
+                if (isStory)
                 {
-                    _armoryStatText.text = $"STORY CAMPAIGN [{diffDesc}]:  GUIDED 4-SECTOR ROUTE  •  START WITH {secDesc} ONLY  •  BUY WEAPONS WITH CASH  •  ADS ENABLED";
+                    StoryEpisodeDef epd = StoryMissionManager.GetEpisode(selEp);
+                    _armoryStatText.text = vip
+                        ? $"STORY [{diffDesc}] {epd.code}: VIP ACTIVE — ALL WEAPONS FREE ($0) • ZERO ADS"
+                        : $"STORY [{diffDesc}] {epd.code}: START WITH {secDesc} ($450) • BUY WEAPONS IN SHOP";
                 }
                 else
                 {
@@ -1349,7 +1462,15 @@ namespace StrikeZone
             _endLiveText = CreateText(card.rectTransform, "EndLiveInfo", "", 18, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Normal);
             SetRect(_endLiveText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -76f), new Vector2(680f, 40f));
 
-            CreateButton(card.rectTransform, "PlayAgainBtn", "DEPLOY AGAIN", new Vector2(-210f, -168f), new Vector2(210f, 54f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.RestartMatch(); });
+            var playAgainBtn = CreateButton(card.rectTransform, "PlayAgainBtn", "DEPLOY AGAIN", new Vector2(-210f, -168f), new Vector2(210f, 54f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                if (GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign)
+                    GameLoop.Instance.LaunchSelectedStoryEpisode();
+                else
+                    GameLoop.Instance?.RestartMatch();
+            });
+            _endPlayAgainLabel = playAgainBtn.GetComponentInChildren<TMP_Text>();
             var bonusAdBtn = CreateButton(card.rectTransform, "EndRewardAdBtn", "WATCH AD +$300", new Vector2(0f, -168f), new Vector2(180f, 54f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
@@ -1361,8 +1482,8 @@ namespace StrikeZone
                 });
             });
             SetButtonAccentColor(bonusAdBtn, Palette.Accent, Palette.Shadow);
-            var bonusAdTxt = bonusAdBtn.GetComponentInChildren<TMP_Text>();
-            if (bonusAdTxt != null) bonusAdTxt.fontSize = 15;
+            _endRewardAdLabel = bonusAdBtn.GetComponentInChildren<TMP_Text>();
+            if (_endRewardAdLabel != null) _endRewardAdLabel.fontSize = 15;
             CreateButton(card.rectTransform, "EndTitleBtn", "MAIN TITLE", new Vector2(210f, -168f), new Vector2(210f, 54f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ReturnToTitle(); });
 
             _endPanel.SetActive(false);
@@ -1452,10 +1573,69 @@ namespace StrikeZone
         {
             if (_storyShopPanel == null) return;
             _storyShopPanel.SetActive(open);
-            IsModalOverlayOpen = open || (_adOverlayPanel != null && _adOverlayPanel.activeSelf);
+            IsModalOverlayOpen = open || (_adOverlayPanel != null && _adOverlayPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf);
             Time.timeScale = IsModalOverlayOpen ? 0f : 1f;
             if (open) RefreshScoresAndCash();
             GameLoop.Instance?.Player?.SyncCursorState();
+        }
+
+        private void BuildVipModalOverlay(RectTransform root)
+        {
+            var bg = CreatePanel(root, "VipModalPanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.03f, 0.04f, 0.07f, 0.90f));
+            _vipModalPanel = bg.gameObject;
+
+            var card = CreatePanel(bg.rectTransform, "VipModalCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 450f), Palette.PanelDark);
+            CreatePanel(card.rectTransform, "VipTopBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
+
+            _vipModalTitle = CreateText(card.rectTransform, "VipTitle", "VIP PASS — $1.99", 30, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_vipModalTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -46f), new Vector2(700f, 44f));
+
+            _vipModalDesc = CreateText(card.rectTransform, "VipDesc", "", 18, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_vipModalDesc.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(680f, 190f));
+
+            var buyBtn = CreateButton(card.rectTransform, "VipConfirmBtn", "ACTIVATE VIP PASS ($1.99 TEST)", new Vector2(-165f, -155f), new Vector2(300f, 56f), () =>
+            {
+                AudioManager.Instance?.PlayBuyConfirm();
+                CloseVipModal(true);
+            });
+            SetButtonAccentColor(buyBtn, Palette.HealthGreen, Palette.Shadow);
+
+            var cancelBtn = CreateButton(card.rectTransform, "VipCancelBtn", "CLOSE", new Vector2(165f, -155f), new Vector2(240f, 56f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                CloseVipModal(false);
+            });
+            SetButtonAccentColor(cancelBtn, Palette.PanelMid, Palette.TextLight);
+
+            _vipModalPanel.SetActive(false);
+        }
+
+        private void OnPurchaseModalRequested(string title, string desc, System.Action<bool> callback)
+        {
+            if (_vipModalPanel == null)
+            {
+                callback?.Invoke(true);
+                return;
+            }
+            _vipModalCallback = callback;
+            if (_vipModalTitle != null) _vipModalTitle.text = title;
+            if (_vipModalDesc != null) _vipModalDesc.text = desc;
+            _vipModalPanel.SetActive(true);
+            IsModalOverlayOpen = true;
+            Time.timeScale = 0f;
+            GameLoop.Instance?.Player?.SyncCursorState();
+        }
+
+        private void CloseVipModal(bool accepted)
+        {
+            if (_vipModalPanel != null) _vipModalPanel.SetActive(false);
+            var cb = _vipModalCallback;
+            _vipModalCallback = null;
+            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_adOverlayPanel != null && _adOverlayPanel.activeSelf);
+            if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
+                Time.timeScale = 1f;
+            GameLoop.Instance?.Player?.SyncCursorState();
+            cb?.Invoke(accepted);
         }
 
         private void BuildAdOverlay(RectTransform root)
@@ -1570,7 +1750,7 @@ namespace StrikeZone
             bool completed = _adRewardReady;
             var cb = _activeAdCallback;
             _activeAdCallback = null;
-            IsModalOverlayOpen = _storyShopPanel != null && _storyShopPanel.activeSelf;
+            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf);
             if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
                 Time.timeScale = 1f;
             GameLoop.Instance?.Player?.SyncCursorState();

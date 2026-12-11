@@ -64,6 +64,9 @@ namespace StrikeZone
         public int SelectedMapIndex { get; private set; }
         public int SelectedPrimaryIndex { get; private set; }
         public int SelectedSecondaryIndex { get; private set; }
+        public int SelectedStoryEpisode { get; private set; }
+        public int UnlockedStoryEpisode { get; private set; }
+        public bool JustUnlockedNextEpisode { get; private set; }
         public int ZombieWave { get; private set; } = 1;
         public int ZombieKills { get; private set; }
         public int ZombieScore { get; private set; }
@@ -115,8 +118,11 @@ namespace StrikeZone
             SelectedMapIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Map", 0), 0, MapSceneNames.Length - 1);
             SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 0), 0, 4);
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 1);
+            UnlockedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryUnlocked", 0), 0, StoryMissionManager.Episodes.Length - 1);
+            SelectedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryEpisode", 0), 0, UnlockedStoryEpisode);
             MatchTimeRemaining = SelectedDurationSeconds;
             PlayerCash = SelectedMode == GameModeType.StoryCampaign ? 450 : startingCash;
+            StoreManager.EnsureExists();
             AdManager.EnsureExists();
         }
 
@@ -181,10 +187,21 @@ namespace StrikeZone
                 : WeaponConfig.CreateM1911();
         }
 
+        public void SetStoryEpisode(int episodeIndex)
+        {
+            episodeIndex = Mathf.Clamp(episodeIndex, 0, StoryMissionManager.Episodes.Length - 1);
+            if (episodeIndex > UnlockedStoryEpisode) return;
+            SelectedStoryEpisode = episodeIndex;
+            PlayerPrefs.SetInt("StrikeZone_StoryEpisode", SelectedStoryEpisode);
+            LobbyOptionsChanged?.Invoke();
+        }
+
+        public bool IsEpisodeUnlocked(int episodeIndex) => episodeIndex >= 0 && episodeIndex <= UnlockedStoryEpisode;
+
         public void BeginMatchFromLobby()
         {
             string targetScene = SelectedMode == GameModeType.StoryCampaign
-                ? "StoryCampaign"
+                ? StoryMissionManager.GetEpisode(SelectedStoryEpisode).sceneName
                 : MapSceneNames[Mathf.Clamp(SelectedMapIndex, 0, MapSceneNames.Length - 1)];
             if (SceneManager.GetActiveScene().name != targetScene && Application.CanStreamedLevelBeLoaded(targetScene))
             {
@@ -194,6 +211,13 @@ namespace StrikeZone
                 return;
             }
             StartRun();
+        }
+
+        public void LaunchSelectedStoryEpisode()
+        {
+            Time.timeScale = 1f;
+            SetState(GameState.Title);
+            BeginMatchFromLobby();
         }
 
         public void RegisterPlayer(PlayerFPSController player)
@@ -233,19 +257,24 @@ namespace StrikeZone
             PlayerDeaths = 0;
             ShotsFired = 0;
             ShotsHit = 0;
-            PlayerCash = SelectedMode == GameModeType.StoryCampaign ? 450 : startingCash;
+            bool vip = StoreManager.Instance != null && StoreManager.Instance.HasVipPass;
+            PlayerCash = SelectedMode == GameModeType.StoryCampaign ? (vip ? 1000 : 450) : startingCash;
             MatchTimeRemaining = SelectedMode == GameModeType.StoryCampaign
                 ? Mathf.Max(SelectedDurationSeconds, 360f)
                 : SelectedDurationSeconds;
+            JustUnlockedNextEpisode = false;
             KillFeed.Clear();
 
             ConfigureSceneForMatch();
             SetState(GameState.Playing);
             ScoresChanged?.Invoke();
 
+            StoryEpisodeDef ep = StoryMissionManager.GetEpisode(SelectedStoryEpisode);
             string banner = SelectedMode switch
             {
-                GameModeType.StoryCampaign => "OPERATION BLACKOUT — PISTOL ONLY! EARN CASH & REACH EXTRACTION",
+                GameModeType.StoryCampaign => vip
+                    ? $"{ep.code}: {ep.title} — VIP ARSENAL ACTIVE!"
+                    : $"{ep.code}: {ep.title} — PISTOL START! BUY GUNS IN SHOP",
                 GameModeType.ZombieSurvival => "ZOMBIE SURVIVAL — GIANT MUTANT BOSS DEPLOYED!",
                 _ => PlayerTeam == TeamSide.Hostile ? "PLAYING AS HOSTILE — ELIMINATE SWAT" : "PLAYING AS SWAT — ELIMINATE HOSTILES"
             };
@@ -257,12 +286,16 @@ namespace StrikeZone
         {
             if (SelectedMode == GameModeType.StoryCampaign)
             {
+                bool vip = StoreManager.Instance != null && StoreManager.Instance.HasVipPass;
                 if (Player != null)
                 {
                     Player.ConfigureForMatch(TeamSide.Swat);
-                    Player.Arsenal?.ApplyPistolOnlyLoadout(CreateSelectedSecondary());
+                    if (vip)
+                        Player.Arsenal?.ApplyLoadout(CreateSelectedPrimary(), CreateSelectedSecondary());
+                    else
+                        Player.Arsenal?.ApplyPistolOnlyLoadout(CreateSelectedSecondary());
                 }
-                StoryMissionManager.EnsureExists().BeginMission();
+                StoryMissionManager.EnsureExists().BeginMission(SelectedStoryEpisode);
                 return;
             }
 
@@ -344,6 +377,22 @@ namespace StrikeZone
             if (State == GameState.Ended) return;
             Time.timeScale = 1f;
             LastMatchWon = won;
+            if (won && SelectedMode == GameModeType.StoryCampaign)
+            {
+                int nextEp = SelectedStoryEpisode + 1;
+                if (nextEp < StoryMissionManager.Episodes.Length && nextEp > UnlockedStoryEpisode)
+                {
+                    UnlockedStoryEpisode = nextEp;
+                    JustUnlockedNextEpisode = true;
+                    PlayerPrefs.SetInt("StrikeZone_StoryUnlocked", UnlockedStoryEpisode);
+                }
+                if (nextEp < StoryMissionManager.Episodes.Length)
+                {
+                    SelectedStoryEpisode = nextEp;
+                    PlayerPrefs.SetInt("StrikeZone_StoryEpisode", SelectedStoryEpisode);
+                }
+                PlayerPrefs.Save();
+            }
             SetState(GameState.Ended);
             AudioManager.Instance?.PlayMilestone(won);
             if (won && Player != null)
@@ -475,6 +524,9 @@ namespace StrikeZone
                     message = "UNKNOWN ITEM";
                     return false;
             }
+
+            if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass)
+                price = 0;
 
             if (PlayerCash < price)
             {
