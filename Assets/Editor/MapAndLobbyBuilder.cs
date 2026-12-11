@@ -13,9 +13,10 @@ namespace StrikeZone
         public static void BuildAll()
         {
             BuildMegaOutpostScene();
+            BuildStoryCampaignScene();
             GenerateLobbyThumbnails();
             AssetDatabase.Refresh();
-            Debug.Log("[MapAndLobbyBuilder] MegaOutpost + LobbyUI thumbnails built cleanly!");
+            Debug.Log("[MapAndLobbyBuilder] MegaOutpost, StoryCampaign & LobbyUI thumbnails built cleanly!");
         }
 
         [MenuItem("StrikeZone/Build Map 3 (MegaOutpost) Only")]
@@ -248,10 +249,255 @@ namespace StrikeZone
             {
                 new EditorBuildSettingsScene(depotPath, true),
                 new EditorBuildSettingsScene(desertPath, true),
-                new EditorBuildSettingsScene(megaPath, true)
+                new EditorBuildSettingsScene(megaPath, true),
+                new EditorBuildSettingsScene("Assets/Scenes/StoryCampaign.unity", true)
             };
 
             EditorSceneManager.OpenScene(depotPath, OpenSceneMode.Single);
+        }
+
+        [MenuItem("StrikeZone/Build Story Campaign Scene")]
+        public static void BuildStoryCampaignScene()
+        {
+            string depotPath = "Assets/Scenes/ArenaDepot.unity";
+            string storyPath = "Assets/Scenes/StoryCampaign.unity";
+            if (!File.Exists(depotPath))
+            {
+                Debug.LogError("[MapAndLobbyBuilder] Missing ArenaDepot.unity!");
+                return;
+            }
+
+            File.Copy(depotPath, storyPath, true);
+            AssetDatabase.ImportAsset(storyPath);
+            Scene scene = EditorSceneManager.OpenScene(storyPath, OpenSceneMode.Single);
+
+            GameObject oldGeo = GameObject.Find("ArenaGeometry");
+            if (oldGeo != null) Object.DestroyImmediate(oldGeo);
+            foreach (var oldP in Object.FindObjectsByType<PickupItem>(FindObjectsSortMode.None))
+                if (oldP != null) Object.DestroyImmediate(oldP.gameObject);
+
+            GameObject arena = new GameObject("ArenaGeometry");
+            Directory.CreateDirectory("Assets/Materials/Story");
+
+            Material tarmacMat = MakeSavedMat("Assets/Materials/Mega/MegaTarmac.mat", new Color(0.24f, 0.26f, 0.29f), 0.1f, 0.28f);
+            Material concMat = MakeSavedMat("Assets/Materials/Mega/MegaConcrete.mat", new Color(0.58f, 0.57f, 0.54f), 0.12f, 0.25f);
+            Material wallMat = MakeSavedMat("Assets/Materials/Mega/MegaPerimeterWall.mat", new Color(0.38f, 0.38f, 0.40f), 0.10f, 0.22f);
+            Material steelMat = MakeSavedMat("Assets/Materials/Mega/MegaSteel.mat", new Color(0.20f, 0.28f, 0.36f), 0.55f, 0.45f);
+            Material stripeMat = MakeSavedMat("Assets/Materials/Mega/MegaStripe.mat", Palette.Accent, 0.15f, 0.38f);
+            Material redGlowMat = MakeSavedMat("Assets/Materials/Story/GateRedGlow.mat", Palette.DangerRed, 0.1f, 0.5f);
+            redGlowMat.EnableKeyword("_EMISSION");
+            redGlowMat.SetColor("_EmissionColor", Palette.DangerRed * 1.6f);
+            Material bioGlowMat = MakeSavedMat("Assets/Materials/Story/BioGreenGlow.mat", Palette.ZombieBrightSkin, 0.1f, 0.45f);
+            bioGlowMat.EnableKeyword("_EMISSION");
+            bioGlowMat.SetColor("_EmissionColor", Palette.ZombieEmission * 1.8f);
+
+            // Guided 280m linear Mission Route (x: -22..+22, z: -130..+142)
+            SpawnBlock(arena.transform, "StoryFloorBase", new Vector3(0f, -0.5f, 6f), new Vector3(48f, 1f, 276f), concMat);
+            SpawnBlock(arena.transform, "StoryMainLane", new Vector3(0f, 0.02f, 6f), new Vector3(12f, 0.05f, 260f), tarmacMat);
+            for (int z = -114; z <= 114; z += 16)
+                SpawnBlock(arena.transform, $"RouteArrow_{z}", new Vector3(0f, 0.055f, z), new Vector3(1.2f, 0.02f, 4.5f), stripeMat);
+
+            // Corridor Outer Perimeter Walls
+            SpawnBlock(arena.transform, "WallSouth", new Vector3(0f, 5f, -130f), new Vector3(48f, 10f, 3f), wallMat);
+            SpawnBlock(arena.transform, "WallNorth", new Vector3(0f, 5f, 142f), new Vector3(48f, 10f, 3f), wallMat);
+            SpawnBlock(arena.transform, "WallWest", new Vector3(-22.5f, 5f, 6f), new Vector3(3f, 10f, 276f), wallMat);
+            SpawnBlock(arena.transform, "WallEast", new Vector3(22.5f, 5f, 6f), new Vector3(3f, 10f, 276f), wallMat);
+
+            // Sector Chokepoint Flanking Walls leaving central 14m doorway for Blast Gates
+            float[] gateZs = { -56f, 14f, 78f };
+            for (int i = 0; i < gateZs.Length; i++)
+            {
+                float gz = gateZs[i];
+                SpawnBlock(arena.transform, $"GateFlankW_{i + 1}", new Vector3(-14.5f, 4.5f, gz), new Vector3(14f, 9f, 2.2f), wallMat);
+                SpawnBlock(arena.transform, $"GateFlankE_{i + 1}", new Vector3(14.5f, 4.5f, gz), new Vector3(14f, 9f, 2.2f), wallMat);
+                SpawnBlock(arena.transform, $"GateLintol_{i + 1}", new Vector3(0f, 8.0f, gz), new Vector3(15f, 2f, 2.4f), steelMat);
+            }
+
+            // Sector 2 Armory Supply Booth (Visual landmark for Field Shop)
+            SpawnBlock(arena.transform, "ArmoryBoothBack", new Vector3(-16f, 2.0f, -38f), new Vector3(0.8f, 4f, 8f), steelMat);
+            SpawnBlock(arena.transform, "ArmoryBoothRoof", new Vector3(-14f, 4.1f, -38f), new Vector3(5f, 0.5f, 8.4f), stripeMat);
+
+            // Sector 3 Quarantine Tunnel Arches & Toxic Green Strips
+            for (int z = 24; z <= 70; z += 15)
+            {
+                SpawnBlock(arena.transform, $"BioArchL_{z}", new Vector3(-19.5f, 3.2f, z), new Vector3(2.2f, 6.4f, 2.2f), steelMat);
+                SpawnBlock(arena.transform, $"BioArchR_{z}", new Vector3(19.5f, 3.2f, z), new Vector3(2.2f, 6.4f, 2.2f), steelMat);
+                SpawnBlock(arena.transform, $"BioBeam_{z}", new Vector3(0f, 6.6f, z), new Vector3(41f, 0.8f, 2.2f), steelMat);
+                SpawnBlock(arena.transform, $"BioStrip_{z}", new Vector3(0f, 6.1f, z), new Vector3(16f, 0.25f, 0.6f), bioGlowMat);
+            }
+
+            // Sector 4 Extraction Helipad ("H") at z = +122
+            GameObject extPad = new GameObject("StoryExtractionPad");
+            extPad.transform.position = new Vector3(0f, 0f, 122f);
+            GameObject extRim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            extRim.name = "ExtractionRim";
+            extRim.transform.SetParent(extPad.transform, false);
+            extRim.transform.localPosition = new Vector3(0f, 0.05f, 0f);
+            extRim.transform.localScale = new Vector3(13f, 0.08f, 13f);
+            extRim.GetComponent<Renderer>().sharedMaterial = redGlowMat;
+            SpawnBlock(extPad.transform, "ExtractionDeck", new Vector3(0f, 0.08f, 122f), new Vector3(11.4f, 0.08f, 11.4f), concMat);
+            SpawnBlock(extPad.transform, "HeliH_L", new Vector3(-2.0f, 0.13f, 122f), new Vector3(0.9f, 0.04f, 6.2f), stripeMat);
+            SpawnBlock(extPad.transform, "HeliH_R", new Vector3(2.0f, 0.13f, 122f), new Vector3(0.9f, 0.04f, 6.2f), stripeMat);
+            SpawnBlock(extPad.transform, "HeliH_Mid", new Vector3(0f, 0.13f, 122f), new Vector3(4.0f, 0.04f, 0.9f), stripeMat);
+
+            // Cover Props along all 4 Sectors
+            GameObject containerPf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Props/ShippingContainerCover.prefab");
+            GameObject barricadePf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Props/ConcreteBarricadeCover.prefab");
+            GameObject blockPf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Props/ConcreteBlockCover.prefab");
+            GameObject cratePf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Props/MilitaryCrateCover.prefab");
+            GameObject barrelPf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Props/WoodenBarrelCover.prefab");
+
+            Vector3[] containers = {
+                new Vector3(-11f, 0f, -96f), new Vector3(11f, 0f, -78f),
+                new Vector3(-12f, 0f, -28f), new Vector3(11f, 0f, -14f), new Vector3(-10f, 0f, 2f),
+                new Vector3(12f, 0f, 34f), new Vector3(-12f, 0f, 54f),
+                new Vector3(-13f, 0f, 98f), new Vector3(13f, 0f, 98f)
+            };
+            for (int i = 0; i < containers.Length; i++)
+                PlaceProp(containerPf, arena.transform, containers[i], i % 2 == 0 ? 12f : -12f);
+
+            Vector3[] barricades = {
+                new Vector3(0f, 0f, -104f), new Vector3(-5f, 0f, -84f), new Vector3(5f, 0f, -70f),
+                new Vector3(0f, 0f, -38f), new Vector3(-6f, 0f, -20f), new Vector3(6f, 0f, -4f),
+                new Vector3(0f, 0f, 28f), new Vector3(-5f, 0f, 44f), new Vector3(5f, 0f, 64f),
+                new Vector3(0f, 0f, 90f), new Vector3(-6f, 0f, 108f), new Vector3(6f, 0f, 108f)
+            };
+            foreach (var b in barricades) PlaceProp(barricadePf, arena.transform, b, 0f);
+
+            PlaceProp(blockPf, arena.transform, new Vector3(8f, 0f, -94f), 20f);
+            PlaceProp(blockPf, arena.transform, new Vector3(-8f, 0f, -66f), -20f);
+            PlaceProp(blockPf, arena.transform, new Vector3(0f, 0f, 4f), 0f);
+            PlaceProp(cratePf, arena.transform, new Vector3(-14f, 0f, -38f), 0f);
+            PlaceProp(cratePf, arena.transform, new Vector3(14f, 0f, 48f), 25f);
+            PlaceProp(barrelPf, arena.transform, new Vector3(9f, 0f, 24f), 0f);
+            PlaceProp(barrelPf, arena.transform, new Vector3(-9f, 0f, 66f), 0f);
+
+            // Bake continuous NavMesh before spawning dynamic Blast Gates
+            var nav = arena.AddComponent<NavMeshSurface>();
+            nav.collectObjects = CollectObjects.All;
+            nav.BuildNavMesh();
+
+            // Dynamic Blast Gates (block player & bots physically until Sector cleared)
+            for (int i = 0; i < gateZs.Length; i++)
+            {
+                GameObject gate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                gate.name = $"StoryGate_{i + 1}";
+                gate.transform.position = new Vector3(0f, 3.5f, gateZs[i]);
+                gate.transform.localScale = new Vector3(15f, 7f, 1.2f);
+                gate.GetComponent<Renderer>().sharedMaterial = steelMat;
+
+                GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                beacon.name = "GateBeacon";
+                Object.DestroyImmediate(beacon.GetComponent<Collider>());
+                beacon.transform.SetParent(gate.transform, false);
+                beacon.transform.localPosition = new Vector3(0f, 0.25f, -0.58f);
+                beacon.transform.localScale = new Vector3(0.65f, 0.14f, 0.15f);
+                beacon.GetComponent<Renderer>().sharedMaterial = redGlowMat;
+            }
+
+            // Pickups along route (Medkits, Ammo, Bonus Cash Crates)
+            GameObject pickupsRoot = new GameObject("StoryPickups");
+            Vector3[] medSpots = { new Vector3(-13f, 0.5f, -44f), new Vector3(13f, 0.5f, 18f), new Vector3(-12f, 0.5f, 82f) };
+            Vector3[] ammoSpots = { new Vector3(-13f, 0.5f, -36f), new Vector3(-13f, 0.5f, 22f), new Vector3(13f, 0.5f, 82f) };
+            Vector3[] cashSpots = { new Vector3(14f, 0.5f, -96f), new Vector3(14f, 0.5f, -20f), new Vector3(-14f, 0.5f, 52f), new Vector3(14f, 0.5f, 102f) };
+            foreach (var p in medSpots) CreateStoryPickup(pickupsRoot.transform, "Medkit", PickupType.Medkit, p);
+            foreach (var p in ammoSpots) CreateStoryPickup(pickupsRoot.transform, "Ammo", PickupType.Ammo, p);
+            foreach (var p in cashSpots) CreateStoryPickup(pickupsRoot.transform, "CashCrate", PickupType.Cash, p);
+
+            // Configure Player Start
+            var player = Object.FindFirstObjectByType<PlayerFPSController>();
+            if (player != null)
+            {
+                var cc = player.GetComponent<CharacterController>();
+                if (cc != null) cc.enabled = false;
+                player.transform.position = new Vector3(0f, 0.1f, -118f);
+                player.transform.rotation = Quaternion.identity;
+                if (cc != null) cc.enabled = true;
+            }
+
+            // Place 17 Story Enemies across Sectors 1..4 using Hostile bot template
+            SoldierBot[] existingBots = Object.FindObjectsByType<SoldierBot>(FindObjectsSortMode.None);
+            SoldierBot enemyTemplate = null;
+            foreach (var b in existingBots)
+            {
+                if (b.Team == TeamSide.Hostile && enemyTemplate == null)
+                    enemyTemplate = b;
+                else if (b.Team == TeamSide.Swat)
+                    Object.DestroyImmediate(b.gameObject);
+            }
+
+            Vector3[] enemySpawns = {
+                // Sector 1: 3 Outpost Guards
+                new Vector3(-7f, 0f, -90f), new Vector3(8f, 0f, -78f), new Vector3(0f, 0f, -66f),
+                // Sector 2: 4 Warehouse Guards
+                new Vector3(-10f, 0f, -34f), new Vector3(10f, 0f, -24f), new Vector3(-6f, 0f, -6f), new Vector3(8f, 0f, 4f),
+                // Sector 3: 5 Quarantine Zombies
+                new Vector3(-7f, 0f, 30f), new Vector3(7f, 0f, 38f), new Vector3(0f, 0f, 48f), new Vector3(-8f, 0f, 60f), new Vector3(8f, 0f, 66f),
+                // Sector 4: 2 Guards + 2 Zombies + 1 Giant Mutant Boss
+                new Vector3(-10f, 0f, 92f), new Vector3(10f, 0f, 94f), new Vector3(-6f, 0f, 102f), new Vector3(6f, 0f, 102f), new Vector3(0f, 0f, 110f)
+            };
+
+            if (enemyTemplate != null)
+            {
+                var allHostiles = new System.Collections.Generic.List<SoldierBot>();
+                foreach (var b in Object.FindObjectsByType<SoldierBot>(FindObjectsSortMode.None))
+                    if (b != null) allHostiles.Add(b);
+
+                while (allHostiles.Count < enemySpawns.Length)
+                {
+                    SoldierBot clone = Object.Instantiate(enemyTemplate);
+                    clone.name = $"StoryEnemy_{allHostiles.Count + 1}";
+                    allHostiles.Add(clone);
+                }
+                for (int i = enemySpawns.Length; i < allHostiles.Count; i++)
+                    Object.DestroyImmediate(allHostiles[i].gameObject);
+
+                for (int i = 0; i < enemySpawns.Length; i++)
+                {
+                    SoldierBot eb = allHostiles[i];
+                    eb.gameObject.name = i == enemySpawns.Length - 1 ? "StoryBoss_Mutant"
+                        : (i >= 7 && i <= 11) || i == 14 || i == 15 ? $"StoryZombie_{i}" : $"StoryGuard_{i}";
+                    eb.transform.position = enemySpawns[i];
+                    eb.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                }
+            }
+
+            // Story Title Camera view looking straight down the fortified corridor
+            GameObject orbitCam = GameObject.Find("TitleOrbitCam");
+            if (orbitCam != null)
+            {
+                orbitCam.transform.position = new Vector3(0f, 14f, -124f);
+                orbitCam.transform.LookAt(new Vector3(0f, 2f, -40f));
+            }
+
+            // Waypoints near Player start so bots stay crisp
+            GameObject wpRoot = GameObject.Find("Waypoints");
+            if (wpRoot != null)
+            {
+                Vector3[] wps = {
+                    new Vector3(0f, 0f, -80f), new Vector3(0f, 0f, -14f), new Vector3(0f, 0f, 48f), new Vector3(0f, 0f, 102f)
+                };
+                for (int i = 0; i < wps.Length && i < wpRoot.transform.childCount; i++)
+                    wpRoot.transform.GetChild(i).position = wps[i];
+            }
+
+            EditorSceneManager.SaveScene(scene, storyPath);
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene("Assets/Scenes/ArenaDepot.unity", true),
+                new EditorBuildSettingsScene("Assets/Scenes/DesertOutpost.unity", true),
+                new EditorBuildSettingsScene("Assets/Scenes/MegaOutpost.unity", true),
+                new EditorBuildSettingsScene(storyPath, true)
+            };
+            EditorSceneManager.OpenScene(depotPath, OpenSceneMode.Single);
+        }
+
+        private static void CreateStoryPickup(Transform parent, string name, PickupType type, Vector3 pos)
+        {
+            var p = new GameObject(name).AddComponent<PickupItem>();
+            p.transform.SetParent(parent);
+            p.transform.position = pos;
+            p.pickupType = type;
         }
 
         [MenuItem("StrikeZone/Generate Lobby Preview Thumbnails")]

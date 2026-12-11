@@ -6,7 +6,8 @@ namespace StrikeZone
     public enum PickupType
     {
         Ammo,
-        Medkit
+        Medkit,
+        Cash
     }
 
     /// <summary>
@@ -58,7 +59,12 @@ namespace StrikeZone
             if (player == null || player.IsDead) return;
 
             bool consumed = false;
-            if (pickupType == PickupType.Medkit)
+            if (pickupType == PickupType.Cash)
+            {
+                GameLoop.Instance?.AddStoryCash(150, "+$150 CASH CRATE");
+                consumed = true;
+            }
+            else if (pickupType == PickupType.Medkit)
             {
                 if (player.Health < player.MaxHealth)
                 {
@@ -128,10 +134,10 @@ namespace StrikeZone
         public void BuildVisual()
         {
             Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
-            Color mainCol = pickupType == PickupType.Medkit ? Palette.HealthGreen : Palette.Accent;
+            Color mainCol = pickupType == PickupType.Medkit ? Palette.HealthGreen : (pickupType == PickupType.Cash ? Palette.WeaponGold : Palette.Accent);
 
             Material boxMat = new Material(urpLit);
-            boxMat.SetColor("_BaseColor", Palette.Trim);
+            boxMat.SetColor("_BaseColor", pickupType == PickupType.Cash ? Palette.WeaponOlive : Palette.Trim);
             boxMat.SetFloat("_Metallic", 0.55f);
             boxMat.SetFloat("_Smoothness", 0.45f);
 

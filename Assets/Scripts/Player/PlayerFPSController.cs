@@ -123,7 +123,9 @@ namespace StrikeZone
         {
             if (GameLoop.Instance == null) return;
             bool touchOn = MobileTouchInput.Instance != null && MobileTouchInput.Instance.IsTouchActive;
-            bool lockCursor = !touchOn && GameLoop.Instance.State == GameState.Playing;
+            bool adOpen = AdManager.Instance != null && AdManager.Instance.IsAdShowing;
+            bool modalOpen = TacticalHUD.IsModalOverlayOpen;
+            bool lockCursor = !touchOn && !adOpen && !modalOpen && GameLoop.Instance.State == GameState.Playing;
             Cursor.lockState = lockCursor ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !lockCursor;
         }
@@ -475,6 +477,41 @@ namespace StrikeZone
         public void HealFull()
         {
             Health = maxHealth;
+            VitalsChanged?.Invoke();
+        }
+
+        public void RefillArmorAndHealth()
+        {
+            Health = maxHealth;
+            Armor = maxArmor;
+            VitalsChanged?.Invoke();
+        }
+
+        public void SetRespawnPoint(Vector3 pos, Quaternion rot)
+        {
+            _spawnPos = pos;
+            _spawnRot = rot;
+        }
+
+        public void ReviveInPlace()
+        {
+            IsDead = false;
+            _deathRoll = 0f;
+            _respawnTimer = 0f;
+            Health = maxHealth;
+            Armor = Mathf.Max(Armor, 50);
+            _pitch = 0f;
+            _verticalVel = 0f;
+            if (eyeAnchor != null)
+            {
+                eyeAnchor.localPosition = new Vector3(0f, 1.62f, 0f);
+                eyeAnchor.localRotation = Quaternion.identity;
+            }
+            ActivateSpawnProtection(3.5f);
+            bool showViewmodel = GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing;
+            if (weaponMount != null) weaponMount.gameObject.SetActive(showViewmodel);
+            arsenal?.SetHandsVisible(showViewmodel);
+            DeathStateChanged?.Invoke();
             VitalsChanged?.Invoke();
         }
 

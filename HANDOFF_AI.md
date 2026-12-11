@@ -1,6 +1,6 @@
 # StrikeZoneFPS — AI & Developer Handoff Guide (ملف متابعة المشروع)
 
-> **آخر تحديث:** 2026-12-11 (`v16` — M870 Shotgun + Realistic 3D Bullets & Casings + Difficulty Levels)  
+> **آخر تحديث:** 2026-12-11 (`v17` — Story Campaign Mode + Field Shop Economy + Ads Integration)  
 > **للمستخدم:** تقدر تعطي هذا الملف (`HANDOFF_AI.md`) لأي AI جديد أو تفتحه في محادثة جديدة، وهيفهم فوراً إحنا وصلنا لفين، بنية المشروع، إزاي يبني APK/EXE بدون مشاكل، وإزاي يكمّل شغل على اللعبة مباشرة.
 
 ---
@@ -49,11 +49,21 @@
 
 ---
 
-## 3. وصلنا لفين؟ (Current State — v16)
+## 3. وصلنا لفين؟ (Current State — v17)
 
-آخر نسخة مجمّعة ومجربة ومرفوعة (`v16`) تشمل كل الميزات التالية:
+آخر نسخة مجمّعة ومجربة (`v17`) تشمل كل الميزات التالية:
 
-### أ) شاشة البداية والاختيار بالصور (`Assets/Scripts/UI/TacticalHUD.cs` + `Assets/Editor/MapAndLobbyBuilder.cs`)
+### أ) الأوضاع الثلاثة ومود القصة (`StoryMissionManager.cs` + `StoryCampaign.unity`)
+- **مود القصة الجديد (`StoryCampaign`):** مسار خطي موجّه من 4 قطاعات (`Sector 1..4`) ببوابات مغلقة تفتح عند تصفية الأعداء الموزعين في كل قطاع (جنود أعداء + زومبي في قطاع الحجر + الزعيم العملاق + مهبط الإخلاء في النهاية)، مع نقاط حفظ (`Checkpoints`) وعمود ضوئي يوضح اتجاه الهدف.
+- **الاقتصاد في القصة:** اللاعب يبدأ بـ **`$450` ومسدسه فقط (والسكين)** بدون سلاح أساسي، ويكسب أموالاً من قتل الأعداء وفتح البوابات وصناديق المال لشراء الأسلحة من **المتجر الميداني (`SHOP` أو `[B]`)** (`SMG $500`, `M870 Shotgun $650`, `HK416 $850`, `AK-47 $1000`, `AWP $1350`, `Deagle $450`, `Armor+HP $250`, `Ammo+Frags $200`).
+- **الأوضاع السابقة محفوظة بالكامل:** `TeamDeathmatch` و`ZombieSurvival` يتيحان اللعب بأسلحة اللوبي المجانية على الخرائط الثلاث (`ArenaDepot`, `DesertOutpost`, `MegaOutpost`).
+
+### ب) نظام الإعلانات (`AdManager.cs`)
+- **إعلانات بمكافآت (`ShowRewarded`):** داخل المتجر الميداني (`+$350 CASH`)، وعند الموت (`INSTANT REVIVE`)، وعند نهاية المباراة (`+$300 BONUS`).
+- **إعلان بيني بعد المباراة (`ShowInterstitial`):** يظهر بعد نهاية المباراة بمهلة تبريد `90s`.
+- **حالة التشغيل الحالية:** مدمج بها مشغل **Test Ad Preview** جاهز وتفاعلي (`androidGameId` فارغ حالياً) مع ربط جاهز لـ `#if UNITY_ADS` — لتفعيل الربح الفعلي على Google Play، أضف حزمة `com.unity.ads` / AdMob وأدخل `androidGameId` الخاص بك في [`AdManager.cs`](file:///C:/Users/ghfra/Downloads/لعبة%20حرب/StrikeZoneFPS/Assets/Scripts/Core/AdManager.cs).
+
+### ج) شاشة البداية والأسلحة والرصاص (`TacticalHUD.cs`, `VfxPool.cs`)
 - شاشة بداية وتجهيز احترافية بعمودين (`1620 x 900`) تدعم اللمس والماوس (`BuildTitleScreen`, `CreateVisualChoiceCard`, `RefreshTitleLobbyVisuals`).
 - **اختيار مستوى الصعوبة (`DifficultyLevel`):** `EASY` / `MEDIUM` / `HARD` — يضبط صحة الأعداء والزومبي، دقة تصويبهم، سرعة رد فعلهم، سرعة إطلاقهم، ضررهم، وسرعة حركتهم (`GameLoop.cs` + `SoldierBot.cs`).
 - **اختيار المرحلة بالصور والأزرار (3 مراحل مجانية بالكامل):**
@@ -100,7 +110,7 @@
 - `ZombieAndMapBuilder.cs` — أدوات بناء الزومبي وخريطة `DesertOutpost`.
 
 ### Runtime Scripts (`Assets/Scripts/`)
-- **Core:** `GameLoop.cs`, `SceneVisualEnhancer.cs`, `Palette.cs`, `Ease.cs`, `LiveServiceBridge.cs`
+- **Core:** `GameLoop.cs`, `StoryMissionManager.cs`, `AdManager.cs`, `SceneVisualEnhancer.cs`, `Palette.cs`, `Ease.cs`, `LiveServiceBridge.cs`
 - **Player:** `PlayerFPSController.cs`, `MobileTouchInput.cs`
 - **Combat:** `WeaponData.cs`, `WeaponArsenal.cs`, `FpsHandsRig.cs`, `FragGrenade.cs`, `Hitbox.cs`, `PickupItem.cs`
 - **AI:** `SoldierBot.cs`, `SoldierWeaponIK.cs`, `RagdollHelper.cs`

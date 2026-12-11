@@ -23,7 +23,8 @@ namespace StrikeZone
     public enum GameModeType
     {
         TeamDeathmatch,
-        ZombieSurvival
+        ZombieSurvival,
+        StoryCampaign
     }
 
     public enum DifficultyLevel
@@ -53,7 +54,7 @@ namespace StrikeZone
         [Header("Match Rules")]
         [SerializeField] private int targetKills = 15;
         [SerializeField] private float matchDurationSeconds = 180f;
-        [SerializeField] private int startingCash = 800;
+        [SerializeField] private int startingCash = 450;
 
         public GameState State { get; private set; } = GameState.Title;
         public GameModeType SelectedMode { get; private set; } = GameModeType.TeamDeathmatch;
@@ -115,7 +116,8 @@ namespace StrikeZone
             SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 0), 0, 4);
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 1);
             MatchTimeRemaining = SelectedDurationSeconds;
-            PlayerCash = startingCash;
+            PlayerCash = SelectedMode == GameModeType.StoryCampaign ? 450 : startingCash;
+            AdManager.EnsureExists();
         }
 
         private System.Collections.IEnumerator Start()
@@ -181,7 +183,9 @@ namespace StrikeZone
 
         public void BeginMatchFromLobby()
         {
-            string targetScene = MapSceneNames[Mathf.Clamp(SelectedMapIndex, 0, MapSceneNames.Length - 1)];
+            string targetScene = SelectedMode == GameModeType.StoryCampaign
+                ? "StoryCampaign"
+                : MapSceneNames[Mathf.Clamp(SelectedMapIndex, 0, MapSceneNames.Length - 1)];
             if (SceneManager.GetActiveScene().name != targetScene && Application.CanStreamedLevelBeLoaded(targetScene))
             {
                 PlayerPrefs.SetInt("StrikeZone_AutoStart", 1);
@@ -206,9 +210,12 @@ namespace StrikeZone
             if (MatchTimeRemaining <= 0f)
             {
                 MatchTimeRemaining = 0f;
-                bool won = SelectedMode == GameModeType.ZombieSurvival
-                    ? true
-                    : (PlayerTeam == TeamSide.Swat ? SwatScore >= HostileScore : HostileScore >= SwatScore);
+                bool won = SelectedMode switch
+                {
+                    GameModeType.ZombieSurvival => true,
+                    GameModeType.StoryCampaign => StoryMissionManager.Instance != null && StoryMissionManager.Instance.MissionCompleted,
+                    _ => PlayerTeam == TeamSide.Swat ? SwatScore >= HostileScore : HostileScore >= SwatScore
+                };
                 EndMatch(won);
             }
         }
@@ -226,22 +233,39 @@ namespace StrikeZone
             PlayerDeaths = 0;
             ShotsFired = 0;
             ShotsHit = 0;
-            PlayerCash = startingCash;
-            MatchTimeRemaining = SelectedDurationSeconds;
+            PlayerCash = SelectedMode == GameModeType.StoryCampaign ? 450 : startingCash;
+            MatchTimeRemaining = SelectedMode == GameModeType.StoryCampaign
+                ? Mathf.Max(SelectedDurationSeconds, 360f)
+                : SelectedDurationSeconds;
             KillFeed.Clear();
 
             ConfigureSceneForMatch();
             SetState(GameState.Playing);
             ScoresChanged?.Invoke();
 
-            string banner = SelectedMode == GameModeType.ZombieSurvival
-                ? "ZOMBIE SURVIVAL — GIANT MUTANT BOSS DEPLOYED!"
-                : (PlayerTeam == TeamSide.Hostile ? "PLAYING AS HOSTILE — ELIMINATE SWAT" : "PLAYING AS SWAT — ELIMINATE HOSTILES");
-            FloatingBannerRequested?.Invoke(banner, SelectedMode == GameModeType.ZombieSurvival ? Palette.BossCrimson : Palette.Accent);
+            string banner = SelectedMode switch
+            {
+                GameModeType.StoryCampaign => "OPERATION BLACKOUT — PISTOL ONLY! EARN CASH & REACH EXTRACTION",
+                GameModeType.ZombieSurvival => "ZOMBIE SURVIVAL — GIANT MUTANT BOSS DEPLOYED!",
+                _ => PlayerTeam == TeamSide.Hostile ? "PLAYING AS HOSTILE — ELIMINATE SWAT" : "PLAYING AS SWAT — ELIMINATE HOSTILES"
+            };
+            Color bCol = SelectedMode == GameModeType.ZombieSurvival ? Palette.BossCrimson : Palette.Accent;
+            FloatingBannerRequested?.Invoke(banner, bCol);
         }
 
         private void ConfigureSceneForMatch()
         {
+            if (SelectedMode == GameModeType.StoryCampaign)
+            {
+                if (Player != null)
+                {
+                    Player.ConfigureForMatch(TeamSide.Swat);
+                    Player.Arsenal?.ApplyPistolOnlyLoadout(CreateSelectedSecondary());
+                }
+                StoryMissionManager.EnsureExists().BeginMission();
+                return;
+            }
+
             if (Player != null)
             {
                 Player.ConfigureForMatch(PlayerTeam);
@@ -257,6 +281,8 @@ namespace StrikeZone
                 {
                     SoldierBot bot = bots[i];
                     if (bot == null) continue;
+                    bot.DisableRespawn = false;
+                    bot.HoldInStandby = false;
                     if (bot.OriginalTeam == PlayerTeam && allyRemaining > 0)
                     {
                         allyRemaining--;
@@ -287,7 +313,11 @@ namespace StrikeZone
                 for (int i = 0; i < bots.Count; i++)
                 {
                     if (bots[i] != null)
+                    {
+                        bots[i].DisableRespawn = false;
+                        bots[i].HoldInStandby = false;
                         bots[i].ApplyMatchRole(bots[i].OriginalTeam, false, 1, false);
+                    }
                 }
             }
         }
@@ -356,7 +386,17 @@ namespace StrikeZone
             {
                 PlayerKills++;
                 if (headshot) PlayerHeadshots++;
-                FloatingBannerRequested?.Invoke(headshot ? "HEADSHOT +225 PTS" : "ELIMINATED +150 PTS", headshot ? Palette.Accent : Palette.HealthGreen);
+                if (SelectedMode == GameModeType.StoryCampaign)
+                {
+                    int earned = victimName.Contains("BOSS") ? 400 : (victimName.Contains("ZOMBIE") ? 90 : 120);
+                    if (headshot) earned += 50;
+                    PlayerCash += earned;
+                    FloatingBannerRequested?.Invoke(headshot ? $"HEADSHOT +${earned}" : $"KILL +${earned}", headshot ? Palette.Accent : Palette.HealthGreen);
+                }
+                else
+                {
+                    FloatingBannerRequested?.Invoke(headshot ? "HEADSHOT +225 PTS" : "ELIMINATED +150 PTS", headshot ? Palette.Accent : Palette.HealthGreen);
+                }
             }
 
             if (victimIsPlayer)
@@ -376,6 +416,9 @@ namespace StrikeZone
 
             KillLogged?.Invoke(entry);
             ScoresChanged?.Invoke();
+
+            if (SelectedMode == GameModeType.StoryCampaign)
+                return;
 
             if (SelectedMode == GameModeType.ZombieSurvival)
             {
@@ -404,6 +447,61 @@ namespace StrikeZone
             if (team == TeamSide.Swat) SwatScore++;
             else HostileScore++;
             ScoresChanged?.Invoke();
+        }
+
+        public void AddStoryCash(int amount, string bannerText = null)
+        {
+            PlayerCash = Mathf.Max(0, PlayerCash + amount);
+            ScoresChanged?.Invoke();
+            if (!string.IsNullOrEmpty(bannerText))
+                FloatingBannerRequested?.Invoke(bannerText, Palette.Accent);
+        }
+
+        public bool TryPurchaseStoryItem(string itemId, out string message)
+        {
+            int price;
+            WeaponConfig weapon = null;
+            switch (itemId)
+            {
+                case "smg_mp": price = 500; weapon = WeaponConfig.CreateCompactSmg(); break;
+                case "shotgun_m870": price = 650; weapon = WeaponConfig.CreateShotgunM870(); break;
+                case "hk416": price = 850; weapon = WeaponConfig.CreateHK416(); break;
+                case "ak_heavy": price = 1000; weapon = WeaponConfig.CreateHeavyRifle(); break;
+                case "awp_sniper": price = 1350; weapon = WeaponConfig.CreateSniperAwp(); break;
+                case "deagle_gold": price = 450; weapon = WeaponConfig.CreateDesertEagle(); break;
+                case "armor_med": price = 250; break;
+                case "ammo_frag": price = 200; break;
+                default:
+                    message = "UNKNOWN ITEM";
+                    return false;
+            }
+
+            if (PlayerCash < price)
+            {
+                message = $"NEED ${price - PlayerCash} MORE CASH!";
+                return false;
+            }
+
+            PlayerCash -= price;
+            if (weapon != null)
+            {
+                Player?.Arsenal?.EquipWeaponConfig(weapon, true);
+                message = $"BOUGHT {weapon.displayName} (-${price})";
+            }
+            else if (itemId == "armor_med")
+            {
+                Player?.RefillArmorAndHealth();
+                message = $"FULL KEVLAR + MEDKIT (-${price})";
+            }
+            else
+            {
+                Player?.Arsenal?.RefillAllAmmo();
+                message = $"FULL AMMO + FRAGS (-${price})";
+            }
+
+            AudioManager.Instance?.PlayBuyConfirm();
+            ScoresChanged?.Invoke();
+            return true;
         }
 
         public void NotifyPickup(string msg, Color color)

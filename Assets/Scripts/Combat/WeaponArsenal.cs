@@ -30,6 +30,7 @@ namespace StrikeZone
         private readonly Transform[] _magSockets = new Transform[3];
 
         public int ActiveSlot { get; private set; } = 0;
+        public bool HasPrimary => _slots[0] != null;
         public WeaponConfig ActiveWeapon => _slots[ActiveSlot];
         public int CurrentMag => _magAmmo[ActiveSlot];
         public int CurrentReserve => _reserveAmmo[ActiveSlot];
@@ -114,6 +115,20 @@ namespace StrikeZone
             if (secondary != null) EquipWeaponConfig(secondary, false);
             GrenadeCount = 3;
             SelectSlot(0);
+        }
+
+        public void ApplyPistolOnlyLoadout(WeaponConfig secondary)
+        {
+            _slots[0] = null;
+            _magAmmo[0] = 0;
+            _reserveAmmo[0] = 0;
+            if (_viewmodels[0] != null) _viewmodels[0].SetActive(false);
+
+            EquipWeaponConfig(secondary ?? WeaponConfig.CreateM1911(), false);
+            if (_slots[2] == null) EquipWeaponConfig(WeaponConfig.CreateKnife(), false);
+            GrenadeCount = 2;
+            SelectSlot(1);
+            ArsenalChanged?.Invoke();
         }
 
         public void RefillAllAmmo()

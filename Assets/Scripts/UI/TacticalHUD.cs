@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 
 namespace StrikeZone
@@ -15,6 +16,8 @@ namespace StrikeZone
     /// </summary>
     public class TacticalHUD : MonoBehaviour
     {
+        public static bool IsModalOverlayOpen { get; private set; }
+
         private Sprite _whiteSprite;
         private Sprite _scopeMaskSprite;
         private Canvas _canvas;
@@ -24,6 +27,7 @@ namespace StrikeZone
         private TMP_Text _titlePromptText;
         private UnityEngine.UI.Image _modeTdmBtnImg;
         private UnityEngine.UI.Image _modeZombieBtnImg;
+        private UnityEngine.UI.Image _modeStoryBtnImg;
         private UnityEngine.UI.Image _sideSwatBtnImg;
         private UnityEngine.UI.Image _sideHostileBtnImg;
         private readonly UnityEngine.UI.Image[] _timerBtnImgs = new UnityEngine.UI.Image[4];
@@ -90,6 +94,24 @@ namespace StrikeZone
         private TMP_Text _endLiveText;
         private UnityEngine.UI.Image _milestoneFlash;
 
+        private GameObject _storyShopBtnObj;
+        private TMP_Text _storyShopBtnLabel;
+        private GameObject _storyObjectiveObj;
+        private TMP_Text _storyObjectiveText;
+        private GameObject _storyShopPanel;
+        private TMP_Text _storyShopCashText;
+        private TMP_Text _storyShopStatusText;
+
+        private GameObject _adOverlayPanel;
+        private TMP_Text _adKindText;
+        private TMP_Text _adDescText;
+        private TMP_Text _adCountdownText;
+        private UnityEngine.UI.Image _adProgressFill;
+        private UnityEngine.UI.Button _adCloseBtn;
+        private TMP_Text _adCloseBtnLabel;
+        private System.Action<bool> _activeAdCallback;
+        private bool _adRewardReady;
+
         private Coroutine _hpTween;
         private Coroutine _armorTween;
         private Coroutine _popupRoutine;
@@ -140,6 +162,8 @@ namespace StrikeZone
             if (LiveServiceBridge.Instance != null)
                 LiveServiceBridge.Instance.LiveInfoUpdated += RefreshLiveEndText;
 
+            AdManager.EnsureExists().AdRequested += OnAdRequested;
+
             RefreshScoresAndCash();
             RefreshVitals();
             RefreshWeaponHud();
@@ -183,6 +207,9 @@ namespace StrikeZone
 
         private void OnDestroy()
         {
+            IsModalOverlayOpen = false;
+            if (AdManager.Instance != null)
+                AdManager.Instance.AdRequested -= OnAdRequested;
             if (LiveServiceBridge.Instance != null)
                 LiveServiceBridge.Instance.LiveInfoUpdated -= RefreshLiveEndText;
             UnbindPlayer();
@@ -207,6 +234,21 @@ namespace StrikeZone
 
             if (GameLoop.Instance.State == GameState.Playing)
             {
+                if (GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign && Keyboard.current != null && Keyboard.current.bKey.wasPressedThisFrame)
+                {
+                    if (_adOverlayPanel == null || !_adOverlayPanel.activeSelf)
+                        SetStoryShopOpen(_storyShopPanel == null || !_storyShopPanel.activeSelf);
+                }
+
+                if (_storyObjectiveObj != null)
+                {
+                    bool isStory = GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign;
+                    if (_storyObjectiveObj.activeSelf != isStory) _storyObjectiveObj.SetActive(isStory);
+                    if (_storyShopBtnObj != null && _storyShopBtnObj.activeSelf != isStory) _storyShopBtnObj.SetActive(isStory);
+                    if (isStory && _storyObjectiveText != null && StoryMissionManager.Instance != null)
+                        _storyObjectiveText.text = $"OBJECTIVE:  {StoryMissionManager.Instance.ObjectiveText}";
+                }
+
                 if (_timerText != null)
                 {
                     int secs = Mathf.CeilToInt(GameLoop.Instance.MatchTimeRemaining);
@@ -295,6 +337,8 @@ namespace StrikeZone
             _hudPanel.SetActive(state == GameState.Playing);
             _pausePanel.SetActive(state == GameState.Paused);
             _endPanel.SetActive(state == GameState.Ended);
+            if (state != GameState.Playing && _storyShopPanel != null && _storyShopPanel.activeSelf)
+                SetStoryShopOpen(false);
             RefreshTouchControlsVisibility();
             if (state == GameState.Playing) RefreshScoresAndCash();
 
@@ -314,14 +358,17 @@ namespace StrikeZone
             GameLoop gl = GameLoop.Instance;
             bool won = gl != null && gl.LastMatchWon;
             bool zombie = gl != null && gl.SelectedMode == GameModeType.ZombieSurvival;
-            _endTitleText.text = won ? (zombie ? "SURVIVED!" : "VICTORY") : "DEFEAT";
+            bool story = gl != null && gl.SelectedMode == GameModeType.StoryCampaign;
+            _endTitleText.text = won ? (story ? "MISSION COMPLETE!" : (zombie ? "SURVIVED!" : "VICTORY")) : (story ? "MISSION FAILED" : "DEFEAT");
             _endTitleText.color = won ? Palette.Accent : Palette.DangerRed;
 
             if (gl != null)
             {
-                string topLine = zombie
-                    ? $"ZOMBIES KILLED: {gl.ZombieKills}    FINAL WAVE: {gl.ZombieWave}"
-                    : $"TEAM SCORE   SWAT {gl.SwatScore}  :  {gl.HostileScore} HOSTILE";
+                string topLine = story
+                    ? $"STORY CAMPAIGN  •  SECTOR {(StoryMissionManager.Instance != null ? StoryMissionManager.Instance.CurrentSector + 1 : 1)} / 4  •  CASH: ${gl.PlayerCash}"
+                    : (zombie
+                        ? $"ZOMBIES KILLED: {gl.ZombieKills}    FINAL WAVE: {gl.ZombieWave}"
+                        : $"TEAM SCORE   SWAT {gl.SwatScore}  :  {gl.HostileScore} HOSTILE");
                 _endStatsText.text =
                     $"{topLine}\n" +
                     $"KILLS: {gl.PlayerKills}    HEADSHOTS: {gl.PlayerHeadshots}    DEATHS: {gl.PlayerDeaths}\n" +
@@ -349,6 +396,10 @@ namespace StrikeZone
                     if (_endBannerRect != null) _endBannerRect.localScale = Vector3.one * t;
                 }, Ease.OutBack, true);
             }
+
+            yield return new WaitForSecondsRealtime(0.95f);
+            if (GameLoop.Instance != null && GameLoop.Instance.State == GameState.Ended && AdManager.Instance != null && AdManager.Instance.CanShowInterstitial())
+                AdManager.Instance.ShowInterstitial();
         }
 
         private void RefreshLiveEndText()
@@ -384,7 +435,27 @@ namespace StrikeZone
         {
             if (GameLoop.Instance == null) return;
             GameLoop gl = GameLoop.Instance;
-            if (gl.SelectedMode == GameModeType.ZombieSurvival)
+            if (gl.SelectedMode == GameModeType.StoryCampaign)
+            {
+                if (_swatScoreText != null)
+                {
+                    _swatScoreText.text = $"CASH  ${gl.PlayerCash}";
+                    _swatScoreText.color = Palette.HealthGreen;
+                }
+                if (_hostileScoreText != null)
+                {
+                    int sec = StoryMissionManager.Instance != null ? StoryMissionManager.Instance.CurrentSector + 1 : 1;
+                    _hostileScoreText.text = $"SECTOR  {sec} / 4";
+                    _hostileScoreText.color = Palette.Accent;
+                }
+                if (_goalLabelText != null)
+                    _goalLabelText.text = "STORY MISSION  |  [B] FIELD SHOP  [R] RELOAD  [G] FRAG";
+                if (_storyShopBtnLabel != null)
+                    _storyShopBtnLabel.text = $"SHOP ${gl.PlayerCash}";
+                if (_storyShopCashText != null)
+                    _storyShopCashText.text = $"AVAILABLE CASH:  ${gl.PlayerCash}";
+            }
+            else if (gl.SelectedMode == GameModeType.ZombieSurvival)
             {
                 if (_swatScoreText != null)
                 {
@@ -600,6 +671,8 @@ namespace StrikeZone
             BuildCombatHud(root);
             BuildPauseMenu(root);
             BuildEndScreen(root);
+            BuildStoryShopOverlay(root);
+            BuildAdOverlay(root);
 
             var fadeImg = CreatePanel(root, "TransitionFade", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Palette.Shadow);
             fadeImg.raycastTarget = false;
@@ -637,10 +710,12 @@ namespace StrikeZone
             // === LEFT COLUMN: MATCH MODE, TEAM, TIMER, DIFFICULTY & 3 VISUAL ARENA MAP CARDS ===
             TMP_Text modeLbl = CreateText(card.rectTransform, "ModeLbl", "MODE", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
             SetRect(modeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-695f, 294f), new Vector2(120f, 30f));
-            var tdmBtn = CreateButton(card.rectTransform, "ModeTdmBtn", "TEAM MATCH (CS)", new Vector2(-470f, 294f), new Vector2(264f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.TeamDeathmatch; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
-            var zomBtn = CreateButton(card.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(-190f, 294f), new Vector2(264f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.ZombieSurvival; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
+            var tdmBtn = CreateButton(card.rectTransform, "ModeTdmBtn", "TEAM MATCH", new Vector2(-512f, 294f), new Vector2(172f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.TeamDeathmatch; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
+            var zomBtn = CreateButton(card.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(-332f, 294f), new Vector2(174f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.ZombieSurvival; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
+            var storyBtn = CreateButton(card.rectTransform, "ModeStoryBtn", "STORY CAMPAIGN", new Vector2(-150f, 294f), new Vector2(174f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.StoryCampaign; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
             _modeTdmBtnImg = tdmBtn.GetComponent<UnityEngine.UI.Image>();
             _modeZombieBtnImg = zomBtn.GetComponent<UnityEngine.UI.Image>();
+            _modeStoryBtnImg = storyBtn.GetComponent<UnityEngine.UI.Image>();
 
             TMP_Text sideLbl = CreateText(card.rectTransform, "SideLbl", "SIDE", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
             SetRect(sideLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-695f, 242f), new Vector2(120f, 30f));
@@ -854,6 +929,7 @@ namespace StrikeZone
             }
             if (_modeTdmBtnImg != null) _modeTdmBtnImg.color = _draftMode == GameModeType.TeamDeathmatch ? Palette.Accent : Palette.PanelMid;
             if (_modeZombieBtnImg != null) _modeZombieBtnImg.color = _draftMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.PanelMid;
+            if (_modeStoryBtnImg != null) _modeStoryBtnImg.color = _draftMode == GameModeType.StoryCampaign ? Palette.HealthGreen : Palette.PanelMid;
             if (_sideSwatBtnImg != null) _sideSwatBtnImg.color = _draftSide == TeamSide.Swat ? Palette.ArmorBlue : Palette.PanelMid;
             if (_sideHostileBtnImg != null) _sideHostileBtnImg.color = _draftSide == TeamSide.Hostile ? Palette.DangerRed : Palette.PanelMid;
             for (int i = 0; i < _diffBtnImgs.Length; i++)
@@ -885,17 +961,24 @@ namespace StrikeZone
             if (_armoryStatText != null)
             {
                 string diffDesc = _draftDifficulty switch { 0 => "EASY", 2 => "HARD", _ => "MEDIUM" };
-                string mapDesc = _draftMap switch { 1 => "DESERT WIDE", 2 => "MILITARY BASE (HUGE 220x220)", _ => "HANGAR DEPOT" };
-                string primDesc = _draftPrimary switch
-                {
-                    1 => "AK-47 (DMG 38 • AUTO)",
-                    2 => "SPECTRE SMG (SILENCED)",
-                    3 => "AWP SNIPER (3.4x SCOPE)",
-                    4 => "M870 SHOTGUN (8 PELLETS)",
-                    _ => "HK416 TACTICAL"
-                };
                 string secDesc = _draftSecondary == 1 ? "DESERT EAGLE" : "M1911";
-                _armoryStatText.text = $"READY [{diffDesc}]:  {mapDesc}   •   {primDesc}   +   {secDesc}   +   3 HE FRAGS";
+                if (_draftMode == GameModeType.StoryCampaign)
+                {
+                    _armoryStatText.text = $"STORY CAMPAIGN [{diffDesc}]:  GUIDED 4-SECTOR ROUTE  •  START WITH {secDesc} ONLY  •  BUY WEAPONS WITH CASH  •  ADS ENABLED";
+                }
+                else
+                {
+                    string mapDesc = _draftMap switch { 1 => "DESERT WIDE", 2 => "MILITARY BASE (HUGE 220x220)", _ => "HANGAR DEPOT" };
+                    string primDesc = _draftPrimary switch
+                    {
+                        1 => "AK-47 (DMG 38 • AUTO)",
+                        2 => "SPECTRE SMG (SILENCED)",
+                        3 => "AWP SNIPER (3.4x SCOPE)",
+                        4 => "M870 SHOTGUN (8 PELLETS)",
+                        _ => "HK416 TACTICAL"
+                    };
+                    _armoryStatText.text = $"READY [{diffDesc}]:  {mapDesc}   •   {primDesc}   +   {secDesc}   +   3 HE FRAGS";
+                }
             }
         }
 
@@ -912,10 +995,15 @@ namespace StrikeZone
             // Mobile Touch Root (placed behind top/bottom interactive HUD buttons)
             BuildMobileTouchOverlay(rt);
 
-            // Top-Left Instant Utility Button (Pause — 0ms response on touch down)
+            // Top-Left Instant Utility Button (Pause — 0ms response on touch down) + Story Field Shop button
             CreateInstantAnchoredButton(rt, "TopPauseBtn", "II PAUSE", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(96f, -48f), new Vector2(128f, 48f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.Pause(); });
+            var shopBtnImg = CreateInstantAnchoredButton(rt, "TopShopBtn", "SHOP $450", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(252f, -48f), new Vector2(156f, 48f), () => { AudioManager.Instance?.PlayUiClick(); SetStoryShopOpen(true); });
+            shopBtnImg.color = Palette.WeaponOlive;
+            _storyShopBtnObj = shopBtnImg.gameObject;
+            _storyShopBtnLabel = shopBtnImg.GetComponentInChildren<TMP_Text>();
+            _storyShopBtnObj.SetActive(false);
 
-            // Top Center Scoreboard
+            // Top Center Scoreboard + Story Objective Strip
             var topBar = CreatePanel(rt, "TopScoreboard", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(650f, 78f), Palette.PanelDark);
             topBar.rectTransform.pivot = new Vector2(0.5f, 1f);
             _swatScoreText = CreateText(topBar.rectTransform, "SwatScore", "SWAT  0", 23, Palette.ArmorBlue, TextAlignmentOptions.Left, FontStyles.Bold);
@@ -929,6 +1017,13 @@ namespace StrikeZone
 
             _goalLabelText = CreateText(topBar.rectTransform, "GoalLabel", "FIRST TO 15 KILLS  |  [B] BUY  [R] RELOAD  [ESC] PAUSE", 14, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Normal);
             SetRect(_goalLabelText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(600f, 22f));
+
+            var objBg = CreatePanel(rt, "StoryObjectiveBar", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -110f), new Vector2(650f, 34f), new Color(0.08f, 0.11f, 0.15f, 0.90f));
+            objBg.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _storyObjectiveObj = objBg.gameObject;
+            _storyObjectiveText = CreateText(objBg.rectTransform, "StoryObjectiveTxt", "OBJECTIVE: SECTOR 1", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_storyObjectiveText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _storyObjectiveObj.SetActive(false);
 
             // Bottom-Left Vitals (HP & Armor)
             var vitals = CreatePanel(rt, "VitalsPanel", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(32f, 28f), new Vector2(360f, 110f), Palette.PanelDark);
@@ -1056,11 +1151,20 @@ namespace StrikeZone
             SetRect(relTxt.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _reloadBarRoot.SetActive(false);
 
-            // Death Overlay
-            var deathBg = CreatePanel(rt, "DeathOverlay", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(540f, 92f), new Color(Palette.DangerRed.r, Palette.DangerRed.g, Palette.DangerRed.b, 0.35f));
+            // Death Overlay + Optional Rewarded Ad Instant Revive
+            var deathBg = CreatePanel(rt, "DeathOverlay", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(560f, 144f), new Color(Palette.DangerRed.r, Palette.DangerRed.g, Palette.DangerRed.b, 0.42f));
             _deathOverlayRoot = deathBg.gameObject;
-            _deathTimerText = CreateText(deathBg.rectTransform, "DeathTimer", "ELIMINATED — RESPAWNING", 26, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_deathTimerText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _deathTimerText = CreateText(deathBg.rectTransform, "DeathTimer", "ELIMINATED — RESPAWNING", 25, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_deathTimerText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(530f, 42f));
+            var adRevBtn = CreateButton(deathBg.rectTransform, "AdReviveBtn", "WATCH AD  —  INSTANT REVIVE", new Vector2(0f, -32f), new Vector2(360f, 44f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                AdManager.EnsureExists().ShowRewarded("INSTANT REVIVE + 50 ARMOR", () =>
+                {
+                    GameLoop.Instance?.Player?.ReviveInPlace();
+                });
+            });
+            SetButtonAccentColor(adRevBtn, Palette.Accent, Palette.Shadow);
             _deathOverlayRoot.SetActive(false);
 
             // Floating Popup
@@ -1245,10 +1349,232 @@ namespace StrikeZone
             _endLiveText = CreateText(card.rectTransform, "EndLiveInfo", "", 18, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Normal);
             SetRect(_endLiveText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -76f), new Vector2(680f, 40f));
 
-            CreateButton(card.rectTransform, "PlayAgainBtn", "DEPLOY AGAIN", new Vector2(-150f, -168f), new Vector2(260f, 54f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.RestartMatch(); });
-            CreateButton(card.rectTransform, "EndTitleBtn", "MAIN TITLE", new Vector2(150f, -168f), new Vector2(260f, 54f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ReturnToTitle(); });
+            CreateButton(card.rectTransform, "PlayAgainBtn", "DEPLOY AGAIN", new Vector2(-210f, -168f), new Vector2(210f, 54f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.RestartMatch(); });
+            var bonusAdBtn = CreateButton(card.rectTransform, "EndRewardAdBtn", "WATCH AD +$300", new Vector2(0f, -168f), new Vector2(180f, 54f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                AdManager.EnsureExists().ShowRewarded("+$300 BONUS CASH", () =>
+                {
+                    GameLoop.Instance?.AddStoryCash(300, "+$300 AD BONUS!");
+                    RefreshScoresAndCash();
+                    if (_endLiveText != null) _endLiveText.text = "AD REWARD CLAIMED (+$300 CASH)!";
+                });
+            });
+            SetButtonAccentColor(bonusAdBtn, Palette.Accent, Palette.Shadow);
+            var bonusAdTxt = bonusAdBtn.GetComponentInChildren<TMP_Text>();
+            if (bonusAdTxt != null) bonusAdTxt.fontSize = 15;
+            CreateButton(card.rectTransform, "EndTitleBtn", "MAIN TITLE", new Vector2(210f, -168f), new Vector2(210f, 54f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ReturnToTitle(); });
 
             _endPanel.SetActive(false);
+        }
+
+        private void BuildStoryShopOverlay(RectTransform root)
+        {
+            var bg = CreatePanel(root, "StoryShopPanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0.80f));
+            _storyShopPanel = bg.gameObject;
+
+            var card = CreatePanel(bg.rectTransform, "StoryShopCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1060f, 640f), Palette.PanelDark);
+            CreatePanel(card.rectTransform, "ShopAccentTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
+
+            TMP_Text header = CreateText(card.rectTransform, "ShopTitle", "STORY FIELD ARMORY  —  BUY WEAPONS WITH CASH", 30, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(header.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(980f, 42f));
+
+            _storyShopCashText = CreateText(card.rectTransform, "ShopCash", "AVAILABLE CASH:  $450", 24, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_storyShopCashText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(600f, 32f));
+
+            _storyShopStatusText = CreateText(card.rectTransform, "ShopStatus", "START WITH PISTOL — EARN CASH BY CLEARING SECTORS", 16, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_storyShopStatusText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -118f), new Vector2(900f, 26f));
+
+            (string id, string label)[] items = {
+                ("smg_mp", "SPECTRE SMG (SILENCED)   —   $500"),
+                ("shotgun_m870", "M870 SHOTGUN (8 PELLETS)   —   $650"),
+                ("hk416", "HK416 TACTICAL RIFLE   —   $850"),
+                ("ak_heavy", "VANGUARD AK-47 RIFLE   —   $1000"),
+                ("awp_sniper", "PHANTOM AWP SNIPER   —   $1350"),
+                ("deagle_gold", "GOLDEN DESERT EAGLE   —   $450"),
+                ("armor_med", "FULL KEVLAR + MEDKIT   —   $250"),
+                ("ammo_frag", "FULL AMMO + FRAGS   —   $200")
+            };
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                string itemId = items[i].id;
+                int col = i % 2;
+                int row = i / 2;
+                Vector2 pos = new Vector2(col == 0 ? -245f : 245f, 118f - row * 74f);
+                CreateButton(card.rectTransform, $"ShopItem_{itemId}", items[i].label, pos, new Vector2(465f, 58f), () =>
+                {
+                    if (GameLoop.Instance != null && GameLoop.Instance.TryPurchaseStoryItem(itemId, out string msg))
+                    {
+                        if (_storyShopStatusText != null)
+                        {
+                            _storyShopStatusText.text = msg;
+                            _storyShopStatusText.color = Palette.HealthGreen;
+                        }
+                        RefreshScoresAndCash();
+                    }
+                    else if (_storyShopStatusText != null)
+                    {
+                        AudioManager.Instance?.PlayDryFire();
+                        _storyShopStatusText.text = "NOT ENOUGH CASH! CLEAR MORE ENEMIES OR WATCH AD";
+                        _storyShopStatusText.color = Palette.DangerRed;
+                    }
+                });
+            }
+
+            var adBtn = CreateButton(card.rectTransform, "ShopWatchAdBtn", "WATCH AD   (+$350 CASH)", new Vector2(-245f, -242f), new Vector2(420f, 58f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                AdManager.EnsureExists().ShowRewarded("+$350 FIELD CASH", () =>
+                {
+                    GameLoop.Instance?.AddStoryCash(350, "+$350 AD REWARD!");
+                    RefreshScoresAndCash();
+                    if (_storyShopStatusText != null)
+                    {
+                        _storyShopStatusText.text = "CLAIMED +$350 CASH FROM REWARDED AD!";
+                        _storyShopStatusText.color = Palette.Accent;
+                    }
+                });
+            });
+            SetButtonAccentColor(adBtn, Palette.Accent, Palette.Shadow);
+
+            var resumeBtn = CreateButton(card.rectTransform, "ShopCloseBtn", "RESUME MISSION", new Vector2(245f, -242f), new Vector2(420f, 58f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                SetStoryShopOpen(false);
+            });
+            SetButtonAccentColor(resumeBtn, Palette.HealthGreen, Palette.Shadow);
+
+            _storyShopPanel.SetActive(false);
+        }
+
+        private void SetStoryShopOpen(bool open)
+        {
+            if (_storyShopPanel == null) return;
+            _storyShopPanel.SetActive(open);
+            IsModalOverlayOpen = open || (_adOverlayPanel != null && _adOverlayPanel.activeSelf);
+            Time.timeScale = IsModalOverlayOpen ? 0f : 1f;
+            if (open) RefreshScoresAndCash();
+            GameLoop.Instance?.Player?.SyncCursorState();
+        }
+
+        private void BuildAdOverlay(RectTransform root)
+        {
+            var bg = CreatePanel(root, "AdOverlayPanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.03f, 0.04f, 0.06f, 0.94f));
+            _adOverlayPanel = bg.gameObject;
+
+            var card = CreatePanel(bg.rectTransform, "AdCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(720f, 430f), Palette.PanelDark);
+            CreatePanel(card.rectTransform, "AdAccent", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
+
+            _adKindText = CreateText(card.rectTransform, "AdKind", "SPONSORED REWARDED AD", 26, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_adKindText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -46f), new Vector2(660f, 40f));
+
+            _adDescText = CreateText(card.rectTransform, "AdDesc", "STRIKE ZONE PARTNER AD PREVIEW\nREWARD: +$350 CASH", 20, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_adDescText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 45f), new Vector2(640f, 90f));
+
+            _adCountdownText = CreateText(card.rectTransform, "AdTimer", "REWARD IN 4.0s...", 18, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_adCountdownText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -25f), new Vector2(560f, 30f));
+
+            var barBg = CreatePanel(card.rectTransform, "AdBarBg", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -64f), new Vector2(540f, 20f), Palette.PanelMid);
+            _adProgressFill = CreateFilledBar(barBg.rectTransform, "AdBarFill", Palette.Accent);
+            _adProgressFill.fillAmount = 0f;
+
+            _adCloseBtn = CreateButton(card.rectTransform, "AdCloseBtn", "PLEASE WAIT...", new Vector2(0f, -144f), new Vector2(340f, 56f), CloseAdOverlay);
+            _adCloseBtnLabel = _adCloseBtn.GetComponentInChildren<TMP_Text>();
+
+            _adOverlayPanel.SetActive(false);
+        }
+
+        private void OnAdRequested(AdKind kind, string rewardLabel, float duration, System.Action<bool> callback)
+        {
+            if (_adOverlayPanel == null)
+            {
+                callback?.Invoke(true);
+                return;
+            }
+            _activeAdCallback = callback;
+            _adRewardReady = false;
+            _adOverlayPanel.SetActive(true);
+            IsModalOverlayOpen = true;
+            Time.timeScale = 0f;
+            if (_adCloseBtn != null) SetButtonAccentColor(_adCloseBtn, Palette.PanelMid, Palette.TextLight);
+            if (_adCloseBtnLabel != null) _adCloseBtnLabel.outlineWidth = 0.16f;
+            GameLoop.Instance?.Player?.SyncCursorState();
+
+            if (_adKindText != null)
+                _adKindText.text = kind == AdKind.Rewarded ? "REWARDED VIDEO AD  •  SPONSORED" : "SPONSORED INTERSTITIAL AD";
+            if (_adDescText != null)
+                _adDescText.text = $"{AdManager.Instance?.ConfiguredPlacementSummary}\n{rewardLabel}";
+            StartCoroutine(RunAdCountdownRoutine(kind, duration));
+        }
+
+        private IEnumerator RunAdCountdownRoutine(AdKind kind, float duration)
+        {
+            float elapsed = 0f;
+            if (_adCloseBtn != null) _adCloseBtn.interactable = false;
+            while (elapsed < duration && _adOverlayPanel != null && _adOverlayPanel.activeSelf)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float p = Mathf.Clamp01(elapsed / Mathf.Max(0.1f, duration));
+                if (_adProgressFill != null) _adProgressFill.fillAmount = p;
+                float rem = Mathf.Max(0f, duration - elapsed);
+                if (_adCountdownText != null)
+                    _adCountdownText.text = kind == AdKind.Rewarded ? $"REWARD UNLOCKS IN {rem:F1}s" : $"CONTINUE IN {rem:F1}s";
+
+                if (kind == AdKind.Interstitial && elapsed >= 1.5f && _adCloseBtn != null && !_adCloseBtn.interactable)
+                {
+                    _adCloseBtn.interactable = true;
+                    if (_adCloseBtnLabel != null) _adCloseBtnLabel.text = "SKIP AD";
+                }
+                else if (!_adCloseBtn.interactable && _adCloseBtnLabel != null)
+                {
+                    _adCloseBtnLabel.text = $"WAIT ({Mathf.CeilToInt(rem)}s)";
+                }
+                yield return null;
+            }
+
+            _adRewardReady = true;
+            if (_adProgressFill != null) _adProgressFill.fillAmount = 1f;
+            if (_adCountdownText != null) _adCountdownText.text = kind == AdKind.Rewarded ? "REWARD READY!" : "AD COMPLETE";
+            if (_adCloseBtn != null)
+            {
+                _adCloseBtn.interactable = true;
+                SetButtonAccentColor(_adCloseBtn, Palette.HealthGreen, Palette.Shadow);
+            }
+            if (_adCloseBtnLabel != null)
+                _adCloseBtnLabel.text = kind == AdKind.Rewarded ? "CLAIM REWARD" : "CONTINUE";
+        }
+
+        private static void SetButtonAccentColor(UnityEngine.UI.Button btn, Color bgCol, Color textCol)
+        {
+            if (btn == null) return;
+            var img = btn.GetComponent<UnityEngine.UI.Image>();
+            if (img != null) img.color = bgCol;
+            var cols = btn.colors;
+            cols.normalColor = bgCol;
+            cols.highlightedColor = bgCol * 1.12f;
+            cols.pressedColor = bgCol * 0.85f;
+            cols.selectedColor = bgCol;
+            btn.colors = cols;
+            var lbl = btn.GetComponentInChildren<TMP_Text>();
+            if (lbl != null)
+            {
+                lbl.color = textCol;
+                lbl.outlineWidth = textCol == Palette.Shadow ? 0f : 0.16f;
+            }
+        }
+
+        private void CloseAdOverlay()
+        {
+            if (_adOverlayPanel != null) _adOverlayPanel.SetActive(false);
+            bool completed = _adRewardReady;
+            var cb = _activeAdCallback;
+            _activeAdCallback = null;
+            IsModalOverlayOpen = _storyShopPanel != null && _storyShopPanel.activeSelf;
+            if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
+                Time.timeScale = 1f;
+            GameLoop.Instance?.Player?.SyncCursorState();
+            cb?.Invoke(completed);
         }
 
         private UnityEngine.UI.Image CreatePanel(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 size, Color color)

@@ -41,6 +41,8 @@ namespace StrikeZone
         public bool IsDead { get; private set; }
         public int Health { get; private set; }
         public int MaxHealth => maxHealth;
+        public bool DisableRespawn { get; set; }
+        public bool HoldInStandby { get; set; }
 
         private NavMeshAgent _agent;
         private Animator _animator;
@@ -315,7 +317,7 @@ namespace StrikeZone
                 return;
             }
 
-            if (GameLoop.Instance.State != GameState.Playing)
+            if (GameLoop.Instance.State != GameState.Playing || HoldInStandby)
             {
                 if (_agent.isOnNavMesh && !_agent.isStopped) _agent.isStopped = true;
                 return;
@@ -323,6 +325,7 @@ namespace StrikeZone
 
             if (IsDead)
             {
+                if (DisableRespawn) return;
                 _respawnTimer -= Time.deltaTime;
                 if (_respawnTimer <= 0f)
                     Respawn();
