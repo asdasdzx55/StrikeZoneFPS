@@ -29,8 +29,11 @@ namespace StrikeZone
             avatarTemp.AddComponent<NetworkObject>();
             var netTr = avatarTemp.AddComponent<NetworkTransform>();
             netTr.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
-            netTr.UseHalfFloatPrecision = true;
+            netTr.UseHalfFloatPrecision = false;
+            netTr.UseUnreliableDeltas = true;
             netTr.Interpolate = true;
+            netTr.PositionThreshold = 0.001f;
+            netTr.RotAngleThreshold = 0.25f;
 
             var avatarComp = avatarTemp.AddComponent<NetworkPlayerAvatar>();
             var hpBar = avatarTemp.AddComponent<BotHealthBar>();
@@ -50,7 +53,14 @@ namespace StrikeZone
                 foreach (var hb in soldierModel.GetComponentsInChildren<Hitbox>(true))
                     Object.DestroyImmediate(hb);
                 charAnim = soldierModel.GetComponentInChildren<Animator>(true);
+                if (charAnim != null)
+                {
+                    charAnim.applyRootMotion = false;
+                    charAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                }
                 tintRenderers = soldierModel.GetComponentsInChildren<Renderer>(true);
+                foreach (var smr in soldierModel.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    smr.updateWhenOffscreen = true;
             }
 
             GameObject rifleProp = null;

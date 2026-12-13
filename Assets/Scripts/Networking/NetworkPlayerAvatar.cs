@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 
 namespace StrikeZone
@@ -34,10 +35,17 @@ namespace StrikeZone
 
         private static readonly int SpeedParam = Animator.StringToHash("Speed");
         private Vector3 _lastPos;
+        private float _smoothedAnimSpeed;
         private string _lastSentWeaponId = "";
         private float _hostRespawnAt;
         private bool _hostPendingRespawn;
         private bool _lastRemoteVisible;
+        private NetworkTransform _netTransform;
+
+        private void Awake()
+        {
+            _netTransform = GetComponent<NetworkTransform>();
+        }
 
         public static bool TryGetByClientId(ulong clientId, out NetworkPlayerAvatar avatar)
         {
@@ -87,11 +95,25 @@ namespace StrikeZone
         private void RefreshRemoteVisibility(bool force = false)
         {
             if (IsOwner) return;
-            bool matchLive = NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.NetMatchPhase.Value == 1;
+            bool matchLive = (NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.NetMatchPhase.Value == 1)
+                || (GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing);
             bool show = matchLive && !NetIsDead.Value;
             if (!force && show == _lastRemoteVisible) return;
             _lastRemoteVisible = show;
             SetRemoteVisualsActive(show);
+        }
+
+        public static void RefreshAllRemoteIndicators()
+        {
+            for (int i = 0; i < AllAvatars.Count; i++)
+            {
+                NetworkPlayerAvatar av = AllAvatars[i];
+                if (av == null || av.IsOwner) continue;
+                av.RefreshTeamColor();
+                av.overheadHealthBar?.SetTeamColor((TeamSide)av.NetTeam.Value);
+                av.RefreshRemoteVisibility(force: true);
+                av.RefreshRemoteHealthBar();
+            }
         }
 
         public void SyncPositionAndLoadoutImmediate()
@@ -100,7 +122,10 @@ namespace StrikeZone
             PlayerFPSController player = GameLoop.Instance != null ? GameLoop.Instance.Player : null;
             if (player != null)
             {
-                transform.SetPositionAndRotation(player.transform.position, player.transform.rotation);
+                if (_netTransform != null && _netTransform.CanCommitToTransform)
+                    _netTransform.Teleport(player.transform.position, player.transform.rotation, Vector3.one);
+                else
+                    transform.SetPositionAndRotation(player.transform.position, player.transform.rotation);
                 string wId = player.Arsenal?.ActiveWeapon?.id ?? "m1911";
                 if (wId != _lastSentWeaponId)
                 {
@@ -225,27 +250,15 @@ namespace StrikeZone
         {
             if (!IsSpawned) return;
 
-            if (IsOwner)
-            {
-                PlayerFPSController player = GameLoop.Instance != null ? GameLoop.Instance.Player : null;
-                if (player != null)
-                {
-                    transform.SetPositionAndRotation(player.transform.position, player.transform.rotation);
-                    string wId = player.Arsenal?.ActiveWeapon?.id ?? "m1911";
-                    if (wId != _lastSentWeaponId)
-                    {
-                        _lastSentWeaponId = wId;
-                        UpdateWeaponServerRpc(new FixedString32Bytes(wId));
-                    }
-                }
-            }
-            else
+            if (!IsOwner)
             {
                 RefreshRemoteVisibility();
-                float speed = (transform.position - _lastPos).magnitude / Mathf.Max(0.001f, Time.deltaTime);
+                float dist = (transform.position - _lastPos).magnitude;
                 _lastPos = transform.position;
+                float rawSpeed = (dist > 3.5f || Time.deltaTime <= 0.0001f) ? 0f : (dist / Time.deltaTime);
+                _smoothedAnimSpeed = Mathf.Lerp(_smoothedAnimSpeed, Mathf.Clamp(rawSpeed, 0f, 6.2f), Time.deltaTime * 11f);
                 if (animator != null && animator.enabled)
-                    animator.SetFloat(SpeedParam, NetIsDead.Value ? 0f : Mathf.Clamp(speed, 0f, 6f), 0.1f, Time.deltaTime);
+                    animator.SetFloat(SpeedParam, NetIsDead.Value ? 0f : _smoothedAnimSpeed);
             }
 
             if (IsServer && _hostPendingRespawn && Time.time >= _hostRespawnAt)
@@ -255,6 +268,27 @@ namespace StrikeZone
                 NetHealth.Value = 100;
                 NetArmor.Value = 25;
                 TriggerOwnerRespawnRpc();
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (!IsSpawned || !IsOwner) return;
+            PlayerFPSController player = GameLoop.Instance != null ? GameLoop.Instance.Player : null;
+            if (player != null)
+            {
+                float jump = Vector3.SqrMagnitude(transform.position - player.transform.position);
+                if (jump > 16f && _netTransform != null && _netTransform.CanCommitToTransform)
+                    _netTransform.Teleport(player.transform.position, player.transform.rotation, Vector3.one);
+                else
+                    transform.SetPositionAndRotation(player.transform.position, player.transform.rotation);
+
+                string wId = player.Arsenal?.ActiveWeapon?.id ?? "m1911";
+                if (wId != _lastSentWeaponId)
+                {
+                    _lastSentWeaponId = wId;
+                    UpdateWeaponServerRpc(new FixedString32Bytes(wId));
+                }
             }
         }
 
@@ -381,12 +415,16 @@ namespace StrikeZone
             }
         }
 
-        private void OnTeamChanged(int _, int __)
+        private void OnTeamChanged(int _, int nextTeam)
         {
-            if (!IsOwner)
+            if (IsOwner)
+            {
+                GameLoop.Instance?.ApplyOnlineAssignedTeam((TeamSide)nextTeam);
+            }
+            else
             {
                 RefreshTeamColor();
-                overheadHealthBar?.Initialize((TeamSide)NetTeam.Value);
+                overheadHealthBar?.SetTeamColor((TeamSide)nextTeam);
                 RefreshRemoteHealthBar();
             }
         }

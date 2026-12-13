@@ -127,4 +127,12 @@ Verified across **two independent Win64 standalone processes** (`StrikeZoneFPS.e
   [14:30:22.408] [host]   MATCH_STATE bots=0 avatars=2 remoteVisible=True remotePos=(-9.00, 0.08, 14.50) swatScore=0 hostileScore=0 hostHp=80
   [14:30:21.998] [client] MATCH_STATE enteredMatch=True bots=0 avatars=2 hostVisible=True hostPos=(0.00, 0.10, -16.26) hostNetHp=80
   ```
+- **Follow-up v21.4 Continuous Movement & Team-Color Verification (`VerifySyncBug` `HOST_EXIT=0 CLIENT_EXIT=0` in `21.1s`, both starting default `Swat` -> auto-split `Swat` vs `Hostile`):**
+  ```text
+  [host]   BEFORE_MOVE localPlayerPos=(0.77, 0.10, -15.50) | ClientAvatar pos=(-9.00, 0.08, 14.50) team=Hostile visActive=True
+  [host]   AFTER_MOVE  localPlayerPos=(5.19, 0.08, -6.66)  | ClientAvatar pos=(-4.59, 0.08, 5.69)  team=Hostile visActive=True
+  [client] BEFORE_MOVE localPlayerPos=(-9.00, 0.08, 14.50) | HostAvatar   pos=(0.77, 0.10, -15.48) team=Swat    visActive=True
+  [client] AFTER_MOVE  localPlayerPos=(-4.59, 0.08, 5.68)  | HostAvatar   pos=(5.19, 0.08, -6.67)  team=Swat    visActive=True
+  ```
+  - Visual inspection (`host_sync.png` & `client_sync.png`) confirmed both peers visible, positioned within `0.01m`, facing properly, with relative **RED** enemy health bars (`BotHealthBar.SetTeamColor` relative to `GameLoop.PlayerTeam`).
 - *(All temporary verification harnesses and logs deleted cleanly after verification.)*

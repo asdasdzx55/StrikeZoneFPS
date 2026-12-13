@@ -417,6 +417,8 @@ namespace StrikeZone
                         }
                     }
                 }
+                NetworkPlayerAvatar.LocalAvatar?.SyncPositionAndLoadoutImmediate();
+                NetworkPlayerAvatar.RefreshAllRemoteIndicators();
                 ScoresChanged?.Invoke();
             }
         }
@@ -461,6 +463,8 @@ namespace StrikeZone
             KillFeed.Clear();
 
             ConfigureSceneForOnlineMatch(botCount);
+            NetworkPlayerAvatar.LocalAvatar?.SyncPositionAndLoadoutImmediate();
+            NetworkPlayerAvatar.RefreshAllRemoteIndicators();
             SetState(GameState.Playing);
             ScoresChanged?.Invoke();
 

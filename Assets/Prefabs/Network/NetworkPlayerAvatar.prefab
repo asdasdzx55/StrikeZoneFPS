@@ -78,7 +78,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 7581166459372540835, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -230,7 +230,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -552163056526572754, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -402,7 +402,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 2296726000088533568, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -573,7 +573,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 5815772597735074322, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -777,7 +777,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 54654066860390227, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -951,7 +951,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 2143112947906737094, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -1156,7 +1156,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 2151548567773735422, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -1296,7 +1296,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 7933268087418767991, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -1507,7 +1507,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 8760309233264177686, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -1647,7 +1647,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -7384902768215682621, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -1883,7 +1883,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -239794925122005915, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -2203,7 +2203,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -133382677723654020, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -2375,7 +2375,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 6024071490288129684, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -2643,7 +2643,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -2816701746264865632, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -2816,7 +2816,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 3134996899504939592, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -3024,7 +3024,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -64823575324282114, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -3195,7 +3195,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -6345654518619866418, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -3489,7 +3489,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -6183736828742651857, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -3661,7 +3661,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -1612468896917806498, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -3801,7 +3801,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -3025486561726377715, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -3973,7 +3973,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -7529312659990351522, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -4248,7 +4248,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -3964527404340779628, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -4420,7 +4420,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 4608330632721586221, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -4623,7 +4623,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -3924251020594473303, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -4808,7 +4808,7 @@ MonoBehaviour:
   ScaleMaxInterpolationTime: 0.1
   AuthorityMode: 1
   TickSyncChildren: 0
-  UseUnreliableDeltas: 0
+  UseUnreliableDeltas: 1
   SyncPositionX: 1
   SyncPositionY: 1
   SyncPositionZ: 1
@@ -4819,11 +4819,11 @@ MonoBehaviour:
   SyncScaleY: 1
   SyncScaleZ: 1
   PositionThreshold: 0.001
-  RotAngleThreshold: 0.01
+  RotAngleThreshold: 0.25
   ScaleThreshold: 0.01
   UseQuaternionSynchronization: 0
   UseQuaternionCompression: 0
-  UseHalfFloatPrecision: 1
+  UseHalfFloatPrecision: 0
   InLocalSpace: 0
   SwitchTransformSpaceWhenParented: 0
   Interpolate: 1
@@ -5106,7 +5106,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 810802725604323176, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -5246,7 +5246,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 2618705633364259585, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -5386,7 +5386,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -4073492394936970550, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -5654,7 +5654,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -2860669397813258145, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -5907,7 +5907,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 5362418405407176908, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -6079,7 +6079,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -6269536038165639423, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -6283,7 +6283,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 8420168820892491022, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -6425,7 +6425,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -7498867583649215276, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -6693,7 +6693,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 5415661875233078762, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -6898,7 +6898,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -3648365401900140099, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -7038,7 +7038,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 5618409687344478088, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -7178,7 +7178,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -885271501729605354, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -7350,7 +7350,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -7548343891463811835, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -7490,7 +7490,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -3041846118577649249, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:
@@ -7631,7 +7631,7 @@ SkinnedMeshRenderer:
   m_SortingOrder: 0
   serializedVersion: 2
   m_Quality: 0
-  m_UpdateWhenOffscreen: 0
+  m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -2459349039421122376, guid: 6b00d3c357b2cd944a22c7c98ae349f3, type: 3}
   m_Bones:

@@ -68,7 +68,11 @@ namespace StrikeZone
         public void SetTeamColor(TeamSide team, bool isBoss = false)
         {
             if (_fillImg != null)
-                _fillImg.color = isBoss ? Palette.BossCrimson : (team == TeamSide.Hostile ? Palette.DangerRed : (team == TeamSide.Zombie ? Palette.ZombieSkin : Palette.HealthGreen));
+            {
+                TeamSide localTeam = GameLoop.Instance != null ? GameLoop.Instance.PlayerTeam : TeamSide.Swat;
+                bool isFriendly = team != TeamSide.Zombie && team == localTeam;
+                _fillImg.color = isBoss ? Palette.BossCrimson : (team == TeamSide.Zombie ? Palette.ZombieSkin : (isFriendly ? Palette.HealthGreen : Palette.DangerRed));
+            }
             if (_canvas != null)
             {
                 _canvas.transform.localPosition = new Vector3(0f, isBoss ? 2.45f : 2.12f, 0f);
