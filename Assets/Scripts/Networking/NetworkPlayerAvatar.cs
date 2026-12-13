@@ -37,6 +37,7 @@ namespace StrikeZone
         private string _lastSentWeaponId = "";
         private float _hostRespawnAt;
         private bool _hostPendingRespawn;
+        private bool _lastRemoteVisible;
 
         public static bool TryGetByClientId(ulong clientId, out NetworkPlayerAvatar avatar)
         {
@@ -76,10 +77,36 @@ namespace StrikeZone
             }
             else
             {
-                SetRemoteVisualsActive(true);
+                RefreshRemoteVisibility(force: true);
                 RefreshTeamColor();
                 overheadHealthBar?.Initialize((TeamSide)NetTeam.Value);
                 RefreshRemoteHealthBar();
+            }
+        }
+
+        private void RefreshRemoteVisibility(bool force = false)
+        {
+            if (IsOwner) return;
+            bool matchLive = NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.NetMatchPhase.Value == 1;
+            bool show = matchLive && !NetIsDead.Value;
+            if (!force && show == _lastRemoteVisible) return;
+            _lastRemoteVisible = show;
+            SetRemoteVisualsActive(show);
+        }
+
+        public void SyncPositionAndLoadoutImmediate()
+        {
+            if (!IsOwner) return;
+            PlayerFPSController player = GameLoop.Instance != null ? GameLoop.Instance.Player : null;
+            if (player != null)
+            {
+                transform.SetPositionAndRotation(player.transform.position, player.transform.rotation);
+                string wId = player.Arsenal?.ActiveWeapon?.id ?? "m1911";
+                if (wId != _lastSentWeaponId)
+                {
+                    _lastSentWeaponId = wId;
+                    if (IsSpawned) UpdateWeaponServerRpc(new FixedString32Bytes(wId));
+                }
             }
         }
 
@@ -96,7 +123,12 @@ namespace StrikeZone
         private void SetRemoteVisualsActive(bool active)
         {
             if (visualRoot != null) visualRoot.SetActive(active);
-            if (overheadHealthBar != null) overheadHealthBar.gameObject.SetActive(active);
+            if (overheadHealthBar != null)
+            {
+                if (overheadHealthBar.gameObject != gameObject)
+                    overheadHealthBar.gameObject.SetActive(active);
+                overheadHealthBar.SetHealthRatio(Mathf.Clamp01(NetHealth.Value / 100f), active && !NetIsDead.Value && NetHealth.Value > 0);
+            }
             if (hitboxColliders != null)
             {
                 for (int i = 0; i < hitboxColliders.Length; i++)
@@ -150,6 +182,7 @@ namespace StrikeZone
             }
             else
             {
+                RefreshRemoteVisibility();
                 float speed = (transform.position - _lastPos).magnitude / Mathf.Max(0.001f, Time.deltaTime);
                 _lastPos = transform.position;
                 if (animator != null && animator.enabled)
@@ -196,6 +229,7 @@ namespace StrikeZone
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         public void RequestHitPlayerServerRpc(ulong targetClientId, int damage, bool headshot, Vector3 hitPoint, Vector3 hitNormal, FixedString32Bytes weaponName)
         {
+            if (NetworkMatchSync.Instance == null || NetworkMatchSync.Instance.NetMatchPhase.Value != 1) return;
             if (NetIsDead.Value) return;
             if (!TryGetByClientId(targetClientId, out NetworkPlayerAvatar target) || target == null || target.NetIsDead.Value) return;
 
@@ -262,7 +296,8 @@ namespace StrikeZone
 
         public void ApplyExternalDamageOnServer(int amount, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, string weaponName)
         {
-            if (!IsServer || NetIsDead.Value || SoldierBot.AreAllied(attackerTeam, (TeamSide)NetTeam.Value)) return;
+            if (!IsServer || NetworkMatchSync.Instance == null || NetworkMatchSync.Instance.NetMatchPhase.Value != 1) return;
+            if (NetIsDead.Value || SoldierBot.AreAllied(attackerTeam, (TeamSide)NetTeam.Value)) return;
             int curArmor = NetArmor.Value;
             int absorb = Mathf.Min(curArmor, Mathf.RoundToInt(amount * 0.35f));
             NetArmor.Value = curArmor - absorb;
@@ -305,15 +340,7 @@ namespace StrikeZone
         private void OnDeadChanged(bool _, bool isDead)
         {
             if (!IsOwner)
-            {
-                if (visualRoot != null) visualRoot.SetActive(!isDead);
-                if (overheadHealthBar != null) overheadHealthBar.gameObject.SetActive(!isDead);
-                if (hitboxColliders != null)
-                {
-                    for (int i = 0; i < hitboxColliders.Length; i++)
-                        if (hitboxColliders[i] != null) hitboxColliders[i].enabled = !isDead;
-                }
-            }
+                RefreshRemoteVisibility(force: true);
         }
 
         private void RefreshTeamColor()

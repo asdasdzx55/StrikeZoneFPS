@@ -127,6 +127,10 @@ namespace StrikeZone
             UnityTransport utp = rootTemp.AddComponent<UnityTransport>();
             utp.UseWebSockets = true;
             utp.UseEncryption = true;
+            utp.HeartbeatTimeoutMS = 1500;
+            utp.ConnectTimeoutMS = 2000;
+            utp.MaxConnectAttempts = 30;
+            utp.DisconnectTimeoutMS = 45000;
             NetworkManager nm = rootTemp.AddComponent<NetworkManager>();
             nm.NetworkConfig = new NetworkConfig
             {
@@ -135,7 +139,8 @@ namespace StrikeZone
                 TickRate = 30,
                 EnableSceneManagement = true,
                 ForceSamePrefabs = true,
-                AutoSpawnPlayerPrefabClientSide = true
+                AutoSpawnPlayerPrefabClientSide = true,
+                LoadSceneTimeOut = 60
             };
             nm.NetworkConfig.Prefabs.NetworkPrefabsLists.Add(prefabsList);
 

@@ -163,9 +163,9 @@
 
 ## 6. حالة البناء والتحقق الحالية (Verified Build Status — v21)
 
-- **Cross-Process Online Verification (Host + Client Relay WSS):** ناجح بالكامل بين نسختين منفصلتين (`HOST_EXIT=0 CLIENT_EXIT=0` خلال `21.2s` بكود `CN7QTH`، مزامنة 2 Avatars، RPC counter = `7`، وتطبيق ضرر وتحديث النقاط بين العميل والمضيف؛ التفاصيل الكاملة في [`NETWORKING.md`](file:///C:/Users/ghfra/Downloads/%D9%84%D8%B9%D8%A8%D8%A9%20%D8%AD%D8%B1%D8%A8/StrikeZoneFPS/NETWORKING.md)).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=543031544`) + اختبار تشغيل سريع ناجح.
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18`, الحجم `228.0 MB` / `239,040,500` bytes).
+- **Cross-Process Online Verification (Host + Client Relay WSS):** ناجح بالكامل بين نسختين منفصلتين (`HOST_EXIT=0 CLIENT_EXIT=0` خلال `17.1s` بكود `KQMB7T`، عمل حقل الكتابة `caretOk=True, typed='AB7'`، إخفاء اللاعب الشبح في اللوبي `lobbyGhostHidden=True`، دخول الطرفين للمباراة بـ `0` بوتات، وظهور الطرفين `remoteVisible=True` / `hostVisible=True` مع تطابق الصحة `80`; التفاصيل الكاملة في [`NETWORKING.md`](file:///C:/Users/ghfra/Downloads/%D9%84%D8%B9%D8%A8%D8%A9%20%D8%AD%D8%B1%D8%A8/StrikeZoneFPS/NETWORKING.md)).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=543036152`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18`, الحجم `228.0 MB` / `239,045,879` bytes).
 - **Google Drive Sync:** يتم التحديث في مكانه بنفس الرابط لـ ID `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q`.
 
 ---

@@ -147,7 +147,7 @@ namespace StrikeZone
                     titleOrbitCamera.transform.RotateAround(Vector3.zero, Vector3.up, 5.2f * Time.unscaledDeltaTime);
                     titleOrbitCamera.transform.LookAt(new Vector3(0f, 1.5f, 0f));
                 }
-                if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+                if (kb != null && !TacticalHUD.IsAnyInputFieldFocused && !TacticalHUD.IsOnOnlineTab && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
                 {
                     AudioManager.Instance?.PlayUiClick();
                     GameLoop.Instance.StartRun();

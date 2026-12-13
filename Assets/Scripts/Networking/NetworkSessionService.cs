@@ -267,10 +267,14 @@ namespace StrikeZone
 
             string targetScene = GameLoop.MapSceneNames[Mathf.Clamp(OnlineMapIndex, 0, GameLoop.MapSceneNames.Length - 1)];
             if (NetworkMatchSync.Instance != null)
+            {
                 NetworkMatchSync.Instance.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount);
+                NetworkMatchSync.Instance.NetMatchPhase.Value = 0;
+            }
 
             if (NetworkManager.Singleton.SceneManager != null)
             {
+                NetworkManager.Singleton.NetworkConfig.LoadSceneTimeOut = 60;
                 NetworkManager.Singleton.SceneManager.OnLoadEventCompleted -= HandleSceneLoadCompleted;
                 NetworkManager.Singleton.SceneManager.OnLoadEventCompleted += HandleSceneLoadCompleted;
                 _pendingMatchStartOnSceneLoad = true;
@@ -324,8 +328,9 @@ namespace StrikeZone
         {
             if (NetworkManager.Singleton != null && !NetworkManager.Singleton.IsServer && clientId == NetworkManager.Singleton.LocalClientId)
             {
+                string reason = NetworkManager.Singleton.DisconnectReason;
                 JoinCode = "";
-                SetStatus("DISCONNECTED FROM HOST");
+                SetStatus(string.IsNullOrEmpty(reason) ? "DISCONNECTED FROM HOST" : $"DISCONNECTED: {reason}");
                 if (GameLoop.Instance != null && GameLoop.Instance.State != GameState.Title)
                     GameLoop.Instance.ReturnToTitle();
             }
@@ -378,6 +383,10 @@ namespace StrikeZone
             {
                 utp.UseWebSockets = useWebSockets;
                 utp.UseEncryption = true;
+                utp.HeartbeatTimeoutMS = 1500;
+                utp.ConnectTimeoutMS = 2000;
+                utp.MaxConnectAttempts = 30;
+                utp.DisconnectTimeoutMS = 45000;
             }
         }
 

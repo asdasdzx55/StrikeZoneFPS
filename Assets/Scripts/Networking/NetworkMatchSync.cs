@@ -65,6 +65,9 @@ namespace StrikeZone
             NetZombieWave.OnValueChanged += OnAnyScoreChanged;
             NetMatchTime.OnValueChanged += OnTimeChanged;
             NetMatchPhase.OnValueChanged += OnPhaseChanged;
+
+            if (!IsServer && NetMatchPhase.Value == 1 && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Title)
+                GameLoop.Instance.BeginOnlineMatchFromNetwork((GameModeType)NetMode.Value, NetMapIndex.Value, NetMatchTime.Value, NetBotCount.Value);
         }
 
         public override void OnNetworkDespawn()
@@ -306,7 +309,12 @@ namespace StrikeZone
 
         private void OnPhaseChanged(int _, int nextPhase)
         {
-            if (nextPhase == 2 && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
+            if (GameLoop.Instance == null) return;
+            if (!IsServer && nextPhase == 1 && GameLoop.Instance.State == GameState.Title)
+            {
+                GameLoop.Instance.BeginOnlineMatchFromNetwork((GameModeType)NetMode.Value, NetMapIndex.Value, NetMatchTime.Value, NetBotCount.Value);
+            }
+            else if (nextPhase == 2 && GameLoop.Instance.State == GameState.Playing)
             {
                 GameLoop.Instance.FinishOnlineMatchOnClient(NetWonFlag.Value);
             }

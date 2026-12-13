@@ -17,7 +17,10 @@ namespace StrikeZone
     /// </summary>
     public class TacticalHUD : MonoBehaviour
     {
+        private static TacticalHUD _instance;
         public static bool IsModalOverlayOpen { get; private set; }
+        public static bool IsAnyInputFieldFocused => _instance != null && _instance._onlineJoinInput != null && _instance._onlineJoinInput.isFocused;
+        public static bool IsOnOnlineTab => _instance != null && _instance._activeLobbyTab == 3;
 
         private struct MenuWeaponEntry
         {
@@ -138,6 +141,7 @@ namespace StrikeZone
 
         private TMP_Text _lobbyWalletText;
         private TMP_Text _titlePromptText;
+        private UnityEngine.UI.Button _bottomPlayBtn;
         private UnityEngine.UI.Button _lobbyVipBtn;
         private TMP_Text _lobbyVipBtnLabel;
 
@@ -296,6 +300,7 @@ namespace StrikeZone
 
         private void Awake()
         {
+            _instance = this;
             Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             Color32[] pixels = {
                 new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255),
@@ -340,7 +345,8 @@ namespace StrikeZone
                 if (GameLoop.Instance.Player != null)
                     BindPlayer(GameLoop.Instance.Player);
                 ApplyStateImmediate(GameLoop.Instance.State);
-                SwitchLobbyTab(0);
+                if (GameLoop.Instance.State == GameState.Title)
+                    SwitchLobbyTab(NetworkSessionService.Instance != null && NetworkSessionService.Instance.IsInRoom ? 3 : 0);
                 RefreshTitleLobbyVisuals();
             }
 
@@ -414,6 +420,7 @@ namespace StrikeZone
 
         private void OnDestroy()
         {
+            if (_instance == this) _instance = null;
             IsModalOverlayOpen = false;
             if (AdManager.Instance != null)
                 AdManager.Instance.AdRequested -= OnAdRequested;
@@ -1024,7 +1031,11 @@ namespace StrikeZone
                 }
             }
             if (uiMod != null)
+            {
+                if (uiMod.actionsAsset == null)
+                    uiMod.AssignDefaultActions();
                 uiMod.pointerBehavior = UIPointerBehavior.AllPointersAsIs;
+            }
         }
 
         private void BuildCanvasHierarchy()
@@ -1129,15 +1140,28 @@ namespace StrikeZone
 
             // BOTTOM BAR: MAIN DEPLOY BUTTON & ARABIC CREDIT
             var botBar = CreatePanel(shell.rectTransform, "BottomBar", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 52f), new Vector2(1620f, 82f), new Color(0.07f, 0.10f, 0.14f, 0.95f));
-            var playBtn = CreateButton(botBar.rectTransform, "StartMatchBtn", "DEPLOY  —  START MISSION", new Vector2(0f, 6f), new Vector2(520f, 60f), () =>
+            _bottomPlayBtn = CreateButton(botBar.rectTransform, "StartMatchBtn", "DEPLOY  —  START MISSION", new Vector2(0f, 6f), new Vector2(560f, 60f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
+                if (NetworkSessionService.Instance != null && NetworkSessionService.Instance.IsInRoom)
+                {
+                    if (NetworkSessionService.IsHostOrServer)
+                    {
+                        NetworkSessionService.Instance.OnlineMode = _onlineMode;
+                        NetworkSessionService.Instance.OnlineMapIndex = _onlineMapIdx;
+                        NetworkSessionService.Instance.OnlinePreferredSide = _onlineSide;
+                        NetworkSessionService.Instance.OnlineBotCount = _onlineBotCount;
+                        NetworkSessionService.Instance.OnlineDurationSeconds = _draftDuration;
+                        NetworkSessionService.Instance.LaunchOnlineMatch();
+                    }
+                    return;
+                }
                 GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
                 GameLoop.Instance?.BeginMatchFromLobby();
             });
-            SetButtonAccentColor(playBtn, Palette.HealthGreen, Palette.Shadow);
-            _titlePromptText = playBtn.GetComponentInChildren<TMP_Text>();
-            if (_titlePromptText != null) _titlePromptText.fontSize = 24;
+            SetButtonAccentColor(_bottomPlayBtn, Palette.HealthGreen, Palette.Shadow);
+            _titlePromptText = _bottomPlayBtn.GetComponentInChildren<TMP_Text>();
+            if (_titlePromptText != null) _titlePromptText.fontSize = 23;
 
             CreateArabicCredit(botBar.rectTransform, new Vector2(580f, 4f), 20);
         }
@@ -1551,8 +1575,26 @@ namespace StrikeZone
             SetRect(arNote.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(700f, 40f));
             arNote.text = ArabicShaper.Shape("أنشئ غرفة وأرسل الكود لأصدقائك أو أدخل الكود هنا للانضمام فوراً");
 
-            _onlineJoinInput = CreateInputField(rightCard.rectTransform, "OnlineJoinInput", "ENTER ROOM CODE", new Vector2(-120f, 152f), new Vector2(440f, 58f));
-            _onlineJoinBtn = CreateButton(rightCard.rectTransform, "OnlineJoinBtn", "JOIN ROOM", new Vector2(226f, 152f), new Vector2(220f, 58f), async () =>
+            _onlineJoinInput = CreateInputField(rightCard.rectTransform, "OnlineJoinInput", "ENTER ROOM CODE", new Vector2(-168f, 152f), new Vector2(364f, 58f));
+            _onlineJoinInput.onSubmit.AddListener(async _ =>
+            {
+                string code = _onlineJoinInput != null ? _onlineJoinInput.text : "";
+                if (!string.IsNullOrWhiteSpace(code) && NetworkSessionService.Instance != null && !NetworkSessionService.Instance.IsInRoom)
+                    await NetworkSessionService.Instance.JoinRoomByCodeAsync(code, _onlineSide);
+            });
+            var pasteBtn = CreateButton(rightCard.rectTransform, "OnlinePasteBtn", "PASTE", new Vector2(74f, 152f), new Vector2(104f, 58f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                if (_onlineJoinInput != null && !string.IsNullOrEmpty(GUIUtility.systemCopyBuffer))
+                {
+                    _onlineJoinInput.text = GUIUtility.systemCopyBuffer.Trim().ToUpperInvariant();
+                    _onlineJoinInput.caretPosition = _onlineJoinInput.text.Length;
+                }
+            });
+            SetTabFontSize(pasteBtn, 15);
+            SetButtonAccentColor(pasteBtn, Palette.PanelMid, Palette.TextLight);
+
+            _onlineJoinBtn = CreateButton(rightCard.rectTransform, "OnlineJoinBtn", "JOIN ROOM", new Vector2(242f, 152f), new Vector2(216f, 58f), async () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 string code = _onlineJoinInput != null ? _onlineJoinInput.text : "";
@@ -1583,6 +1625,7 @@ namespace StrikeZone
         private TMP_InputField CreateInputField(RectTransform parent, string name, string placeholder, Vector2 pos, Vector2 size)
         {
             var bg = CreatePanel(parent, name, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, size, new Color(0.04f, 0.06f, 0.09f, 1f));
+
             var area = new GameObject("Text Area").AddComponent<RectTransform>();
             area.SetParent(bg.rectTransform, false);
             area.anchorMin = Vector2.zero;
@@ -1593,16 +1636,46 @@ namespace StrikeZone
 
             TMP_Text ph = CreateText(area, "Placeholder", placeholder, 20, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(ph.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            ph.raycastTarget = false;
 
             TMP_Text txt = CreateText(area, "Text", "", 24, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(txt.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            txt.raycastTarget = false;
+
+            // Deactivate momentarily so TMP_InputField.Awake/OnEnable runs AFTER all text refs and Caret target are wired.
+            bg.gameObject.SetActive(false);
 
             TMP_InputField input = bg.gameObject.AddComponent<TMP_InputField>();
+            input.targetGraphic = bg;
             input.textViewport = area;
             input.textComponent = txt;
             input.placeholder = ph;
+            input.fontAsset = txt.font;
+            input.pointSize = 24;
             input.characterLimit = 8;
             input.contentType = TMP_InputField.ContentType.Alphanumeric;
+            input.lineType = TMP_InputField.LineType.SingleLine;
+            input.restoreOriginalTextOnEscape = false;
+            input.customCaretColor = true;
+            input.caretColor = Palette.Accent;
+            input.caretWidth = 3;
+            input.selectionColor = new Color(1f, 0.72f, 0.2f, 0.35f);
+            input.onValueChanged.AddListener(v =>
+            {
+                string upper = string.IsNullOrEmpty(v) ? "" : v.ToUpperInvariant();
+                if (upper != v) input.SetTextWithoutNotify(upper);
+            });
+
+            var trig = bg.gameObject.AddComponent<EventTrigger>();
+            var clickEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerClick };
+            clickEntry.callback.AddListener(_ =>
+            {
+                EventSystem.current?.SetSelectedGameObject(input.gameObject);
+                input.ActivateInputField();
+            });
+            trig.triggers.Add(clickEntry);
+
+            bg.gameObject.SetActive(true);
             return input;
         }
 
@@ -1659,6 +1732,26 @@ namespace StrikeZone
                     _onlineRosterText.text = "NO PLAYERS IN ROOM YET\nCreate a room on the left or enter a friend's 6-char Join Code above.";
                 else
                     _onlineRosterText.text = $"CONNECTED PLAYERS ({names.Count}/{_onlineMaxPlayers}):\n• " + string.Join("\n• ", names);
+            }
+
+            if (_bottomPlayBtn != null)
+            {
+                bool showBottom = _activeLobbyTab != 3 || inRoom;
+                _bottomPlayBtn.gameObject.SetActive(showBottom);
+                if (inRoom)
+                {
+                    _bottomPlayBtn.interactable = !busy && isHost;
+                    SetButtonAccentColor(_bottomPlayBtn, isHost ? Palette.HealthGreen : Palette.PanelMid, isHost ? Palette.Shadow : Palette.Accent);
+                    if (_titlePromptText != null)
+                        _titlePromptText.text = isHost ? "DEPLOY ONLINE MATCH (ALL PLAYERS)" : "JOINED ROOM — WAITING FOR HOST TO START";
+                }
+                else
+                {
+                    _bottomPlayBtn.interactable = true;
+                    SetButtonAccentColor(_bottomPlayBtn, Palette.HealthGreen, Palette.Shadow);
+                    if (_titlePromptText != null)
+                        _titlePromptText.text = "DEPLOY  —  START MISSION";
+                }
             }
         }
 
@@ -2844,13 +2937,18 @@ namespace StrikeZone
             RectTransform rt = go.AddComponent<RectTransform>();
             rt.SetParent(parent, false);
             TMP_Text tmp = go.AddComponent<TextMeshProUGUI>();
+            if (tmp.font == null && TMP_Settings.defaultFontAsset != null)
+                tmp.font = TMP_Settings.defaultFontAsset;
             tmp.text = text;
             tmp.fontSize = size;
             tmp.color = color;
             tmp.alignment = align;
             tmp.fontStyle = style;
-            tmp.outlineWidth = 0.16f;
-            tmp.outlineColor = Palette.Shadow;
+            if (tmp.fontSharedMaterial != null)
+            {
+                tmp.outlineWidth = 0.16f;
+                tmp.outlineColor = Palette.Shadow;
+            }
             tmp.raycastTarget = false;
             return tmp;
         }

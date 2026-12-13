@@ -51,10 +51,10 @@ MonoBehaviour:
   m_UseEncryption: 1
   m_MaxPacketQueueSize: 128
   m_MaxPayloadSize: 6144
-  m_HeartbeatTimeoutMS: 500
-  m_ConnectTimeoutMS: 1000
-  m_MaxConnectAttempts: 60
-  m_DisconnectTimeoutMS: 30000
+  m_HeartbeatTimeoutMS: 1500
+  m_ConnectTimeoutMS: 2000
+  m_MaxConnectAttempts: 30
+  m_DisconnectTimeoutMS: 45000
   ConnectionData:
     Address: 127.0.0.1
     Port: 7777
@@ -97,7 +97,7 @@ MonoBehaviour:
     RecycleNetworkIds: 1
     NetworkIdRecycleDelay: 120
     RpcHashSize: 0
-    LoadSceneTimeOut: 120
+    LoadSceneTimeOut: 60
     SpawnTimeout: 10
     EnableNetworkLogs: 1
     NetworkTopology: 0

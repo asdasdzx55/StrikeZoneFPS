@@ -120,4 +120,11 @@ Verified across **two independent Win64 standalone processes** (`StrikeZoneFPS.e
   2. Synchronized scene loading (`NetworkManager.SceneManager.LoadScene("ArenaDepot")`) spawned `2` active `NetworkPlayerAvatar` instances (`avatars=2` on both Host and Client) and replicated `NetworkMatchSync.NetProbeCounter` (`probe=7` written via Client->Server RPC and read back identically on both processes).
   3. Client->Server gameplay hit RPC (`RequestHitPlayerServerRpc`) damaged Host player (`hostPlayerHp=80` / `hostAvatarNetHp=80`, followed by further combat `51` HP on Host) and updated match scores (`swatScore=1`, `hostileScore=2`).
   4. Visual inspection confirmed clean Lobby `ONLINE ROOMS` tab layout with zero header overlap and smooth in-match combat HUD, radar, and hit FX with zero runtime exceptions.
-- *(Temporary `VerifyOnlineHarness.cs` + `VerifyOnlineLogs/` deleted cleanly after passing Verification Gate.)*
+- **Follow-up v21.2 Cross-Process Verification (`VerifyBugfixes` `HOST_EXIT=0 CLIENT_EXIT=0` in `17.1s`, Join Code `KQMB7T`, `0` bots):**
+  ```text
+  [14:30:10.237] [host]   INPUT_TEST caretOk=True typed='AB7' stillInTitle=True
+  [14:30:19.600] [host]   LOBBY_CHECK lobbyGhostHidden=True avatars=2
+  [14:30:22.408] [host]   MATCH_STATE bots=0 avatars=2 remoteVisible=True remotePos=(-9.00, 0.08, 14.50) swatScore=0 hostileScore=0 hostHp=80
+  [14:30:21.998] [client] MATCH_STATE enteredMatch=True bots=0 avatars=2 hostVisible=True hostPos=(0.00, 0.10, -16.26) hostNetHp=80
+  ```
+- *(All temporary verification harnesses and logs deleted cleanly after verification.)*

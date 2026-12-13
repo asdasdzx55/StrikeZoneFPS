@@ -258,6 +258,16 @@ namespace StrikeZone
                 PlayerPrefs.DeleteKey("StrikeZone_AutoStart");
                 yield return null;
                 StartRun();
+                yield break;
+            }
+            yield return null;
+            if (NetworkSessionService.IsPureClient && NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.NetMatchPhase.Value == 1 && State == GameState.Title)
+            {
+                BeginOnlineMatchFromNetwork(
+                    (GameModeType)NetworkMatchSync.Instance.NetMode.Value,
+                    NetworkMatchSync.Instance.NetMapIndex.Value,
+                    NetworkMatchSync.Instance.NetMatchTime.Value,
+                    NetworkMatchSync.Instance.NetBotCount.Value);
             }
         }
 
@@ -350,11 +360,25 @@ namespace StrikeZone
         public void RegisterPlayer(PlayerFPSController player)
         {
             Player = player;
+            if (State == GameState.Playing && NetworkSessionService.IsOnlineActive && Player != null)
+            {
+                ConfigureSceneForOnlineMatch(NetworkMatchSync.Instance != null ? NetworkMatchSync.Instance.NetBotCount.Value : 0);
+                NetworkPlayerAvatar.LocalAvatar?.SyncPositionAndLoadoutImmediate();
+            }
             PlayerRegistered?.Invoke(player);
         }
 
         private void Update()
         {
+            if (State == GameState.Title && NetworkSessionService.IsPureClient && NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.NetMatchPhase.Value == 1)
+            {
+                BeginOnlineMatchFromNetwork(
+                    (GameModeType)NetworkMatchSync.Instance.NetMode.Value,
+                    NetworkMatchSync.Instance.NetMapIndex.Value,
+                    NetworkMatchSync.Instance.NetMatchTime.Value,
+                    NetworkMatchSync.Instance.NetBotCount.Value);
+                return;
+            }
             if (State != GameState.Playing) return;
             if (NetworkSessionService.IsPureClient) return;
 
