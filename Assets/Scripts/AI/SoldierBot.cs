@@ -776,10 +776,11 @@ namespace StrikeZone
             if (gameObject.activeSelf != active) gameObject.SetActive(active);
             if (!active) return;
 
-            if (!_appliedRemoteRole || _isZombie != zombie || _isBossZombie != boss || _isHorrorTitan != titan)
+            if (!_appliedRemoteRole || _isZombie != zombie || _isBossZombie != boss || _isHorrorTitan != titan || (!zombie && (Team == TeamSide.Hostile) != hostileTeam))
             {
                 _appliedRemoteRole = true;
                 ApplyMatchRole(zombie ? TeamSide.Zombie : (hostileTeam ? TeamSide.Hostile : TeamSide.Swat), zombie, 1, boss, titan);
+                _healthBar?.Initialize(team);
                 if (_agent != null && _agent.enabled) _agent.enabled = false;
             }
 

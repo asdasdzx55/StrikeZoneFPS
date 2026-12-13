@@ -57,8 +57,10 @@
 - **البنية الشبكية الموثقة في [`NETWORKING.md`](file:///C:/Users/ghfra/Downloads/%D9%84%D8%B9%D8%A8%D8%A9%20%D8%AD%D8%B1%D8%A8/StrikeZoneFPS/NETWORKING.md):**
   - يعتمد على **Netcode for GameObjects (`2.14.0`) + Unity Multiplayer Services (`2.5.1`)** بنظام **إنشاء غرفة وكود انضمام (6 أحرف) عبر خادم Relay مجاني (`WSS` عبر منفذ 443 لتجاوز قيود الشبكات وجدران الحماية)**.
   - **تبويب `ONLINE ROOMS` جديد في اللوبي (`TacticalHUD.cs`):**
-    - المضيف (`Host`) يختار الطور (**`TEAM MATCH (PvP)`** أو **`CO-OP ZOMBIE SURVIVAL`**)، الخريطة (الأربع ساحات: `ArenaDepot`, `DesertOutpost`, `MegaOutpost`, `SecretLabCore`)، الحد الأقصى للاعبين (`2` / `4` / `6`)، والفريق — ثم ينشئ الغرفة ويحصل على **كود من 6 أحرف** + زر `COPY CODE`.
+    - المضيف (`Host`) يختار الطور (**`TEAM MATCH (PvP)`** أو **`CO-OP ZOMBIE SURVIVAL`**)، الخريطة (الأربع ساحات: `ArenaDepot`, `DesertOutpost`, `MegaOutpost`, `SecretLabCore`)، الحد الأقصى للاعبين (**`2 PLAYERS (1v1)`** أو `4` أو `6`)، **والتحكم الكامل في عدد البوتات من `0` إلى `10`** (بما في ذلك `0` لقتال 1v1 بشري صافي بدون أي بوتات أو `1..10` بوتات/زومبي بتوازن ومزامنة كاملة عبر `NetworkMatchSync.NetBotCount` و`EnsureDeterministicOnlineBotPool`)، والفريق — ثم ينشئ الغرفة ويحصل على **كود من 6 أحرف** + زر `COPY CODE`.
     - الأصدقاء يكتبون الكود في خانة `ENTER ROOM CODE` وينضمون للغرفة من أي جهاز (`Windows` أو `Android`)، ثم يضغط المضيف `START ONLINE MATCH FOR ALL PLAYERS` لتنتقل كل الأجهزة للمعركة في نفس اللحظة.
+  - **تحسين دقة ووضوح شاشة اللابتوب (`SceneVisualEnhancer.cs` + `ProjectSettings` + `QualitySettings`):**
+    - فرض دقة الشاشة الأصلية للكمبيوتر (`1920x1080+ FullScreenWindow` مع تجاوز أي إعداد قديم مخزّن)، واستبدال `FXAA` الضبابي بـ **`SMAA High`** مع ضبط عتبة الـ `Bloom` (`1.18f`) وتخفيف الضباب وإعدادات الظلال العالية لتظهر الصورة حادة تماماً بدون تغبيش.
   - **أهم الملفات الشبكية المضافة:**
     - `Assets/Scripts/Networking/NetworkSessionService.cs` — إدارة الغرف وكود الانضمام وبدء التحميل المتزامن للمراحل.
     - `Assets/Scripts/Networking/NetworkMatchSync.cs` — مزامنة الطور، الخريطة، الوقت، النقاط، سجل القتل (`Kill Feed`)، وحزم حالة البوتات/الزومبي (`15 Hz`).
@@ -162,8 +164,8 @@
 ## 6. حالة البناء والتحقق الحالية (Verified Build Status — v21)
 
 - **Cross-Process Online Verification (Host + Client Relay WSS):** ناجح بالكامل بين نسختين منفصلتين (`HOST_EXIT=0 CLIENT_EXIT=0` خلال `21.2s` بكود `CN7QTH`، مزامنة 2 Avatars، RPC counter = `7`، وتطبيق ضرر وتحديث النقاط بين العميل والمضيف؛ التفاصيل الكاملة في [`NETWORKING.md`](file:///C:/Users/ghfra/Downloads/%D9%84%D8%B9%D8%A8%D8%A9%20%D8%AD%D8%B1%D8%A8/StrikeZoneFPS/NETWORKING.md)).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=543026936`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18`, الحجم `227.9 MB` / `239,021,911` bytes).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=543031544`) + اختبار تشغيل سريع ناجح.
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18`, الحجم `228.0 MB` / `239,040,500` bytes).
 - **Google Drive Sync:** يتم التحديث في مكانه بنفس الرابط لـ ID `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q`.
 
 ---

@@ -115,11 +115,15 @@ namespace StrikeZone
         private GameModeType _onlineMode = GameModeType.TeamDeathmatch;
         private int _onlineMapIdx;
         private TeamSide _onlineSide = TeamSide.Swat;
-        private int _onlineMaxPlayers = 4;
+        private int _onlineMaxPlayers = 2;
+        private int _onlineBotCount = 0;
         private UnityEngine.UI.Button _onlineModeTdmBtn;
         private UnityEngine.UI.Button _onlineModeZomBtn;
         private readonly UnityEngine.UI.Button[] _onlineMapBtns = new UnityEngine.UI.Button[4];
         private readonly UnityEngine.UI.Button[] _onlineMaxBtns = new UnityEngine.UI.Button[3];
+        private UnityEngine.UI.Button _onlineBotZeroBtn;
+        private UnityEngine.UI.Button _onlineBotTenBtn;
+        private TMP_Text _onlineBotCountText;
         private UnityEngine.UI.Button _onlineSideSwatBtn;
         private UnityEngine.UI.Button _onlineSideHostileBtn;
         private GameObject _onlineSideRow;
@@ -1452,49 +1456,65 @@ namespace StrikeZone
             var leftCard = CreatePanel(rt, "OnlineHostPanel", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(405f, 0f), new Vector2(780f, 660f), new Color(0.08f, 0.11f, 0.15f, 0.96f));
             CreatePanel(leftCard.rectTransform, "OnlineTopBarL", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.HealthGreen).raycastTarget = false;
 
-            TMP_Text hTitle = CreateText(leftCard.rectTransform, "OnlineHostHdr", "HOST ONLINE ROOM  (UP TO 6 FRIENDS)", 20, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(hTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(710f, 30f));
+            TMP_Text hTitle = CreateText(leftCard.rectTransform, "OnlineHostHdr", "HOST ONLINE ROOM  (1v1 OR UP TO 6 FRIENDS)", 20, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(hTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(710f, 30f));
 
-            _onlineModeTdmBtn = CreateButton(leftCard.rectTransform, "OnModeTdmBtn", "TEAM MATCH (PvP)", new Vector2(-178f, 232f), new Vector2(344f, 52f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.TeamDeathmatch; RefreshOnlineRoomVisuals(); });
-            _onlineModeZomBtn = CreateButton(leftCard.rectTransform, "OnModeZomBtn", "CO-OP ZOMBIE SURVIVAL", new Vector2(178f, 232f), new Vector2(344f, 52f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.ZombieSurvival; _onlineSide = TeamSide.Swat; RefreshOnlineRoomVisuals(); });
+            _onlineModeTdmBtn = CreateButton(leftCard.rectTransform, "OnModeTdmBtn", "TEAM MATCH (PvP)", new Vector2(-178f, 240f), new Vector2(344f, 46f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.TeamDeathmatch; RefreshOnlineRoomVisuals(); });
+            _onlineModeZomBtn = CreateButton(leftCard.rectTransform, "OnModeZomBtn", "CO-OP ZOMBIE SURVIVAL", new Vector2(178f, 240f), new Vector2(344f, 46f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.ZombieSurvival; _onlineSide = TeamSide.Swat; if (_onlineBotCount == 0) _onlineBotCount = 6; RefreshOnlineRoomVisuals(); });
 
             string[] mapShort = { "HANGAR DEPOT", "DESERT WIDE", "MEGA 220x220", "SECRET LAB" };
             for (int i = 0; i < 4; i++)
             {
                 int idx = i;
-                _onlineMapBtns[i] = CreateButton(leftCard.rectTransform, $"OnMapBtn_{i}", mapShort[i], new Vector2(-264f + i * 176f, 160f), new Vector2(166f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMapIdx = idx; RefreshOnlineRoomVisuals(); });
+                _onlineMapBtns[i] = CreateButton(leftCard.rectTransform, $"OnMapBtn_{i}", mapShort[i], new Vector2(-264f + i * 176f, 180f), new Vector2(166f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMapIdx = idx; RefreshOnlineRoomVisuals(); });
                 SetTabFontSize(_onlineMapBtns[i], 13);
             }
 
             int[] maxOpts = { 2, 4, 6 };
+            string[] maxLabels = { "2 PLAYERS (1v1)", "4 PLAYERS", "6 PLAYERS" };
             for (int i = 0; i < 3; i++)
             {
                 int mp = maxOpts[i];
-                _onlineMaxBtns[i] = CreateButton(leftCard.rectTransform, $"OnMaxBtn_{i}", $"{mp} PLAYERS", new Vector2(-232f + i * 232f, 94f), new Vector2(218f, 44f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMaxPlayers = mp; RefreshOnlineRoomVisuals(); });
+                _onlineMaxBtns[i] = CreateButton(leftCard.rectTransform, $"OnMaxBtn_{i}", maxLabels[i], new Vector2(-232f + i * 232f, 124f), new Vector2(218f, 40f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMaxPlayers = mp; RefreshOnlineRoomVisuals(); });
                 SetTabFontSize(_onlineMaxBtns[i], 14);
             }
+
+            // Bot Count Stepper Row (0 to 10 bots)
+            var botBg = CreatePanel(leftCard.rectTransform, "OnlineBotBar", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 68f), new Vector2(700f, 42f), new Color(0.05f, 0.08f, 0.12f, 0.96f));
+            _onlineBotZeroBtn = CreateButton(botBg.rectTransform, "OnBotZeroBtn", "0", new Vector2(-296f, 0f), new Vector2(88f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = 0; RefreshOnlineRoomVisuals(); });
+            var botMinusBtn = CreateButton(botBg.rectTransform, "OnBotMinusBtn", "-", new Vector2(-206f, 0f), new Vector2(72f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = Mathf.Clamp(_onlineBotCount - 1, 0, 10); RefreshOnlineRoomVisuals(); });
+            _onlineBotCountText = CreateText(botBg.rectTransform, "OnBotCountTxt", "BOTS: 0 (PLAYERS ONLY)", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_onlineBotCountText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(316f, 34f));
+            var botPlusBtn = CreateButton(botBg.rectTransform, "OnBotPlusBtn", "+", new Vector2(206f, 0f), new Vector2(72f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = Mathf.Clamp(_onlineBotCount + 1, 0, 10); RefreshOnlineRoomVisuals(); });
+            _onlineBotTenBtn = CreateButton(botBg.rectTransform, "OnBotTenBtn", "10", new Vector2(296f, 0f), new Vector2(88f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = 10; RefreshOnlineRoomVisuals(); });
+            SetTabFontSize(_onlineBotZeroBtn, 15);
+            SetTabFontSize(botMinusBtn, 20);
+            SetTabFontSize(botPlusBtn, 20);
+            SetTabFontSize(_onlineBotTenBtn, 15);
+            SetButtonAccentColor(botMinusBtn, Palette.PanelMid, Palette.TextLight);
+            SetButtonAccentColor(botPlusBtn, Palette.PanelMid, Palette.TextLight);
 
             _onlineSideRow = new GameObject("OnlineSideRow");
             RectTransform osRt = _onlineSideRow.AddComponent<RectTransform>();
             osRt.SetParent(leftCard.rectTransform, false);
-            osRt.anchoredPosition = new Vector2(0f, 32f);
-            osRt.sizeDelta = new Vector2(710f, 48f);
-            _onlineSideSwatBtn = CreateButton(osRt, "OnSideSwatBtn", "SIDE: SWAT (BLUE)", new Vector2(-178f, 0f), new Vector2(344f, 44f), () => { AudioManager.Instance?.PlayUiClick(); _onlineSide = TeamSide.Swat; RefreshOnlineRoomVisuals(); });
-            _onlineSideHostileBtn = CreateButton(osRt, "OnSideHostileBtn", "SIDE: HOSTILE (RED)", new Vector2(178f, 0f), new Vector2(344f, 44f), () => { AudioManager.Instance?.PlayUiClick(); _onlineSide = TeamSide.Hostile; RefreshOnlineRoomVisuals(); });
+            osRt.anchoredPosition = new Vector2(0f, 12f);
+            osRt.sizeDelta = new Vector2(710f, 44f);
+            _onlineSideSwatBtn = CreateButton(osRt, "OnSideSwatBtn", "SIDE: SWAT (BLUE)", new Vector2(-178f, 0f), new Vector2(344f, 40f), () => { AudioManager.Instance?.PlayUiClick(); _onlineSide = TeamSide.Swat; RefreshOnlineRoomVisuals(); });
+            _onlineSideHostileBtn = CreateButton(osRt, "OnSideHostileBtn", "SIDE: HOSTILE (RED)", new Vector2(178f, 0f), new Vector2(344f, 40f), () => { AudioManager.Instance?.PlayUiClick(); _onlineSide = TeamSide.Hostile; RefreshOnlineRoomVisuals(); });
 
-            _onlineCreateBtn = CreateButton(leftCard.rectTransform, "OnlineCreateBtn", "CREATE ROOM & GET CODE", new Vector2(0f, -44f), new Vector2(700f, 58f), async () =>
+            _onlineCreateBtn = CreateButton(leftCard.rectTransform, "OnlineCreateBtn", "CREATE ROOM & GET CODE", new Vector2(0f, -54f), new Vector2(700f, 52f), async () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 if (NetworkSessionService.Instance != null)
-                    await NetworkSessionService.Instance.HostRoomAsync(_onlineMode, _onlineMapIdx, _onlineSide, _onlineMaxPlayers, _draftDuration);
+                    await NetworkSessionService.Instance.HostRoomAsync(_onlineMode, _onlineMapIdx, _onlineSide, _onlineMaxPlayers, _draftDuration, _onlineBotCount);
             });
             SetButtonAccentColor(_onlineCreateBtn, Palette.Accent, Palette.Shadow);
 
-            var codeBox = CreatePanel(leftCard.rectTransform, "RoomCodeBox", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-96f, -132f), new Vector2(506f, 64f), new Color(0.04f, 0.06f, 0.09f, 0.96f));
-            _onlineJoinCodeDisplayText = CreateText(codeBox.rectTransform, "RoomCodeTxt", "CODE: ------", 28, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            var codeBox = CreatePanel(leftCard.rectTransform, "RoomCodeBox", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-96f, -134f), new Vector2(506f, 58f), new Color(0.04f, 0.06f, 0.09f, 0.96f));
+            _onlineJoinCodeDisplayText = CreateText(codeBox.rectTransform, "RoomCodeTxt", "CODE: ------", 27, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_onlineJoinCodeDisplayText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            var copyBtn = CreateButton(leftCard.rectTransform, "OnlineCopyCodeBtn", "COPY CODE", new Vector2(260f, -132f), new Vector2(180f, 64f), () =>
+            var copyBtn = CreateButton(leftCard.rectTransform, "OnlineCopyCodeBtn", "COPY CODE", new Vector2(260f, -134f), new Vector2(180f, 58f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 if (NetworkSessionService.Instance != null && !string.IsNullOrEmpty(NetworkSessionService.Instance.JoinCode))
@@ -1505,7 +1525,7 @@ namespace StrikeZone
             });
             SetButtonAccentColor(copyBtn, Palette.CharacterPrimary, Palette.TextLight);
 
-            _onlineStartMatchBtn = CreateButton(leftCard.rectTransform, "OnlineStartMatchBtn", "START ONLINE MATCH FOR ALL PLAYERS", new Vector2(0f, -228f), new Vector2(700f, 64f), () =>
+            _onlineStartMatchBtn = CreateButton(leftCard.rectTransform, "OnlineStartMatchBtn", "START ONLINE MATCH FOR ALL PLAYERS", new Vector2(0f, -220f), new Vector2(700f, 58f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 if (NetworkSessionService.Instance != null)
@@ -1513,6 +1533,7 @@ namespace StrikeZone
                     NetworkSessionService.Instance.OnlineMode = _onlineMode;
                     NetworkSessionService.Instance.OnlineMapIndex = _onlineMapIdx;
                     NetworkSessionService.Instance.OnlinePreferredSide = _onlineSide;
+                    NetworkSessionService.Instance.OnlineBotCount = _onlineBotCount;
                     NetworkSessionService.Instance.OnlineDurationSeconds = _draftDuration;
                     NetworkSessionService.Instance.LaunchOnlineMatch();
                 }
@@ -1597,6 +1618,15 @@ namespace StrikeZone
             int[] maxOpts = { 2, 4, 6 };
             for (int i = 0; i < _onlineMaxBtns.Length; i++)
                 SetButtonAccentColor(_onlineMaxBtns[i], _onlineMaxPlayers == maxOpts[i] ? Palette.Accent : Palette.PanelMid, _onlineMaxPlayers == maxOpts[i] ? Palette.Shadow : Palette.TextLight);
+
+            SetButtonAccentColor(_onlineBotZeroBtn, _onlineBotCount == 0 ? Palette.HealthGreen : Palette.PanelMid, _onlineBotCount == 0 ? Palette.Shadow : Palette.TextLight);
+            SetButtonAccentColor(_onlineBotTenBtn, _onlineBotCount == 10 ? Palette.Accent : Palette.PanelMid, _onlineBotCount == 10 ? Palette.Shadow : Palette.TextLight);
+            if (_onlineBotCountText != null)
+            {
+                _onlineBotCountText.text = _onlineMode == GameModeType.ZombieSurvival
+                    ? $"ZOMBIES: {_onlineBotCount} / 10"
+                    : (_onlineBotCount == 0 ? "BOTS: 0  (PLAYERS ONLY)" : $"AI BOTS: {_onlineBotCount} / 10");
+            }
 
             if (_onlineSideRow != null) _onlineSideRow.SetActive(_onlineMode == GameModeType.TeamDeathmatch);
             SetButtonAccentColor(_onlineSideSwatBtn, _onlineSide == TeamSide.Swat ? Palette.ArmorBlue : Palette.PanelMid, _onlineSide == TeamSide.Swat ? Palette.Shadow : Palette.TextLight);

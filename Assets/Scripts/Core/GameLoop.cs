@@ -372,12 +372,16 @@ namespace StrikeZone
             }
         }
 
-        public void BeginOnlineMatchFromNetwork(GameModeType mode, int mapIndex, float durationSeconds)
+        public void BeginOnlineMatchFromNetwork(GameModeType mode, int mapIndex, float durationSeconds, int onlineBotCount = -1)
         {
             SelectedMode = mode == GameModeType.ZombieSurvival ? GameModeType.ZombieSurvival : GameModeType.TeamDeathmatch;
             SelectedMapIndex = Mathf.Clamp(mapIndex, 0, MapSceneNames.Length - 1);
             if (NetworkSessionService.Instance != null)
                 PlayerTeam = SelectedMode == GameModeType.ZombieSurvival ? TeamSide.Swat : NetworkSessionService.Instance.OnlinePreferredSide;
+
+            int botCount = onlineBotCount >= 0
+                ? Mathf.Clamp(onlineBotCount, 0, 10)
+                : (NetworkMatchSync.Instance != null ? Mathf.Clamp(NetworkMatchSync.Instance.NetBotCount.Value, 0, 10) : 0);
 
             SwatScore = 0;
             HostileScore = 0;
@@ -397,17 +401,18 @@ namespace StrikeZone
             JustUnlockedNextEpisode = false;
             KillFeed.Clear();
 
-            ConfigureSceneForOnlineMatch();
+            ConfigureSceneForOnlineMatch(botCount);
             SetState(GameState.Playing);
             ScoresChanged?.Invoke();
 
+            string botTag = botCount == 0 ? "PLAYERS ONLY (0 BOTS)" : $"{botCount} BOTS";
             string banner = SelectedMode == GameModeType.ZombieSurvival
-                ? "ONLINE CO-OP ZOMBIE SURVIVAL — SURVIVE TOGETHER!"
-                : "ONLINE TEAM MATCH — ENGAGE ENEMY SQUAD!";
+                ? $"ONLINE CO-OP ZOMBIE SURVIVAL ({botCount} ZOMBIES) — SURVIVE TOGETHER!"
+                : $"ONLINE TEAM MATCH ({botTag}) — ENGAGE ENEMY SQUAD!";
             FloatingBannerRequested?.Invoke(banner, SelectedMode == GameModeType.ZombieSurvival ? Palette.BossCrimson : Palette.Accent);
         }
 
-        private void ConfigureSceneForOnlineMatch()
+        private void ConfigureSceneForOnlineMatch(int botCount)
         {
             WeaponConfig unlockedPrimary = ResolveUnlockedPrimary();
             WeaponConfig unlockedSecondary = ResolveUnlockedSecondary();
@@ -420,20 +425,72 @@ namespace StrikeZone
                     Player.Arsenal?.ApplyPistolOnlyLoadout(unlockedSecondary);
             }
 
+            if (NetworkMatchSync.Instance != null)
+                NetworkMatchSync.Instance.EnsureDeterministicOnlineBotPool(botCount);
+
+            var orderedBots = NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.SceneBots.Count > 0
+                ? NetworkMatchSync.Instance.SceneBots
+                : SoldierBot.ActiveBots;
+
+            // Ensure opposing player still spawns cleanly on Hostile side even when botCount == 0
+            if (SelectedMode != GameModeType.ZombieSurvival && PlayerTeam == TeamSide.Hostile && Player != null)
+            {
+                for (int i = 0; i < orderedBots.Count; i++)
+                {
+                    if (orderedBots[i] != null && orderedBots[i].OriginalTeam == TeamSide.Hostile)
+                    {
+                        Player.SwapSpawnWithBot(orderedBots[i]);
+                        break;
+                    }
+                }
+            }
+
             if (NetworkSessionService.IsPureClient)
             {
-                foreach (SoldierBot b in SoldierBot.ActiveBots)
+                for (int i = 0; i < orderedBots.Count; i++)
                 {
-                    if (b != null)
-                    {
-                        b.DisableRespawn = true;
-                        b.HoldInStandby = false;
-                    }
+                    SoldierBot b = orderedBots[i];
+                    if (b == null) continue;
+                    bool keep = i < botCount;
+                    b.DisableRespawn = true;
+                    b.HoldInStandby = !keep;
+                    b.gameObject.SetActive(keep);
                 }
                 return;
             }
 
-            ConfigureSceneForMatch();
+            TeamSide opposingTeam = PlayerTeam == TeamSide.Swat ? TeamSide.Hostile : TeamSide.Swat;
+            bool bossAssigned = false;
+            for (int i = 0; i < orderedBots.Count; i++)
+            {
+                SoldierBot b = orderedBots[i];
+                if (b == null) continue;
+
+                if (i >= botCount)
+                {
+                    b.DisableRespawn = true;
+                    b.HoldInStandby = true;
+                    b.gameObject.SetActive(false);
+                    continue;
+                }
+
+                b.gameObject.SetActive(true);
+                b.DisableRespawn = false;
+                b.HoldInStandby = false;
+
+                if (SelectedMode == GameModeType.ZombieSurvival)
+                {
+                    bool makeBoss = !bossAssigned && botCount >= 4 && i == 0;
+                    if (makeBoss) bossAssigned = true;
+                    b.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss);
+                }
+                else
+                {
+                    // Even indices favor opposing team first so 1 bot = 1 enemy, even counts = balanced squads
+                    TeamSide botSide = (i % 2 == 0) ? opposingTeam : PlayerTeam;
+                    b.ApplyMatchRole(botSide, false, 1, false);
+                }
+            }
         }
 
         public void SyncOnlineScoresFromNetwork(int swat, int hostile, int zKills, int zWave)

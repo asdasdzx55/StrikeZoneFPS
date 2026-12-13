@@ -11,12 +11,49 @@ namespace StrikeZone
     /// </summary>
     public static class SceneVisualEnhancer
     {
+        private static bool _appliedDesktopResolution;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void OnAfterSceneLoad()
         {
+            EnsureSharpDesktopDisplay();
             ApplyVisualUpgrade(SceneManager.GetActiveScene());
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void EnsureSharpDesktopDisplay()
+        {
+            if (_appliedDesktopResolution || Application.isMobilePlatform || Application.isBatchMode) return;
+            _appliedDesktopResolution = true;
+
+            if (QualitySettings.names != null && QualitySettings.names.Length > 1)
+                QualitySettings.SetQualityLevel(QualitySettings.names.Length - 1, true);
+
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+                urp.renderScale = 1.0f;
+
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "-screen-width" || args[i] == "-screen-height" || args[i] == "-popupwindow")
+                    return;
+            }
+
+            int targetW = Display.main != null ? Display.main.systemWidth : Screen.currentResolution.width;
+            int targetH = Display.main != null ? Display.main.systemHeight : Screen.currentResolution.height;
+            Resolution[] modes = Screen.resolutions;
+            if (modes != null && modes.Length > 0)
+            {
+                Resolution nativeMax = modes[modes.Length - 1];
+                if (nativeMax.width > targetW)
+                {
+                    targetW = nativeMax.width;
+                    targetH = nativeMax.height;
+                }
+            }
+            if (targetW >= 1280 && targetH >= 720 && (Screen.width != targetW || Screen.height != targetH || !Screen.fullScreen))
+                Screen.SetResolution(targetW, targetH, FullScreenMode.FullScreenWindow);
         }
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -32,8 +69,15 @@ namespace StrikeZone
                 if (uacd != null)
                 {
                     uacd.renderPostProcessing = true;
-                    if (uacd.antialiasing == AntialiasingMode.None)
+                    if (!Application.isMobilePlatform)
+                    {
+                        uacd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                        uacd.antialiasingQuality = AntialiasingQuality.High;
+                    }
+                    else if (uacd.antialiasing == AntialiasingMode.None)
+                    {
                         uacd.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                    }
                 }
             }
 
@@ -52,18 +96,18 @@ namespace StrikeZone
                 tone.mode.Override(TonemappingMode.ACES);
 
                 Bloom bloom = prof.Add<Bloom>(true);
-                bloom.threshold.Override(0.92f);
-                bloom.intensity.Override(0.45f);
-                bloom.scatter.Override(0.60f);
+                bloom.threshold.Override(1.18f);
+                bloom.intensity.Override(0.24f);
+                bloom.scatter.Override(0.42f);
 
                 ColorAdjustments color = prof.Add<ColorAdjustments>(true);
-                color.postExposure.Override(0.16f);
-                color.contrast.Override(16f);
-                color.saturation.Override(14f);
+                color.postExposure.Override(0.08f);
+                color.contrast.Override(12f);
+                color.saturation.Override(10f);
 
                 Vignette vig = prof.Add<Vignette>(true);
-                vig.intensity.Override(0.18f);
-                vig.smoothness.Override(0.45f);
+                vig.intensity.Override(0.14f);
+                vig.smoothness.Override(0.42f);
 
                 vol.sharedProfile = prof;
             }
@@ -135,7 +179,7 @@ namespace StrikeZone
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.ExponentialSquared;
                 RenderSettings.fogColor = epIdx == 4 ? new Color(0.78f, 0.56f, 0.40f) : new Color(0.78f, 0.69f, 0.56f);
-                RenderSettings.fogDensity = 0.0045f;
+                RenderSettings.fogDensity = 0.0024f;
             }
             else
             {
@@ -146,7 +190,7 @@ namespace StrikeZone
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.ExponentialSquared;
                 RenderSettings.fogColor = redAlert ? new Color(0.32f, 0.14f, 0.16f) : new Color(0.22f, 0.27f, 0.35f);
-                RenderSettings.fogDensity = 0.0075f;
+                RenderSettings.fogDensity = 0.0028f;
             }
 
             // Ensure sun/key directional light casts crisp soft shadows

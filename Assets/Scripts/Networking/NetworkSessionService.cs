@@ -41,7 +41,8 @@ namespace StrikeZone
         public GameModeType OnlineMode { get; set; } = GameModeType.TeamDeathmatch;
         public int OnlineMapIndex { get; set; } = 0;
         public TeamSide OnlinePreferredSide { get; set; } = TeamSide.Swat;
-        public int OnlineMaxPlayers { get; set; } = 4;
+        public int OnlineMaxPlayers { get; set; } = 2;
+        public int OnlineBotCount { get; set; } = 0;
         public float OnlineDurationSeconds { get; set; } = 180f;
 
         public int ConnectedPlayerCount => NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening
@@ -118,7 +119,7 @@ namespace StrikeZone
             _hookedNetworkEvents = false;
         }
 
-        public async Task<bool> HostRoomAsync(GameModeType mode, int mapIndex, TeamSide hostSide, int maxPlayers, float durationSeconds = 180f)
+        public async Task<bool> HostRoomAsync(GameModeType mode, int mapIndex, TeamSide hostSide, int maxPlayers, float durationSeconds = 180f, int botCount = 0)
         {
             if (IsBusy) return false;
             IsBusy = true;
@@ -126,6 +127,7 @@ namespace StrikeZone
             OnlineMapIndex = Mathf.Clamp(mapIndex, 0, GameLoop.MapSceneNames.Length - 1);
             OnlinePreferredSide = OnlineMode == GameModeType.ZombieSurvival ? TeamSide.Swat : hostSide;
             OnlineMaxPlayers = Mathf.Clamp(maxPlayers, 2, 6);
+            OnlineBotCount = Mathf.Clamp(botCount, 0, 10);
             OnlineDurationSeconds = Mathf.Clamp(durationSeconds, 120f, 480f);
             SetStatus("SIGNING IN & CREATING ONLINE ROOM...");
 
@@ -157,7 +159,7 @@ namespace StrikeZone
 
                 if (NetworkMatchSync.Instance != null)
                 {
-                    NetworkMatchSync.Instance.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds);
+                    NetworkMatchSync.Instance.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount);
                 }
 
                 SetStatus($"ROOM READY! SHARE CODE: {JoinCode}");
@@ -265,7 +267,7 @@ namespace StrikeZone
 
             string targetScene = GameLoop.MapSceneNames[Mathf.Clamp(OnlineMapIndex, 0, GameLoop.MapSceneNames.Length - 1)];
             if (NetworkMatchSync.Instance != null)
-                NetworkMatchSync.Instance.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds);
+                NetworkMatchSync.Instance.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount);
 
             if (NetworkManager.Singleton.SceneManager != null)
             {
@@ -293,7 +295,7 @@ namespace StrikeZone
                 {
                     no.Spawn(destroyWithScene: false);
                     var sync = syncObj.GetComponent<NetworkMatchSync>();
-                    sync?.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds);
+                    sync?.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount);
                 }
             }
             RoomStateChanged?.Invoke();
@@ -305,7 +307,7 @@ namespace StrikeZone
             _pendingMatchStartOnSceneLoad = false;
 
             if (NetworkMatchSync.Instance != null)
-                NetworkMatchSync.Instance.BeginOnlineMatchOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds);
+                NetworkMatchSync.Instance.BeginOnlineMatchOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount);
         }
 
         private void HandleClientConnected(ulong clientId)
@@ -313,7 +315,7 @@ namespace StrikeZone
             if (IsHostOrServer && _pendingMatchStartOnSceneLoad == false && NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.NetMatchPhase.Value == 1)
             {
                 // Late joiner already in-game: sync start immediately on that client once ready
-                NetworkMatchSync.Instance.NotifyClientStartMatchRpc(NetworkMatchSync.Instance.NetMode.Value, NetworkMatchSync.Instance.NetMapIndex.Value);
+                NetworkMatchSync.Instance.NotifyClientStartMatchRpc(NetworkMatchSync.Instance.NetMode.Value, NetworkMatchSync.Instance.NetMapIndex.Value, NetworkMatchSync.Instance.NetBotCount.Value);
             }
             RoomStateChanged?.Invoke();
         }

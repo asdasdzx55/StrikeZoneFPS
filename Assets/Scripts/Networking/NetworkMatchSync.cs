@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace StrikeZone
 {
@@ -42,7 +43,10 @@ namespace StrikeZone
         public readonly NetworkVariable<int> NetMatchPhase = new NetworkVariable<int>(0);    // 0=Lobby, 1=Playing, 2=Ended
         public readonly NetworkVariable<int> NetWonFlag = new NetworkVariable<int>(-1);      // 0=SwatWin, 1=HostileWin, 2=CoopWin
         public readonly NetworkVariable<float> NetMatchTime = new NetworkVariable<float>(180f);
+        public readonly NetworkVariable<int> NetBotCount = new NetworkVariable<int>(0);
         public readonly NetworkVariable<int> NetProbeCounter = new NetworkVariable<int>(0);
+
+        public IReadOnlyList<SoldierBot> SceneBots => _sceneBotsOrdered;
 
         private float _nextBotBroadcastTime;
         private readonly List<SoldierBot> _sceneBotsOrdered = new List<SoldierBot>();
@@ -74,18 +78,20 @@ namespace StrikeZone
             if (Instance == this) Instance = null;
         }
 
-        public void ConfigureRoomOnServer(int modeInt, int mapIdx, float durationSec)
+        public void ConfigureRoomOnServer(int modeInt, int mapIdx, float durationSec, int botCount = 0)
         {
             if (!IsServer) return;
             NetMode.Value = modeInt;
             NetMapIndex.Value = mapIdx;
             NetMatchTime.Value = durationSec;
+            NetBotCount.Value = Mathf.Clamp(botCount, 0, 10);
             NetMatchPhase.Value = 0;
         }
 
-        public void BeginOnlineMatchOnServer(int modeInt, int mapIdx, float durationSec)
+        public void BeginOnlineMatchOnServer(int modeInt, int mapIdx, float durationSec, int botCount = 0)
         {
             if (!IsServer) return;
+            int clampedBots = Mathf.Clamp(botCount, 0, 10);
             NetMode.Value = modeInt;
             NetMapIndex.Value = mapIdx;
             NetSwatScore.Value = 0;
@@ -94,19 +100,50 @@ namespace StrikeZone
             NetZombieWave.Value = 1;
             NetWonFlag.Value = -1;
             NetMatchTime.Value = durationSec;
+            NetBotCount.Value = clampedBots;
             NetMatchPhase.Value = 1;
 
-            RebuildDeterministicBotIndex();
-            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec);
-            NotifyClientStartMatchRpc(modeInt, mapIdx);
+            EnsureDeterministicOnlineBotPool(clampedBots);
+            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec, clampedBots);
+            NotifyClientStartMatchRpc(modeInt, mapIdx, clampedBots);
         }
 
         [Rpc(SendTo.ClientsAndHost)]
-        public void NotifyClientStartMatchRpc(int modeInt, int mapIdx)
+        public void NotifyClientStartMatchRpc(int modeInt, int mapIdx, int botCount)
         {
             if (IsServer) return; // Host already started match locally
+            int clampedBots = Mathf.Clamp(botCount, 0, 10);
+            EnsureDeterministicOnlineBotPool(clampedBots);
+            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, NetMatchTime.Value, clampedBots);
+        }
+
+        public void EnsureDeterministicOnlineBotPool(int requiredCount)
+        {
             RebuildDeterministicBotIndex();
-            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, NetMatchTime.Value);
+            int target = Mathf.Clamp(requiredCount, 0, 10);
+            int baseCount = _sceneBotsOrdered.Count;
+            if (target <= baseCount || baseCount == 0) return;
+
+            for (int i = baseCount; i < target; i++)
+            {
+                SoldierBot template = _sceneBotsOrdered[i % baseCount];
+                if (template == null) continue;
+                GameObject cloneGo = Instantiate(template.gameObject);
+                cloneGo.name = $"ZZ_OnlineExtraBot_{i:D2}";
+                cloneGo.SetActive(true);
+                SoldierBot cloneBot = cloneGo.GetComponent<SoldierBot>();
+                if (cloneBot != null)
+                {
+                    int tier = i - baseCount + 1;
+                    Vector3 offset = template.transform.right * ((tier % 2 == 0 ? 1f : -1f) * (1.6f + tier * 0.45f));
+                    Vector3 targetPos = template.SpawnPos + offset;
+                    if (NavMesh.SamplePosition(targetPos, out NavMeshHit hit, 5f, NavMesh.AllAreas))
+                        cloneBot.SetSpawnPoint(hit.position, template.SpawnRot);
+                    else
+                        cloneBot.SetSpawnPoint(template.SpawnPos, template.SpawnRot);
+                }
+            }
+            RebuildDeterministicBotIndex();
         }
 
         public void RebuildDeterministicBotIndex()
@@ -146,6 +183,7 @@ namespace StrikeZone
 
         private void BroadcastActiveBotsSnapshot()
         {
+            if (NetBotCount.Value <= 0) return;
             if (_sceneBotsOrdered.Count == 0) RebuildDeterministicBotIndex();
             int count = Mathf.Min(_sceneBotsOrdered.Count, 16);
             if (count <= 0) return;
