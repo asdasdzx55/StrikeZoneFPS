@@ -1,0 +1,277 @@
+using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace StrikeZone
+{
+    public struct NetBotSnapshot : INetworkSerializable
+    {
+        public int index;
+        public Vector3 position;
+        public float yaw;
+        public int health;
+        public int maxHealth;
+        public byte flags; // bit0=dead, bit1=zombie, bit2=boss, bit3=titan, bit4=active, bit5=hostileTeam
+
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            serializer.SerializeValue(ref index);
+            serializer.SerializeValue(ref position);
+            serializer.SerializeValue(ref yaw);
+            serializer.SerializeValue(ref health);
+            serializer.SerializeValue(ref maxHealth);
+            serializer.SerializeValue(ref flags);
+        }
+    }
+
+    /// <summary>
+    /// Host-authoritative networked match state, scores, timer, kill feed, and 15Hz batched AI bot/zombie snapshots.
+    /// Spawned on NetworkManager start with destroyWithScene=false so it spans arena scene loads seamlessly.
+    /// </summary>
+    public class NetworkMatchSync : NetworkBehaviour
+    {
+        public static NetworkMatchSync Instance { get; private set; }
+
+        public readonly NetworkVariable<int> NetMode = new NetworkVariable<int>(0);          // 0=TDM, 1=Zombie
+        public readonly NetworkVariable<int> NetMapIndex = new NetworkVariable<int>(0);
+        public readonly NetworkVariable<int> NetSwatScore = new NetworkVariable<int>(0);
+        public readonly NetworkVariable<int> NetHostileScore = new NetworkVariable<int>(0);
+        public readonly NetworkVariable<int> NetZombieKills = new NetworkVariable<int>(0);
+        public readonly NetworkVariable<int> NetZombieWave = new NetworkVariable<int>(1);
+        public readonly NetworkVariable<int> NetMatchPhase = new NetworkVariable<int>(0);    // 0=Lobby, 1=Playing, 2=Ended
+        public readonly NetworkVariable<int> NetWonFlag = new NetworkVariable<int>(-1);      // 0=SwatWin, 1=HostileWin, 2=CoopWin
+        public readonly NetworkVariable<float> NetMatchTime = new NetworkVariable<float>(180f);
+        public readonly NetworkVariable<int> NetProbeCounter = new NetworkVariable<int>(0);
+
+        private float _nextBotBroadcastTime;
+        private readonly List<SoldierBot> _sceneBotsOrdered = new List<SoldierBot>();
+
+        private void Awake()
+        {
+            Instance = this;
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            Instance = this;
+            NetSwatScore.OnValueChanged += OnAnyScoreChanged;
+            NetHostileScore.OnValueChanged += OnAnyScoreChanged;
+            NetZombieKills.OnValueChanged += OnAnyScoreChanged;
+            NetZombieWave.OnValueChanged += OnAnyScoreChanged;
+            NetMatchTime.OnValueChanged += OnTimeChanged;
+            NetMatchPhase.OnValueChanged += OnPhaseChanged;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            NetSwatScore.OnValueChanged -= OnAnyScoreChanged;
+            NetHostileScore.OnValueChanged -= OnAnyScoreChanged;
+            NetZombieKills.OnValueChanged -= OnAnyScoreChanged;
+            NetZombieWave.OnValueChanged -= OnAnyScoreChanged;
+            NetMatchTime.OnValueChanged -= OnTimeChanged;
+            NetMatchPhase.OnValueChanged -= OnPhaseChanged;
+            if (Instance == this) Instance = null;
+        }
+
+        public void ConfigureRoomOnServer(int modeInt, int mapIdx, float durationSec)
+        {
+            if (!IsServer) return;
+            NetMode.Value = modeInt;
+            NetMapIndex.Value = mapIdx;
+            NetMatchTime.Value = durationSec;
+            NetMatchPhase.Value = 0;
+        }
+
+        public void BeginOnlineMatchOnServer(int modeInt, int mapIdx, float durationSec)
+        {
+            if (!IsServer) return;
+            NetMode.Value = modeInt;
+            NetMapIndex.Value = mapIdx;
+            NetSwatScore.Value = 0;
+            NetHostileScore.Value = 0;
+            NetZombieKills.Value = 0;
+            NetZombieWave.Value = 1;
+            NetWonFlag.Value = -1;
+            NetMatchTime.Value = durationSec;
+            NetMatchPhase.Value = 1;
+
+            RebuildDeterministicBotIndex();
+            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec);
+            NotifyClientStartMatchRpc(modeInt, mapIdx);
+        }
+
+        [Rpc(SendTo.ClientsAndHost)]
+        public void NotifyClientStartMatchRpc(int modeInt, int mapIdx)
+        {
+            if (IsServer) return; // Host already started match locally
+            RebuildDeterministicBotIndex();
+            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, NetMatchTime.Value);
+        }
+
+        public void RebuildDeterministicBotIndex()
+        {
+            _sceneBotsOrdered.Clear();
+            foreach (SoldierBot b in SoldierBot.ActiveBots)
+            {
+                if (b != null) _sceneBotsOrdered.Add(b);
+            }
+            _sceneBotsOrdered.Sort((a, b) => string.CompareOrdinal(a.gameObject.name, b.gameObject.name));
+            for (int i = 0; i < _sceneBotsOrdered.Count; i++)
+                _sceneBotsOrdered[i].NetworkIndex = i;
+        }
+
+        public SoldierBot GetBotByNetworkIndex(int idx)
+        {
+            if (_sceneBotsOrdered.Count == 0) RebuildDeterministicBotIndex();
+            if (idx < 0 || idx >= _sceneBotsOrdered.Count) return null;
+            return _sceneBotsOrdered[idx];
+        }
+
+        private void Update()
+        {
+            if (!IsSpawned || !IsServer || NetMatchPhase.Value != 1) return;
+
+            if (GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
+            {
+                NetMatchTime.Value = GameLoop.Instance.MatchTimeRemaining;
+
+                if (Time.time >= _nextBotBroadcastTime)
+                {
+                    _nextBotBroadcastTime = Time.time + 0.066f; // ~15 Hz
+                    BroadcastActiveBotsSnapshot();
+                }
+            }
+        }
+
+        private void BroadcastActiveBotsSnapshot()
+        {
+            if (_sceneBotsOrdered.Count == 0) RebuildDeterministicBotIndex();
+            int count = Mathf.Min(_sceneBotsOrdered.Count, 16);
+            if (count <= 0) return;
+
+            var snaps = new NetBotSnapshot[count];
+            for (int i = 0; i < count; i++)
+            {
+                SoldierBot b = _sceneBotsOrdered[i];
+                if (b == null) continue;
+                byte fl = 0;
+                if (b.IsDead) fl |= 1;
+                if (b.IsZombie) fl |= 2;
+                if (b.IsBossZombie) fl |= 4;
+                if (b.IsHorrorTitan) fl |= 8;
+                if (b.gameObject.activeInHierarchy) fl |= 16;
+                if (b.Team == TeamSide.Hostile) fl |= 32;
+                snaps[i] = new NetBotSnapshot
+                {
+                    index = i,
+                    position = b.transform.position,
+                    yaw = b.transform.eulerAngles.y,
+                    health = b.Health,
+                    maxHealth = b.MaxHealth,
+                    flags = fl
+                };
+            }
+            BroadcastBotsRpc(snaps);
+        }
+
+        [Rpc(SendTo.NotServer, Delivery = RpcDelivery.Unreliable)]
+        private void BroadcastBotsRpc(NetBotSnapshot[] snapshots)
+        {
+            if (_sceneBotsOrdered.Count == 0) RebuildDeterministicBotIndex();
+            for (int i = 0; i < snapshots.Length; i++)
+            {
+                NetBotSnapshot s = snapshots[i];
+                if (s.index >= 0 && s.index < _sceneBotsOrdered.Count && _sceneBotsOrdered[s.index] != null)
+                {
+                    _sceneBotsOrdered[s.index].ApplyRemoteSnapshot(
+                        s.position,
+                        s.yaw,
+                        s.health,
+                        s.maxHealth,
+                        (s.flags & 1) != 0,
+                        (s.flags & 2) != 0,
+                        (s.flags & 4) != 0,
+                        (s.flags & 8) != 0,
+                        (s.flags & 16) != 0,
+                        (s.flags & 32) != 0);
+                }
+            }
+        }
+
+        public void ReportKillOnServer(TeamSide killerTeam, string killerName, string victimName, string weaponName, bool headshot, ulong killerClientId = ulong.MaxValue)
+        {
+            if (!IsServer || NetMatchPhase.Value != 1) return;
+
+            if (NetMode.Value == (int)GameModeType.ZombieSurvival)
+            {
+                if (killerTeam != TeamSide.Zombie) NetZombieKills.Value++;
+                if (NetZombieKills.Value > 0 && NetZombieKills.Value % 8 == 0)
+                    NetZombieWave.Value++;
+            }
+            else
+            {
+                if (killerTeam == TeamSide.Swat) NetSwatScore.Value++;
+                else NetHostileScore.Value++;
+            }
+
+            if (killerClientId != ulong.MaxValue && NetworkPlayerAvatar.TryGetByClientId(killerClientId, out var kAvatar))
+                kAvatar.NetKills.Value++;
+
+            BroadcastKillFeedRpc(
+                (int)killerTeam,
+                new FixedString32Bytes(killerName ?? "PLAYER"),
+                new FixedString32Bytes(victimName ?? "TARGET"),
+                new FixedString32Bytes(weaponName ?? "RIFLE"),
+                headshot,
+                killerClientId);
+
+            if (NetMode.Value == (int)GameModeType.TeamDeathmatch && GameLoop.Instance != null)
+            {
+                int target = GameLoop.Instance.TargetKills;
+                if (NetSwatScore.Value >= target)
+                    EndMatchOnServer(0);
+                else if (NetHostileScore.Value >= target)
+                    EndMatchOnServer(1);
+            }
+        }
+
+        public void EndMatchOnServer(int wonFlag)
+        {
+            if (!IsServer || NetMatchPhase.Value == 2) return;
+            NetWonFlag.Value = wonFlag;
+            NetMatchPhase.Value = 2;
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void BroadcastKillFeedRpc(int killerTeamInt, FixedString32Bytes killer, FixedString32Bytes victim, FixedString32Bytes weapon, bool headshot, ulong killerClientId)
+        {
+            bool isLocalKiller = NetworkManager.Singleton != null && killerClientId == NetworkManager.Singleton.LocalClientId;
+            GameLoop.Instance?.ReceiveNetworkKillFeed((TeamSide)killerTeamInt, killer.ToString(), victim.ToString(), weapon.ToString(), headshot, isLocalKiller);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void IncrementProbeCounterRpc(int delta)
+        {
+            NetProbeCounter.Value += delta;
+        }
+
+        private void OnAnyScoreChanged(int _, int __)
+        {
+            GameLoop.Instance?.SyncOnlineScoresFromNetwork(NetSwatScore.Value, NetHostileScore.Value, NetZombieKills.Value, NetZombieWave.Value);
+        }
+
+        private void OnTimeChanged(float _, float nextTime)
+        {
+            GameLoop.Instance?.SyncOnlineTimeFromNetwork(nextTime);
+        }
+
+        private void OnPhaseChanged(int _, int nextPhase)
+        {
+            if (nextPhase == 2 && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
+            {
+                GameLoop.Instance.FinishOnlineMatchOnClient(NetWonFlag.Value);
+            }
+        }
+    }
+}

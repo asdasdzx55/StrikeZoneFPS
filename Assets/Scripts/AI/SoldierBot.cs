@@ -46,6 +46,12 @@ namespace StrikeZone
         public int MaxHealth => maxHealth;
         public bool DisableRespawn { get; set; }
         public bool HoldInStandby { get; set; }
+        public int NetworkIndex { get; set; } = -1;
+
+        private Vector3 _remoteTargetPos;
+        private float _remoteTargetYaw;
+        private bool _hasRemoteSnapshot;
+        private bool _appliedRemoteRole;
 
         private NavMeshAgent _agent;
         private Animator _animator;
@@ -518,6 +524,22 @@ namespace StrikeZone
                 return;
             }
 
+            if (NetworkSessionService.IsPureClient)
+            {
+                if (_agent != null && _agent.enabled) _agent.enabled = false;
+                if (_hasRemoteSnapshot && !IsDead)
+                {
+                    Vector3 prev = transform.position;
+                    transform.position = Vector3.Lerp(transform.position, _remoteTargetPos, Mathf.Min(1f, Time.deltaTime * 12f));
+                    float nextY = Mathf.LerpAngle(transform.eulerAngles.y, _remoteTargetYaw, Mathf.Min(1f, Time.deltaTime * 12f));
+                    transform.rotation = Quaternion.Euler(0f, nextY, 0f);
+                    float spd = (transform.position - prev).magnitude / Mathf.Max(0.001f, Time.deltaTime);
+                    if (_animator != null && _animator.enabled) _animator.SetFloat(SpeedParam, Mathf.Clamp(spd, 0f, 6f), 0.12f, Time.deltaTime);
+                    if (_activeZombieAnim != null && _activeZombieAnim.enabled) _activeZombieAnim.SetFloat(SpeedParam, Mathf.Clamp(spd, 0f, 6f), 0.10f, Time.deltaTime);
+                }
+                return;
+            }
+
             if (IsDead)
             {
                 if (DisableRespawn) return;
@@ -624,6 +646,23 @@ namespace StrikeZone
                 }
             }
 
+            if (NetworkSessionService.IsHostOrServer)
+            {
+                var avatars = NetworkPlayerAvatar.ActiveAvatars;
+                for (int i = 0; i < avatars.Count; i++)
+                {
+                    NetworkPlayerAvatar av = avatars[i];
+                    if (av == null || av.IsOwner || av.NetIsDead.Value || AreAllied(team, (TeamSide)av.NetTeam.Value)) continue;
+                    Transform aTr = av.transform;
+                    float d = Vector3.Distance(transform.position, aTr.position);
+                    if (d < bestDist && (_isZombie || HasLineOfSight(eyePos, aTr.position + Vector3.up * 1.35f, aTr)))
+                    {
+                        bestDist = d;
+                        best = aTr;
+                    }
+                }
+            }
+
             for (int i = 0; i < AllBots.Count; i++)
             {
                 SoldierBot other = AllBots[i];
@@ -652,6 +691,14 @@ namespace StrikeZone
                 player.TakeDamage(botDamage, false, botName, team, player.transform.position + Vector3.up);
                 if (_isHorrorTitan) player.ApplyExplosionShake(0.45f);
                 VfxPool.Instance?.SpawnImpact(player.transform.position + Vector3.up * 1.2f, -dir, true);
+                return;
+            }
+
+            NetworkPlayerAvatar netAvatar = target.GetComponent<NetworkPlayerAvatar>();
+            if (netAvatar != null && NetworkSessionService.IsHostOrServer)
+            {
+                netAvatar.ApplyExternalDamageOnServer(botDamage, botName, team, netAvatar.transform.position + Vector3.up * 1.2f, -dir, _isZombie ? "CLAWS" : "RIFLE");
+                VfxPool.Instance?.SpawnImpact(netAvatar.transform.position + Vector3.up * 1.2f, -dir, true);
                 return;
             }
 
@@ -724,8 +771,53 @@ namespace StrikeZone
             VfxPool.Instance?.SpawnTracer(origin, endPos, false);
         }
 
-        public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, Vector3 hitDirection, bool attackerIsPlayer, string weaponOverride = null)
+        public void ApplyRemoteSnapshot(Vector3 pos, float yaw, int hp, int maxHp, bool dead, bool zombie, bool boss, bool titan, bool active, bool hostileTeam)
         {
+            if (gameObject.activeSelf != active) gameObject.SetActive(active);
+            if (!active) return;
+
+            if (!_appliedRemoteRole || _isZombie != zombie || _isBossZombie != boss || _isHorrorTitan != titan)
+            {
+                _appliedRemoteRole = true;
+                ApplyMatchRole(zombie ? TeamSide.Zombie : (hostileTeam ? TeamSide.Hostile : TeamSide.Swat), zombie, 1, boss, titan);
+                if (_agent != null && _agent.enabled) _agent.enabled = false;
+            }
+
+            if (!_hasRemoteSnapshot)
+            {
+                transform.position = pos;
+                transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                _hasRemoteSnapshot = true;
+            }
+            _remoteTargetPos = pos;
+            _remoteTargetYaw = yaw;
+            maxHealth = Mathf.Max(1, maxHp);
+            Health = hp;
+            _healthBar?.SetHealthRatio((float)Health / maxHealth, Health > 0 && !dead);
+
+            if (dead && !IsDead)
+            {
+                IsDead = true;
+                if (_hitboxColliders != null)
+                    for (int i = 0; i < _hitboxColliders.Length; i++)
+                        if (_hitboxColliders[i] != null) _hitboxColliders[i].enabled = false;
+                if (_activeZombieAnim != null && _activeZombieAnim.enabled) _activeZombieAnim.SetBool(DeadParam, true);
+                else if (_ragdoll != null) _ragdoll.TriggerRagdoll(transform.forward, false);
+            }
+            else if (!dead && IsDead)
+            {
+                IsDead = false;
+                if (_activeZombieAnim != null && _activeZombieAnim.enabled) _activeZombieAnim.SetBool(DeadParam, false);
+                if (_ragdoll != null) _ragdoll.ResetRagdoll();
+                if (_hitboxColliders != null)
+                    for (int i = 0; i < _hitboxColliders.Length; i++)
+                        if (_hitboxColliders[i] != null) _hitboxColliders[i].enabled = true;
+            }
+        }
+
+        public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, Vector3 hitDirection, bool attackerIsPlayer, string weaponOverride = null, ulong killerClientId = ulong.MaxValue)
+        {
+            if (NetworkSessionService.IsPureClient) return !IsDead && !AreAllied(attackerTeam, team);
             if (IsDead || AreAllied(attackerTeam, team)) return false;
             if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return false;
 
@@ -744,12 +836,12 @@ namespace StrikeZone
 
             if (Health <= 0)
             {
-                Die(attackerName, attackerTeam, headshot, hitDirection, attackerIsPlayer, weaponOverride);
+                Die(attackerName, attackerTeam, headshot, hitDirection, attackerIsPlayer, weaponOverride, killerClientId);
             }
             return true;
         }
 
-        private void Die(string killerName, TeamSide killerTeam, bool headshot, Vector3 hitDirection, bool killerIsPlayer, string weaponOverride = null)
+        private void Die(string killerName, TeamSide killerTeam, bool headshot, Vector3 hitDirection, bool killerIsPlayer, string weaponOverride = null, ulong killerClientId = ulong.MaxValue)
         {
             IsDead = true;
             _respawnTimer = 4.2f;
@@ -786,7 +878,7 @@ namespace StrikeZone
                 : (killerTeam == TeamSide.Zombie
                     ? "CLAWS"
                     : (killerIsPlayer ? (GameLoop.Instance.Player?.Arsenal?.ActiveWeapon?.displayName ?? "HK416") : "HK416"));
-            GameLoop.Instance?.RegisterKill(killerTeam, killerName, botName, weap, headshot, killerIsPlayer, false);
+            GameLoop.Instance?.RegisterKill(killerTeam, killerName, botName, weap, headshot, killerIsPlayer, false, killerClientId);
         }
 
         public void Respawn()

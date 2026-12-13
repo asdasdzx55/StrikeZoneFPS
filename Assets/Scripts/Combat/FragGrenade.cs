@@ -18,6 +18,14 @@ namespace StrikeZone
         private float _maxDamage = 148f;
         private Light _blinkLight;
         private bool _exploded;
+        private bool _visualOnly;
+
+        public static FragGrenade SpawnVisualOnly(Vector3 origin, Vector3 velocity, TeamSide ownerTeam)
+        {
+            FragGrenade fg = SpawnAndThrow(origin, velocity, ownerTeam, "", false);
+            fg._visualOnly = true;
+            return fg;
+        }
 
         public static FragGrenade SpawnAndThrow(Vector3 origin, Vector3 velocity, TeamSide ownerTeam, string ownerName, bool ownerIsPlayer)
         {
@@ -106,7 +114,19 @@ namespace StrikeZone
             AudioManager.Instance?.PlayExplosion(pos);
             VfxPool.Instance?.SpawnExplosion(pos);
 
-            // Damage all opposing combatants within blast radius
+            if (_visualOnly)
+            {
+                PlayerFPSController vp = GameLoop.Instance?.Player;
+                if (vp != null && !vp.IsDead)
+                {
+                    float d = Vector3.Distance(vp.transform.position, pos);
+                    if (d < 14f) vp.ApplyExplosionShake(1f - (d / 14f));
+                }
+                Destroy(gameObject);
+                return;
+            }
+
+            // Damage all opposing combatants (bots & online enemy avatars) within blast radius
             IReadOnlyList<SoldierBot> bots = SoldierBot.ActiveBots;
             var hitBots = new List<SoldierBot>();
             for (int i = 0; i < bots.Count; i++)
@@ -129,6 +149,24 @@ namespace StrikeZone
                 Vector3 dir = toBot.sqrMagnitude > 0.001f ? toBot.normalized : Vector3.up;
                 b.TakeDamage(dmg, false, _ownerName, _ownerTeam, b.transform.position + Vector3.up * 1.1f, -dir, dir * 2.4f, _ownerIsPlayer, "HE GRENADE");
                 anyHit = true;
+            }
+
+            if (NetworkSessionService.IsHostOrServer)
+            {
+                var avatars = NetworkPlayerAvatar.ActiveAvatars;
+                for (int i = 0; i < avatars.Count; i++)
+                {
+                    NetworkPlayerAvatar av = avatars[i];
+                    if (av == null || av.NetIsDead.Value || SoldierBot.AreAllied((TeamSide)av.NetTeam.Value, _ownerTeam)) continue;
+                    Vector3 toAv = (av.transform.position + Vector3.up * 0.9f) - pos;
+                    float dist = toAv.magnitude;
+                    if (dist > _blastRadius) continue;
+                    float falloff = Mathf.Clamp01(1f - (dist / _blastRadius));
+                    int dmg = Mathf.Max(28, Mathf.RoundToInt(_maxDamage * Mathf.Pow(falloff, 0.65f)));
+                    Vector3 dir = toAv.sqrMagnitude > 0.001f ? toAv.normalized : Vector3.up;
+                    av.ApplyExternalDamageOnServer(dmg, _ownerName, _ownerTeam, av.transform.position + Vector3.up, -dir, "HE GRENADE");
+                    anyHit = true;
+                }
             }
 
             // Apply physical shockwave impulse to fallen ragdolls within blast radius

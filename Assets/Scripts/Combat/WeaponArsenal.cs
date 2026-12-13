@@ -152,7 +152,10 @@ namespace StrikeZone
             _nextGrenadeTime = Time.time + 0.65f;
             Vector3 origin = viewCamera.transform.position + viewCamera.transform.forward * 0.65f + viewCamera.transform.right * 0.16f - Vector3.up * 0.08f;
             Vector3 vel = viewCamera.transform.forward * 16.5f + Vector3.up * 4.4f;
-            FragGrenade.SpawnAndThrow(origin, vel, _owner.Team, _owner.PlayerLabel, true);
+            if (NetworkSessionService.IsOnlineActive && NetworkPlayerAvatar.LocalAvatar != null)
+                NetworkPlayerAvatar.LocalAvatar.ThrowGrenadeServerRpc(origin, vel);
+            else
+                FragGrenade.SpawnAndThrow(origin, vel, _owner.Team, _owner.PlayerLabel, true);
             AudioManager.Instance?.PlayGrenadeThrow();
             _recoilZ -= 0.04f;
             ArsenalChanged?.Invoke();
@@ -350,6 +353,7 @@ namespace StrikeZone
             float effectiveSpread = DynamicSpread + cfg.pelletSpread;
             bool anyPelletHit = false;
             bool anyHeadshot = false;
+            Vector3 firstEndPoint = camOrigin + viewCamera.transform.forward * cfg.range;
 
             for (int p = 0; p < pelletCount; p++)
             {
@@ -360,11 +364,11 @@ namespace StrikeZone
                 bool rayHitEnv = Physics.Raycast(camOrigin, dir, out RaycastHit hit, cfg.range, hitMask, QueryTriggerInteraction.Ignore);
                 Hitbox directHb = rayHitEnv ? hit.collider.GetComponent<Hitbox>() : null;
 
-                if (directHb != null && directHb.ownerPlayer == null && directHb.ownerBot != null && directHb.ownerBot.Team != pTeam)
+                if (directHb != null && directHb.IsValidEnemyTarget(pTeam))
                 {
                     endPoint = hit.point;
                     int dmg = isShotgun ? ComputeShotgunPelletDamage(cfg.damage, hit.distance) : cfg.damage;
-                    if (directHb.ApplyHit(dmg, cfg.headshotMultiplier, pName, pTeam, hit.point, hit.normal, dir, true))
+                    if (directHb.ApplyHit(dmg, cfg.headshotMultiplier, pName, pTeam, hit.point, hit.normal, dir, true, cfg.displayName))
                     {
                         anyPelletHit = true;
                         if (directHb.isHeadshot) anyHeadshot = true;
@@ -379,11 +383,11 @@ namespace StrikeZone
                     if (Physics.SphereCast(camOrigin, assistRadius, dir, out RaycastHit assistHit, maxCheckDist, hitMask, QueryTriggerInteraction.Ignore))
                     {
                         Hitbox ahb = assistHit.collider.GetComponent<Hitbox>();
-                        if (ahb != null && ahb.ownerPlayer == null && ahb.ownerBot != null && ahb.ownerBot.Team != pTeam)
+                        if (ahb != null && ahb.IsValidEnemyTarget(pTeam))
                         {
                             endPoint = assistHit.point;
                             int dmg = isShotgun ? ComputeShotgunPelletDamage(cfg.damage, assistHit.distance) : cfg.damage;
-                            if (ahb.ApplyHit(dmg, cfg.headshotMultiplier, pName, pTeam, assistHit.point, assistHit.normal, dir, true))
+                            if (ahb.ApplyHit(dmg, cfg.headshotMultiplier, pName, pTeam, assistHit.point, assistHit.normal, dir, true, cfg.displayName))
                             {
                                 anyPelletHit = true;
                                 if (ahb.isHeadshot) anyHeadshot = true;
@@ -399,8 +403,12 @@ namespace StrikeZone
                     }
                 }
 
+                if (p == 0) firstEndPoint = endPoint;
                 VfxPool.Instance?.SpawnTracer(muzzlePos, endPoint, true, cfg.id);
             }
+
+            if (NetworkSessionService.IsOnlineActive && NetworkPlayerAvatar.LocalAvatar != null)
+                NetworkPlayerAvatar.LocalAvatar.FireVisualServerRpc(muzzlePos, firstEndPoint, new Unity.Collections.FixedString32Bytes(cfg.id));
 
             if (anyPelletHit)
             {

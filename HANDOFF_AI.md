@@ -1,6 +1,6 @@
 # StrikeZoneFPS — AI & Developer Handoff Guide (ملف متابعة المشروع)
 
-> **آخر تحديث:** 2026-12-13 (`v20` — Arabic Story & Carousel Lobby + Weapon Unlock Economy + Points→Cash + 3-Revive Limit + SecretLabCore + 2,600HP Hammer Titan + Mini-Map Radar)  
+> **آخر تحديث:** 2026-12-13 (`v21` — Online Multiplayer Rooms via Host & Join Code + Relay WSS, PvP 2–6 Players & Co-op Zombie Survival + Full Offline v20 Story Preserved)  
 > **للمستخدم:** تقدر تعطي هذا الملف (`HANDOFF_AI.md`) لأي AI جديد أو تفتحه في محادثة جديدة، وهيفهم فوراً إحنا وصلنا لفين، بنية المشروع، إزاي يبني APK/EXE بدون مشاكل، وإزاي يكمّل شغل على اللعبة مباشرة.
 
 ---
@@ -44,14 +44,27 @@
    ```powershell
    [System.IO.Directory]::Delete("C:\Users\ghfra\StrikeZoneFPS_Build")
    ```
-4. **ملاحظة Android SDK/NDK في `BatchApkBuilder.cs`:**  
-   البناء يضبط تلقائياً `%LOCALAPPDATA%\Android\Sdk` و`ndk\23.1.7779620` ويستخدم `JAVA_TOOL_OPTIONS="-Dfile.encoding=UTF-8 -Duser.language=en -Duser.country=US"`.
+4. **ملاحظة Android SDK/NDK وذاكرة Gradle في `BatchApkBuilder.cs`:**  
+   البناء يضبط تلقائياً `%LOCALAPPDATA%\Android\Sdk` و`ndk\23.1.7779620` ويستخدم `JAVA_TOOL_OPTIONS="-Dfile.encoding=UTF-8 -Duser.language=en -Duser.country=US"`. قبل تشغيل `BuildApk` يفضّل مسح `Library\Bee\Android\Prj\IL2CPP\Gradle\launcher\build` لتفادي خطأ Gradle Dexing OOM.
 
 ---
 
-## 3. وصلنا لفين؟ (Current State — v20)
+## 3. وصلنا لفين؟ (Current State — v21)
 
-آخر نسخة مجمّعة ومجربة (`v20`) تشمل كل الميزات والإصلاحات التالية:
+آخر نسخة مجمّعة ومجربة (`v21`) تشمل **اللعب أونلاين مع الأصدقاء (مجاناً عبر إنشاء غرفة وكود انضمام)** بالإضافة إلى الحفاظ الكامل على كل مميزات `v20` الأوفلاين:
+
+### أ-0) نظام اللعب أونلاين (`v21` — `Assets/Scripts/Networking/` + `NETWORKING.md`)
+- **البنية الشبكية الموثقة في [`NETWORKING.md`](file:///C:/Users/ghfra/Downloads/%D9%84%D8%B9%D8%A8%D8%A9%20%D8%AD%D8%B1%D8%A8/StrikeZoneFPS/NETWORKING.md):**
+  - يعتمد على **Netcode for GameObjects (`2.14.0`) + Unity Multiplayer Services (`2.5.1`)** بنظام **إنشاء غرفة وكود انضمام (6 أحرف) عبر خادم Relay مجاني (`WSS` عبر منفذ 443 لتجاوز قيود الشبكات وجدران الحماية)**.
+  - **تبويب `ONLINE ROOMS` جديد في اللوبي (`TacticalHUD.cs`):**
+    - المضيف (`Host`) يختار الطور (**`TEAM MATCH (PvP)`** أو **`CO-OP ZOMBIE SURVIVAL`**)، الخريطة (الأربع ساحات: `ArenaDepot`, `DesertOutpost`, `MegaOutpost`, `SecretLabCore`)، الحد الأقصى للاعبين (`2` / `4` / `6`)، والفريق — ثم ينشئ الغرفة ويحصل على **كود من 6 أحرف** + زر `COPY CODE`.
+    - الأصدقاء يكتبون الكود في خانة `ENTER ROOM CODE` وينضمون للغرفة من أي جهاز (`Windows` أو `Android`)، ثم يضغط المضيف `START ONLINE MATCH FOR ALL PLAYERS` لتنتقل كل الأجهزة للمعركة في نفس اللحظة.
+  - **أهم الملفات الشبكية المضافة:**
+    - `Assets/Scripts/Networking/NetworkSessionService.cs` — إدارة الغرف وكود الانضمام وبدء التحميل المتزامن للمراحل.
+    - `Assets/Scripts/Networking/NetworkMatchSync.cs` — مزامنة الطور، الخريطة، الوقت، النقاط، سجل القتل (`Kill Feed`)، وحزم حالة البوتات/الزومبي (`15 Hz`).
+    - `Assets/Scripts/Networking/NetworkPlayerAvatar.cs` — تجسيد اللاعبين المتصلين ثلاثي الأبعاد (`Host`/`Client`) بمواقع Hitbox حقيقية ومزامنة الصحة والدرع والفريق والسلاح والطلقات والقنابل.
+    - `Assets/Editor/NetworkSetupBuilder.cs` — أداة توليد `NetworkMatchSync.prefab` و`NetworkPlayerAvatar.prefab` و`DefaultNetworkPrefabs.asset` و`StrikeZoneNetworkRoot.prefab`.
+- **الحفاظ الكامل على الأوفلاين:** طور القصة العربية (10 حلقات)، اقتصاد المحفظة وشراء الأسلحة، ونظام الـ 3 محاولات تعمل بدون أي تأثير عندما لا تكون في غرفة أونلاين.
 
 ### أ) القصة العربية + شاشة البداية الحديثة بنظام الكاروسيل (`TacticalHUD.cs` + `ArabicShaper.cs` + `StoryMissionManager.cs`)
 - **القصة كاملة بالعربي:** عناوين ووصف وحكاية كل حلقة (`EP 01` ← `EP 10`) وشاشة الإحاطة (`StoryBriefingPanel`) وتفاصيل الكاروسيل معروضة بالخط العربي السليم (`Fonts/Tahoma` + `ArabicShaper.ShapeParagraph` مع دعم `لا/لأ/لإ/لآ` والأقواس).
@@ -125,6 +138,7 @@
 
 ### Runtime Scripts (`Assets/Scripts/`)
 - **Core:** `GameLoop.cs`, `StoryMissionManager.cs`, `AdManager.cs`, `StoreManager.cs`, `SceneVisualEnhancer.cs`, `Palette.cs`, `Ease.cs`, `LiveServiceBridge.cs`
+- **Networking:** `NetworkSessionService.cs`, `NetworkMatchSync.cs`, `NetworkPlayerAvatar.cs` (`Assets/Scripts/Networking/`) + `Assets/Editor/NetworkSetupBuilder.cs`
 - **Player:** `PlayerFPSController.cs`, `MobileTouchInput.cs`
 - **Combat:** `WeaponData.cs`, `WeaponArsenal.cs`, `FpsHandsRig.cs`, `FragGrenade.cs`, `Hitbox.cs`, `PickupItem.cs`
 - **AI:** `SoldierBot.cs`, `SoldierWeaponIK.cs`, `RagdollHelper.cs`
@@ -145,12 +159,12 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v21)
 
-- **Git Status:** نظيف لملفات المشروع (`Assets`, `ProjectSettings`) — ملاحظة: ملف `.vscode/settings.json` فقط به تعديل محلي بسيط.
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=1`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=15`, الحجم `220.0 MB` / `230,710,688` bytes).
-- **Google Drive Sync:** تم رفع التحديث الأخير إلى ID `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q` بنجاح.
+- **Cross-Process Online Verification (Host + Client Relay WSS):** ناجح بالكامل بين نسختين منفصلتين (`HOST_EXIT=0 CLIENT_EXIT=0` خلال `21.2s` بكود `CN7QTH`، مزامنة 2 Avatars، RPC counter = `7`، وتطبيق ضرر وتحديث النقاط بين العميل والمضيف؛ التفاصيل الكاملة في [`NETWORKING.md`](file:///C:/Users/ghfra/Downloads/%D9%84%D8%B9%D8%A8%D8%A9%20%D8%AD%D8%B1%D8%A8/StrikeZoneFPS/NETWORKING.md)).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=543026936`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18`, الحجم `227.9 MB` / `239,021,911` bytes).
+- **Google Drive Sync:** يتم التحديث في مكانه بنفس الرابط لـ ID `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q`.
 
 ---
 
@@ -162,6 +176,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md الموجود داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v15) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
-بعد قراءة الملف، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v21 — اللعب أونلاين عبر الغرف والكود + القصة العربية) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

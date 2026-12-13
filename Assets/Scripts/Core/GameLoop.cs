@@ -356,6 +356,7 @@ namespace StrikeZone
         private void Update()
         {
             if (State != GameState.Playing) return;
+            if (NetworkSessionService.IsPureClient) return;
 
             MatchTimeRemaining -= Time.deltaTime;
             if (MatchTimeRemaining <= 0f)
@@ -369,6 +370,117 @@ namespace StrikeZone
                 };
                 EndMatch(won);
             }
+        }
+
+        public void BeginOnlineMatchFromNetwork(GameModeType mode, int mapIndex, float durationSeconds)
+        {
+            SelectedMode = mode == GameModeType.ZombieSurvival ? GameModeType.ZombieSurvival : GameModeType.TeamDeathmatch;
+            SelectedMapIndex = Mathf.Clamp(mapIndex, 0, MapSceneNames.Length - 1);
+            if (NetworkSessionService.Instance != null)
+                PlayerTeam = SelectedMode == GameModeType.ZombieSurvival ? TeamSide.Swat : NetworkSessionService.Instance.OnlinePreferredSide;
+
+            SwatScore = 0;
+            HostileScore = 0;
+            ZombieWave = 1;
+            ZombieKills = 0;
+            ZombieScore = 0;
+            PlayerKills = 0;
+            PlayerHeadshots = 0;
+            PlayerDeaths = 0;
+            ShotsFired = 0;
+            ShotsHit = 0;
+            BonusPoints = 0;
+            LastMatchPoints = 0;
+            LastCashConverted = 0;
+            RevivesRemaining = MaxRevivesPerMatch;
+            MatchTimeRemaining = Mathf.Clamp(durationSeconds, 60f, 600f);
+            JustUnlockedNextEpisode = false;
+            KillFeed.Clear();
+
+            ConfigureSceneForOnlineMatch();
+            SetState(GameState.Playing);
+            ScoresChanged?.Invoke();
+
+            string banner = SelectedMode == GameModeType.ZombieSurvival
+                ? "ONLINE CO-OP ZOMBIE SURVIVAL — SURVIVE TOGETHER!"
+                : "ONLINE TEAM MATCH — ENGAGE ENEMY SQUAD!";
+            FloatingBannerRequested?.Invoke(banner, SelectedMode == GameModeType.ZombieSurvival ? Palette.BossCrimson : Palette.Accent);
+        }
+
+        private void ConfigureSceneForOnlineMatch()
+        {
+            WeaponConfig unlockedPrimary = ResolveUnlockedPrimary();
+            WeaponConfig unlockedSecondary = ResolveUnlockedSecondary();
+            if (Player != null)
+            {
+                Player.ConfigureForMatch(PlayerTeam);
+                if (unlockedPrimary != null)
+                    Player.Arsenal?.ApplyLoadout(unlockedPrimary, unlockedSecondary);
+                else
+                    Player.Arsenal?.ApplyPistolOnlyLoadout(unlockedSecondary);
+            }
+
+            if (NetworkSessionService.IsPureClient)
+            {
+                foreach (SoldierBot b in SoldierBot.ActiveBots)
+                {
+                    if (b != null)
+                    {
+                        b.DisableRespawn = true;
+                        b.HoldInStandby = false;
+                    }
+                }
+                return;
+            }
+
+            ConfigureSceneForMatch();
+        }
+
+        public void SyncOnlineScoresFromNetwork(int swat, int hostile, int zKills, int zWave)
+        {
+            if (!NetworkSessionService.IsPureClient) return;
+            SwatScore = swat;
+            HostileScore = hostile;
+            ZombieKills = zKills;
+            ZombieWave = zWave;
+            ScoresChanged?.Invoke();
+        }
+
+        public void SyncOnlineTimeFromNetwork(float timeRem)
+        {
+            if (!NetworkSessionService.IsPureClient) return;
+            MatchTimeRemaining = timeRem;
+        }
+
+        public void ReceiveNetworkKillFeed(TeamSide killerTeam, string killerName, string victimName, string weaponName, bool headshot, bool isLocalKiller)
+        {
+            if (isLocalKiller)
+            {
+                PlayerKills++;
+                if (headshot) PlayerHeadshots++;
+                int pts = victimName.Contains("TITAN") || victimName.Contains("BOSS") ? 450 : 150;
+                if (headshot) pts += 75;
+                FloatingBannerRequested?.Invoke(headshot ? $"HEADSHOT +{pts} PTS" : $"ELIMINATED +{pts} PTS", headshot ? Palette.Accent : Palette.HealthGreen);
+            }
+            KillFeedEntry entry = new KillFeedEntry
+            {
+                killer = killerName,
+                victim = victimName,
+                weapon = weaponName,
+                headshot = headshot,
+                killerTeam = killerTeam,
+                timestamp = Time.unscaledTime
+            };
+            KillFeed.Insert(0, entry);
+            if (KillFeed.Count > 4) KillFeed.RemoveAt(KillFeed.Count - 1);
+            KillLogged?.Invoke(entry);
+            ScoresChanged?.Invoke();
+        }
+
+        public void FinishOnlineMatchOnClient(int wonFlag)
+        {
+            bool won = wonFlag == 2 || (wonFlag == 0 && PlayerTeam == TeamSide.Swat) || (wonFlag == 1 && PlayerTeam == TeamSide.Hostile);
+            EndMatch(won);
         }
 
         public void StartRun()
@@ -536,6 +648,13 @@ namespace StrikeZone
             if (State == GameState.Ended) return;
             Time.timeScale = 1f;
             LastMatchWon = won;
+            if (NetworkSessionService.IsHostOrServer && NetworkMatchSync.Instance != null)
+            {
+                int wonFlag = SelectedMode == GameModeType.ZombieSurvival
+                    ? (won ? 2 : -1)
+                    : (won ? (PlayerTeam == TeamSide.Swat ? 0 : 1) : (PlayerTeam == TeamSide.Swat ? 1 : 0));
+                NetworkMatchSync.Instance.EndMatchOnServer(wonFlag);
+            }
             LastMatchPoints = MatchScore;
             LastCashConverted = LastMatchPoints > 0 ? Mathf.Max(won ? 200 : 35, LastMatchPoints / 2) : (won ? 200 : 0);
             if (LastCashConverted > 0)
@@ -578,15 +697,18 @@ namespace StrikeZone
 
         public void ReturnToTitle()
         {
+            if (NetworkSessionService.Instance != null && NetworkSessionService.Instance.IsInRoom)
+                _ = NetworkSessionService.Instance.LeaveRoomAsync();
             RestartMatch();
         }
 
         public void RecordShotFired() => ShotsFired++;
         public void RecordShotHit() => ShotsHit++;
 
-        public void RegisterKill(TeamSide killerTeam, string killerName, string victimName, string weaponName, bool headshot, bool killerIsPlayer, bool victimIsPlayer)
+        public void RegisterKill(TeamSide killerTeam, string killerName, string victimName, string weaponName, bool headshot, bool killerIsPlayer, bool victimIsPlayer, ulong killerClientId = ulong.MaxValue)
         {
             if (State != GameState.Playing) return;
+            if (NetworkSessionService.IsPureClient) return;
 
             if (SelectedMode == GameModeType.ZombieSurvival)
             {
@@ -625,6 +747,15 @@ namespace StrikeZone
 
             KillLogged?.Invoke(entry);
             ScoresChanged?.Invoke();
+
+            if (NetworkSessionService.IsHostOrServer && NetworkMatchSync.Instance != null)
+            {
+                ulong effectiveClientId = killerClientId != ulong.MaxValue
+                    ? killerClientId
+                    : (killerIsPlayer ? Unity.Netcode.NetworkManager.ServerClientId : ulong.MaxValue);
+                NetworkMatchSync.Instance.ReportKillOnServer(killerTeam, killerName, victimName, weaponName, headshot, effectiveClientId);
+                return;
+            }
 
             if (SelectedMode == GameModeType.StoryCampaign)
                 return;

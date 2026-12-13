@@ -97,17 +97,40 @@ namespace StrikeZone
         private Canvas _canvas;
         private CanvasGroup _fadeOverlay;
 
-        // Lobby Shell + 3 Tabs
+        // Lobby Shell + 4 Tabs
         private GameObject _titlePanel;
-        private int _activeLobbyTab; // 0 = Play, 1 = Weapons Carousel, 2 = Maps & Story Carousel
+        private int _activeLobbyTab; // 0 = Play, 1 = Weapons Carousel, 2 = Maps & Story Carousel, 3 = Online Rooms
         private int _weaponCarouselIndex;
         private int _mapCarouselIndex;
         private GameObject _lobbyPagePlay;
         private GameObject _lobbyPageWeapons;
         private GameObject _lobbyPageMaps;
+        private GameObject _lobbyPageOnline;
         private UnityEngine.UI.Button _tabPlayBtn;
         private UnityEngine.UI.Button _tabWeaponsBtn;
         private UnityEngine.UI.Button _tabMapsBtn;
+        private UnityEngine.UI.Button _tabOnlineBtn;
+
+        // Tab 3 (Online Rooms) Controls
+        private GameModeType _onlineMode = GameModeType.TeamDeathmatch;
+        private int _onlineMapIdx;
+        private TeamSide _onlineSide = TeamSide.Swat;
+        private int _onlineMaxPlayers = 4;
+        private UnityEngine.UI.Button _onlineModeTdmBtn;
+        private UnityEngine.UI.Button _onlineModeZomBtn;
+        private readonly UnityEngine.UI.Button[] _onlineMapBtns = new UnityEngine.UI.Button[4];
+        private readonly UnityEngine.UI.Button[] _onlineMaxBtns = new UnityEngine.UI.Button[3];
+        private UnityEngine.UI.Button _onlineSideSwatBtn;
+        private UnityEngine.UI.Button _onlineSideHostileBtn;
+        private GameObject _onlineSideRow;
+        private TMP_Text _onlineJoinCodeDisplayText;
+        private TMP_InputField _onlineJoinInput;
+        private TMP_Text _onlineStatusText;
+        private TMP_Text _onlineRosterText;
+        private UnityEngine.UI.Button _onlineCreateBtn;
+        private UnityEngine.UI.Button _onlineJoinBtn;
+        private UnityEngine.UI.Button _onlineStartMatchBtn;
+        private UnityEngine.UI.Button _onlineLeaveBtn;
 
         private TMP_Text _lobbyWalletText;
         private TMP_Text _titlePromptText;
@@ -323,6 +346,8 @@ namespace StrikeZone
             AdManager.EnsureExists().AdRequested += OnAdRequested;
             StoreManager.EnsureExists().PurchaseModalRequested += OnPurchaseModalRequested;
             StoreManager.Instance.VipStatusChanged += RefreshTitleLobbyVisuals;
+            if (NetworkSessionService.Instance != null)
+                NetworkSessionService.Instance.RoomStateChanged += RefreshOnlineRoomVisuals;
 
             RefreshScoresAndCash();
             RefreshVitals();
@@ -395,6 +420,8 @@ namespace StrikeZone
             }
             if (LiveServiceBridge.Instance != null)
                 LiveServiceBridge.Instance.LiveInfoUpdated -= RefreshLiveEndText;
+            if (NetworkSessionService.Instance != null)
+                NetworkSessionService.Instance.RoomStateChanged -= RefreshOnlineRoomVisuals;
             UnbindPlayer();
             if (GameLoop.Instance == null) return;
             GameLoop.Instance.StateChanged -= OnStateChanged;
@@ -469,7 +496,7 @@ namespace StrikeZone
                         if (Physics.SphereCast(mainCam.transform.position, 0.12f, mainCam.transform.forward, out RaycastHit aimHit, 120f, ~0, QueryTriggerInteraction.Ignore))
                         {
                             Hitbox ahb = aimHit.collider.GetComponent<Hitbox>();
-                            if (ahb != null && ahb.ownerBot != null && !ahb.ownerBot.IsDead && !SoldierBot.AreAllied(ahb.ownerBot.Team, player.Team))
+                            if (ahb != null && ahb.IsValidEnemyTarget(player.Team))
                                 targetLocked = true;
                         }
                     }
@@ -572,6 +599,29 @@ namespace StrikeZone
                     dot.rectTransform.sizeDelta = new Vector2(7f, 7f);
                 }
             }
+
+            if (NetworkSessionService.IsOnlineActive)
+            {
+                var avatars = NetworkPlayerAvatar.ActiveAvatars;
+                for (int i = 0; i < avatars.Count && used < _radarBlipPool.Count; i++)
+                {
+                    NetworkPlayerAvatar av = avatars[i];
+                    if (av == null || av.IsOwner || av.NetIsDead.Value) continue;
+                    Vector3 delta = av.transform.position - pPos;
+                    float rx = delta.x * cosY - delta.z * sinY;
+                    float ry = delta.x * sinY + delta.z * cosY;
+                    Vector2 radarPt = new Vector2(rx, ry) * (maxR / RadarRangeMeters);
+                    if (radarPt.magnitude > maxR) radarPt = radarPt.normalized * maxR;
+
+                    UnityEngine.UI.Image dot = _radarBlipPool[used++];
+                    if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
+                    dot.rectTransform.anchoredPosition = radarPt;
+                    bool allied = SoldierBot.AreAllied((TeamSide)av.NetTeam.Value, GameLoop.Instance.Player.Team);
+                    dot.color = allied ? Palette.ArmorBlue : Palette.DangerRed;
+                    dot.rectTransform.sizeDelta = new Vector2(9f, 9f);
+                }
+            }
+
             for (int i = used; i < _radarBlipPool.Count; i++)
             {
                 if (_radarBlipPool[i].gameObject.activeSelf)
@@ -677,7 +727,12 @@ namespace StrikeZone
                 }
             }
             if (_endPlayAgainLabel != null)
-                _endPlayAgainLabel.text = story ? (won ? "NEXT EPISODE" : "RETRY EPISODE") : "DEPLOY AGAIN";
+            {
+                if (NetworkSessionService.IsOnlineActive)
+                    _endPlayAgainLabel.text = NetworkSessionService.IsHostOrServer ? "REMATCH ONLINE" : "WAITING FOR HOST";
+                else
+                    _endPlayAgainLabel.text = story ? (won ? "NEXT EPISODE" : "RETRY EPISODE") : "DEPLOY AGAIN";
+            }
             if (_endRewardAdLabel != null)
                 _endRewardAdLabel.text = (StoreManager.Instance != null && StoreManager.Instance.HasVipPass) ? "VIP +$300" : "WATCH AD +$300";
 
@@ -741,6 +796,9 @@ namespace StrikeZone
         {
             if (GameLoop.Instance == null) return;
             GameLoop gl = GameLoop.Instance;
+
+            if (_revivesBadgeBg != null)
+                _revivesBadgeBg.SetActive(!NetworkSessionService.IsOnlineActive);
 
             if (_revivesBadgeText != null)
             {
@@ -1025,10 +1083,15 @@ namespace StrikeZone
             subLogo.characterSpacing = 2.0f;
             SetRect(subLogo.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(170f, -22f), new Vector2(300f, 20f));
 
-            // 3 Navigation Tabs in Center Header
-            _tabPlayBtn = CreateButton(hdr.rectTransform, "TabPlayBtn", "CAMPAIGN / PLAY", new Vector2(-240f, 0f), new Vector2(215f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(0); });
-            _tabWeaponsBtn = CreateButton(hdr.rectTransform, "TabWeaponsBtn", "WEAPONS ARMORY", new Vector2(-12f, 0f), new Vector2(220f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(1); });
-            _tabMapsBtn = CreateButton(hdr.rectTransform, "TabMapsBtn", "MAPS & STORY", new Vector2(216f, 0f), new Vector2(215f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(2); });
+            // 4 Navigation Tabs cleanly fitted between Title and Wallet Pill
+            _tabPlayBtn = CreateButton(hdr.rectTransform, "TabPlayBtn", "CAMPAIGN / PLAY", new Vector2(-388f, 0f), new Vector2(166f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(0); });
+            _tabWeaponsBtn = CreateButton(hdr.rectTransform, "TabWeaponsBtn", "WEAPONS", new Vector2(-212f, 0f), new Vector2(166f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(1); });
+            _tabMapsBtn = CreateButton(hdr.rectTransform, "TabMapsBtn", "MAPS & STORY", new Vector2(-36f, 0f), new Vector2(166f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(2); });
+            _tabOnlineBtn = CreateButton(hdr.rectTransform, "TabOnlineBtn", "ONLINE ROOMS", new Vector2(140f, 0f), new Vector2(166f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(3); });
+            SetTabFontSize(_tabPlayBtn, 14);
+            SetTabFontSize(_tabWeaponsBtn, 14);
+            SetTabFontSize(_tabMapsBtn, 14);
+            SetTabFontSize(_tabOnlineBtn, 14);
 
             // Wallet Pill + Free Ad Cash + VIP Button on Right Header
             var walletBg = CreatePanel(hdr.rectTransform, "WalletPill", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-375f, 0f), new Vector2(210f, 48f), new Color(0.11f, 0.22f, 0.17f, 0.96f));
@@ -1058,6 +1121,7 @@ namespace StrikeZone
             BuildLobbyPlayPage(shell.rectTransform);
             BuildLobbyWeaponsCarouselPage(shell.rectTransform);
             BuildLobbyMapsCarouselPage(shell.rectTransform);
+            BuildLobbyOnlinePage(shell.rectTransform);
 
             // BOTTOM BAR: MAIN DEPLOY BUTTON & ARABIC CREDIT
             var botBar = CreatePanel(shell.rectTransform, "BottomBar", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 52f), new Vector2(1620f, 82f), new Color(0.07f, 0.10f, 0.14f, 0.95f));
@@ -1367,18 +1431,222 @@ namespace StrikeZone
             _mapStripRoot.sizeDelta = new Vector2(1460f, 76f);
         }
 
+        private static void SetTabFontSize(UnityEngine.UI.Button btn, int sz)
+        {
+            if (btn == null) return;
+            var t = btn.GetComponentInChildren<TMP_Text>();
+            if (t != null) t.fontSize = sz;
+        }
+
+        private void BuildLobbyOnlinePage(RectTransform shellRt)
+        {
+            _lobbyPageOnline = new GameObject("LobbyPageOnline");
+            RectTransform rt = _lobbyPageOnline.AddComponent<RectTransform>();
+            rt.SetParent(shellRt, false);
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, -6f);
+            rt.sizeDelta = new Vector2(1600f, 700f);
+
+            // LEFT CARD: HOST ONLINE ROOM (MODE / MAP / PLAYERS / CREATE + CODE + START)
+            var leftCard = CreatePanel(rt, "OnlineHostPanel", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(405f, 0f), new Vector2(780f, 660f), new Color(0.08f, 0.11f, 0.15f, 0.96f));
+            CreatePanel(leftCard.rectTransform, "OnlineTopBarL", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.HealthGreen).raycastTarget = false;
+
+            TMP_Text hTitle = CreateText(leftCard.rectTransform, "OnlineHostHdr", "HOST ONLINE ROOM  (UP TO 6 FRIENDS)", 20, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(hTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(710f, 30f));
+
+            _onlineModeTdmBtn = CreateButton(leftCard.rectTransform, "OnModeTdmBtn", "TEAM MATCH (PvP)", new Vector2(-178f, 232f), new Vector2(344f, 52f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.TeamDeathmatch; RefreshOnlineRoomVisuals(); });
+            _onlineModeZomBtn = CreateButton(leftCard.rectTransform, "OnModeZomBtn", "CO-OP ZOMBIE SURVIVAL", new Vector2(178f, 232f), new Vector2(344f, 52f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.ZombieSurvival; _onlineSide = TeamSide.Swat; RefreshOnlineRoomVisuals(); });
+
+            string[] mapShort = { "HANGAR DEPOT", "DESERT WIDE", "MEGA 220x220", "SECRET LAB" };
+            for (int i = 0; i < 4; i++)
+            {
+                int idx = i;
+                _onlineMapBtns[i] = CreateButton(leftCard.rectTransform, $"OnMapBtn_{i}", mapShort[i], new Vector2(-264f + i * 176f, 160f), new Vector2(166f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMapIdx = idx; RefreshOnlineRoomVisuals(); });
+                SetTabFontSize(_onlineMapBtns[i], 13);
+            }
+
+            int[] maxOpts = { 2, 4, 6 };
+            for (int i = 0; i < 3; i++)
+            {
+                int mp = maxOpts[i];
+                _onlineMaxBtns[i] = CreateButton(leftCard.rectTransform, $"OnMaxBtn_{i}", $"{mp} PLAYERS", new Vector2(-232f + i * 232f, 94f), new Vector2(218f, 44f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMaxPlayers = mp; RefreshOnlineRoomVisuals(); });
+                SetTabFontSize(_onlineMaxBtns[i], 14);
+            }
+
+            _onlineSideRow = new GameObject("OnlineSideRow");
+            RectTransform osRt = _onlineSideRow.AddComponent<RectTransform>();
+            osRt.SetParent(leftCard.rectTransform, false);
+            osRt.anchoredPosition = new Vector2(0f, 32f);
+            osRt.sizeDelta = new Vector2(710f, 48f);
+            _onlineSideSwatBtn = CreateButton(osRt, "OnSideSwatBtn", "SIDE: SWAT (BLUE)", new Vector2(-178f, 0f), new Vector2(344f, 44f), () => { AudioManager.Instance?.PlayUiClick(); _onlineSide = TeamSide.Swat; RefreshOnlineRoomVisuals(); });
+            _onlineSideHostileBtn = CreateButton(osRt, "OnSideHostileBtn", "SIDE: HOSTILE (RED)", new Vector2(178f, 0f), new Vector2(344f, 44f), () => { AudioManager.Instance?.PlayUiClick(); _onlineSide = TeamSide.Hostile; RefreshOnlineRoomVisuals(); });
+
+            _onlineCreateBtn = CreateButton(leftCard.rectTransform, "OnlineCreateBtn", "CREATE ROOM & GET CODE", new Vector2(0f, -44f), new Vector2(700f, 58f), async () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                if (NetworkSessionService.Instance != null)
+                    await NetworkSessionService.Instance.HostRoomAsync(_onlineMode, _onlineMapIdx, _onlineSide, _onlineMaxPlayers, _draftDuration);
+            });
+            SetButtonAccentColor(_onlineCreateBtn, Palette.Accent, Palette.Shadow);
+
+            var codeBox = CreatePanel(leftCard.rectTransform, "RoomCodeBox", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-96f, -132f), new Vector2(506f, 64f), new Color(0.04f, 0.06f, 0.09f, 0.96f));
+            _onlineJoinCodeDisplayText = CreateText(codeBox.rectTransform, "RoomCodeTxt", "CODE: ------", 28, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_onlineJoinCodeDisplayText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            var copyBtn = CreateButton(leftCard.rectTransform, "OnlineCopyCodeBtn", "COPY CODE", new Vector2(260f, -132f), new Vector2(180f, 64f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                if (NetworkSessionService.Instance != null && !string.IsNullOrEmpty(NetworkSessionService.Instance.JoinCode))
+                {
+                    GUIUtility.systemCopyBuffer = NetworkSessionService.Instance.JoinCode;
+                    ShowFloatingPopup($"COPIED CODE: {NetworkSessionService.Instance.JoinCode}", Palette.HealthGreen);
+                }
+            });
+            SetButtonAccentColor(copyBtn, Palette.CharacterPrimary, Palette.TextLight);
+
+            _onlineStartMatchBtn = CreateButton(leftCard.rectTransform, "OnlineStartMatchBtn", "START ONLINE MATCH FOR ALL PLAYERS", new Vector2(0f, -228f), new Vector2(700f, 64f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                if (NetworkSessionService.Instance != null)
+                {
+                    NetworkSessionService.Instance.OnlineMode = _onlineMode;
+                    NetworkSessionService.Instance.OnlineMapIndex = _onlineMapIdx;
+                    NetworkSessionService.Instance.OnlinePreferredSide = _onlineSide;
+                    NetworkSessionService.Instance.OnlineDurationSeconds = _draftDuration;
+                    NetworkSessionService.Instance.LaunchOnlineMatch();
+                }
+            });
+            SetButtonAccentColor(_onlineStartMatchBtn, Palette.HealthGreen, Palette.Shadow);
+
+            // RIGHT CARD: JOIN BY CODE + LIVE PLAYER ROSTER
+            var rightCard = CreatePanel(rt, "OnlineJoinPanel", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-395f, 0f), new Vector2(770f, 660f), new Color(0.08f, 0.11f, 0.15f, 0.96f));
+            CreatePanel(rightCard.rectTransform, "OnlineTopBarR", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.ArmorBlue).raycastTarget = false;
+
+            TMP_Text jTitle = CreateText(rightCard.rectTransform, "OnlineJoinHdr", "JOIN FRIEND'S ROOM BY CODE", 20, Palette.ArmorBlue, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(jTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(700f, 30f));
+
+            UnityEngine.UI.Text arNote = CreateArabicText(rightCard.rectTransform, "OnlineArNote", 19, Palette.TextLight, TextAnchor.MiddleRight);
+            SetRect(arNote.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(700f, 40f));
+            arNote.text = ArabicShaper.Shape("أنشئ غرفة وأرسل الكود لأصدقائك أو أدخل الكود هنا للانضمام فوراً");
+
+            _onlineJoinInput = CreateInputField(rightCard.rectTransform, "OnlineJoinInput", "ENTER ROOM CODE", new Vector2(-120f, 152f), new Vector2(440f, 58f));
+            _onlineJoinBtn = CreateButton(rightCard.rectTransform, "OnlineJoinBtn", "JOIN ROOM", new Vector2(226f, 152f), new Vector2(220f, 58f), async () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                string code = _onlineJoinInput != null ? _onlineJoinInput.text : "";
+                if (NetworkSessionService.Instance != null)
+                    await NetworkSessionService.Instance.JoinRoomByCodeAsync(code, _onlineSide);
+            });
+            SetButtonAccentColor(_onlineJoinBtn, Palette.ArmorBlue, Palette.Shadow);
+
+            var statusBg = CreatePanel(rightCard.rectTransform, "OnlineStatusBg", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 64f), new Vector2(700f, 58f), new Color(0.05f, 0.08f, 0.12f, 0.96f));
+            _onlineStatusText = CreateText(statusBg.rectTransform, "OnlineStatusTxt", "READY FOR ONLINE ROOMS", 16, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_onlineStatusText.rectTransform, Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-16f, 0f));
+
+            var rosterBg = CreatePanel(rightCard.rectTransform, "OnlineRosterBg", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -88f), new Vector2(700f, 200f), new Color(0.04f, 0.06f, 0.09f, 0.96f));
+            _onlineRosterText = CreateText(rosterBg.rectTransform, "OnlineRosterTxt", "NO PLAYERS IN ROOM YET", 17, Palette.TextLight, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            SetRect(_onlineRosterText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-28f, -24f));
+
+            _onlineLeaveBtn = CreateButton(rightCard.rectTransform, "OnlineLeaveBtn", "LEAVE ROOM", new Vector2(0f, -238f), new Vector2(700f, 54f), async () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                if (NetworkSessionService.Instance != null)
+                    await NetworkSessionService.Instance.LeaveRoomAsync();
+            });
+            SetButtonAccentColor(_onlineLeaveBtn, new Color(0.32f, 0.14f, 0.16f, 0.96f), Palette.TextLight);
+
+            _lobbyPageOnline.SetActive(false);
+        }
+
+        private TMP_InputField CreateInputField(RectTransform parent, string name, string placeholder, Vector2 pos, Vector2 size)
+        {
+            var bg = CreatePanel(parent, name, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, size, new Color(0.04f, 0.06f, 0.09f, 1f));
+            var area = new GameObject("Text Area").AddComponent<RectTransform>();
+            area.SetParent(bg.rectTransform, false);
+            area.anchorMin = Vector2.zero;
+            area.anchorMax = Vector2.one;
+            area.offsetMin = new Vector2(14f, 6f);
+            area.offsetMax = new Vector2(-14f, -6f);
+            area.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+
+            TMP_Text ph = CreateText(area, "Placeholder", placeholder, 20, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(ph.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            TMP_Text txt = CreateText(area, "Text", "", 24, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(txt.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            TMP_InputField input = bg.gameObject.AddComponent<TMP_InputField>();
+            input.textViewport = area;
+            input.textComponent = txt;
+            input.placeholder = ph;
+            input.characterLimit = 8;
+            input.contentType = TMP_InputField.ContentType.Alphanumeric;
+            return input;
+        }
+
+        private void RefreshOnlineRoomVisuals()
+        {
+            if (_onlineCreateBtn == null) return;
+            SetButtonAccentColor(_onlineModeTdmBtn, _onlineMode == GameModeType.TeamDeathmatch ? Palette.Accent : Palette.PanelMid, _onlineMode == GameModeType.TeamDeathmatch ? Palette.Shadow : Palette.TextLight);
+            SetButtonAccentColor(_onlineModeZomBtn, _onlineMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.PanelMid, _onlineMode == GameModeType.ZombieSurvival ? Palette.Shadow : Palette.TextLight);
+
+            for (int i = 0; i < _onlineMapBtns.Length; i++)
+                SetButtonAccentColor(_onlineMapBtns[i], _onlineMapIdx == i ? Palette.Accent : Palette.PanelMid, _onlineMapIdx == i ? Palette.Shadow : Palette.TextLight);
+
+            int[] maxOpts = { 2, 4, 6 };
+            for (int i = 0; i < _onlineMaxBtns.Length; i++)
+                SetButtonAccentColor(_onlineMaxBtns[i], _onlineMaxPlayers == maxOpts[i] ? Palette.Accent : Palette.PanelMid, _onlineMaxPlayers == maxOpts[i] ? Palette.Shadow : Palette.TextLight);
+
+            if (_onlineSideRow != null) _onlineSideRow.SetActive(_onlineMode == GameModeType.TeamDeathmatch);
+            SetButtonAccentColor(_onlineSideSwatBtn, _onlineSide == TeamSide.Swat ? Palette.ArmorBlue : Palette.PanelMid, _onlineSide == TeamSide.Swat ? Palette.Shadow : Palette.TextLight);
+            SetButtonAccentColor(_onlineSideHostileBtn, _onlineSide == TeamSide.Hostile ? Palette.DangerRed : Palette.PanelMid, _onlineSide == TeamSide.Hostile ? Palette.Shadow : Palette.TextLight);
+
+            NetworkSessionService svc = NetworkSessionService.Instance;
+            bool busy = svc != null && svc.IsBusy;
+            bool inRoom = svc != null && svc.IsInRoom;
+            bool isHost = NetworkSessionService.IsHostOrServer;
+            string code = svc != null ? svc.JoinCode : "";
+
+            if (_onlineJoinCodeDisplayText != null)
+                _onlineJoinCodeDisplayText.text = string.IsNullOrEmpty(code) ? "CODE: ------" : $"CODE: {code}";
+            if (_onlineStatusText != null && svc != null)
+                _onlineStatusText.text = svc.StatusMessage;
+
+            if (_onlineCreateBtn != null) _onlineCreateBtn.interactable = !busy && !inRoom;
+            if (_onlineJoinBtn != null) _onlineJoinBtn.interactable = !busy && !inRoom;
+            if (_onlineLeaveBtn != null) _onlineLeaveBtn.interactable = !busy && inRoom;
+            if (_onlineStartMatchBtn != null)
+            {
+                _onlineStartMatchBtn.gameObject.SetActive(isHost);
+                _onlineStartMatchBtn.interactable = !busy && isHost;
+            }
+
+            if (_onlineRosterText != null && svc != null)
+            {
+                var names = svc.GetRoomPlayerLabels();
+                if (names.Count == 0)
+                    _onlineRosterText.text = "NO PLAYERS IN ROOM YET\nCreate a room on the left or enter a friend's 6-char Join Code above.";
+                else
+                    _onlineRosterText.text = $"CONNECTED PLAYERS ({names.Count}/{_onlineMaxPlayers}):\n• " + string.Join("\n• ", names);
+            }
+        }
+
         private void SwitchLobbyTab(int tab)
         {
-            _activeLobbyTab = Mathf.Clamp(tab, 0, 2);
+            _activeLobbyTab = Mathf.Clamp(tab, 0, 3);
             if (_lobbyPagePlay != null) _lobbyPagePlay.SetActive(_activeLobbyTab == 0);
             if (_lobbyPageWeapons != null) _lobbyPageWeapons.SetActive(_activeLobbyTab == 1);
             if (_lobbyPageMaps != null) _lobbyPageMaps.SetActive(_activeLobbyTab == 2);
+            if (_lobbyPageOnline != null) _lobbyPageOnline.SetActive(_activeLobbyTab == 3);
 
             SetButtonAccentColor(_tabPlayBtn, _activeLobbyTab == 0 ? Palette.Accent : Palette.PanelMid, _activeLobbyTab == 0 ? Palette.Shadow : Palette.TextLight);
             SetButtonAccentColor(_tabWeaponsBtn, _activeLobbyTab == 1 ? Palette.Accent : Palette.PanelMid, _activeLobbyTab == 1 ? Palette.Shadow : Palette.TextLight);
             SetButtonAccentColor(_tabMapsBtn, _activeLobbyTab == 2 ? Palette.Accent : Palette.PanelMid, _activeLobbyTab == 2 ? Palette.Shadow : Palette.TextLight);
+            SetButtonAccentColor(_tabOnlineBtn, _activeLobbyTab == 3 ? Palette.HealthGreen : Palette.PanelMid, _activeLobbyTab == 3 ? Palette.Shadow : Palette.TextLight);
 
             RefreshTitleLobbyVisuals();
+            RefreshOnlineRoomVisuals();
         }
 
         private void FlashPlayLockHint(string arMsg)
@@ -2212,6 +2480,12 @@ namespace StrikeZone
             var playAgainBtn = CreateButton(card.rectTransform, "PlayAgainBtn", "DEPLOY AGAIN", new Vector2(-230f, -196f), new Vector2(220f, 56f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
+                if (NetworkSessionService.IsOnlineActive)
+                {
+                    if (NetworkSessionService.IsHostOrServer)
+                        NetworkSessionService.Instance?.LaunchOnlineMatch();
+                    return;
+                }
                 if (GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign)
                     GameLoop.Instance.LaunchSelectedStoryEpisode();
                 else

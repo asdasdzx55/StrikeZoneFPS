@@ -361,7 +361,7 @@ namespace StrikeZone
             for (int i = 0; i < bots.Count; i++)
             {
                 SoldierBot b = bots[i];
-                if (b == null || b.IsDead || b.Team == Team) continue;
+                if (b == null || b.IsDead || SoldierBot.AreAllied(b.Team, Team)) continue;
                 Vector3 center = b.transform.position + Vector3.up * (b.IsBossZombie ? 1.55f : 1.25f);
                 Vector3 toBot = center - camPos;
                 float dist = toBot.magnitude;
@@ -376,6 +376,31 @@ namespace StrikeZone
                     }
                     bestAng = ang;
                     bestDir = dir;
+                }
+            }
+
+            if (NetworkSessionService.IsOnlineActive)
+            {
+                var avatars = NetworkPlayerAvatar.ActiveAvatars;
+                for (int i = 0; i < avatars.Count; i++)
+                {
+                    NetworkPlayerAvatar av = avatars[i];
+                    if (av == null || av.IsOwner || av.NetIsDead.Value || SoldierBot.AreAllied((TeamSide)av.NetTeam.Value, Team)) continue;
+                    Vector3 center = av.transform.position + Vector3.up * 1.25f;
+                    Vector3 toAv = center - camPos;
+                    float dist = toAv.magnitude;
+                    if (dist < 1.2f || dist > 52f) continue;
+                    Vector3 dir = toAv / dist;
+                    float ang = Vector3.Angle(camFwd, dir);
+                    if (ang < bestAng)
+                    {
+                        if (Physics.Raycast(camPos, dir, out RaycastHit hit, dist - 0.35f, ~0, QueryTriggerInteraction.Ignore))
+                        {
+                            if (!hit.transform.IsChildOf(av.transform)) continue;
+                        }
+                        bestAng = ang;
+                        bestDir = dir;
+                    }
                 }
             }
 
@@ -415,13 +440,20 @@ namespace StrikeZone
 
         public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint)
         {
-            if (IsDead || HasSpawnProtection || attackerTeam == Team) return false;
+            if (NetworkSessionService.IsPureClient) return false;
+            if (IsDead || HasSpawnProtection || SoldierBot.AreAllied(attackerTeam, Team)) return false;
             if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return false;
 
             int armorAbsorb = Mathf.Min(Armor, Mathf.RoundToInt(amount * 0.35f));
             Armor -= armorAbsorb;
             int hpLoss = Mathf.Max(2, amount - armorAbsorb);
             Health = Mathf.Max(0, Health - hpLoss);
+
+            if (NetworkSessionService.IsHostOrServer && NetworkPlayerAvatar.LocalAvatar != null)
+            {
+                NetworkPlayerAvatar.LocalAvatar.NetHealth.Value = Health;
+                NetworkPlayerAvatar.LocalAvatar.NetArmor.Value = Armor;
+            }
 
             AudioManager.Instance?.PlayBodyHit();
             if (impulseSource != null)
@@ -434,16 +466,45 @@ namespace StrikeZone
             {
                 IsDead = true;
                 _isScoped = false;
-                bool canRevive = GameLoop.Instance.TryConsumeRevive();
+                bool online = NetworkSessionService.IsOnlineActive;
+                bool canRevive = online || GameLoop.Instance.TryConsumeRevive();
                 _noRevivesDefeatPending = !canRevive;
                 _respawnTimer = canRevive ? 2.6f : 1.35f;
                 _deathRoll = 0f;
+                if (online && NetworkSessionService.IsHostOrServer && NetworkPlayerAvatar.LocalAvatar != null)
+                    NetworkPlayerAvatar.LocalAvatar.NetIsDead.Value = true;
                 if (weaponMount != null) weaponMount.gameObject.SetActive(false);
                 arsenal?.SetHandsVisible(false);
                 DeathStateChanged?.Invoke();
                 GameLoop.Instance.RegisterKill(attackerTeam, attackerName, PlayerLabel, attackerTeam == TeamSide.Zombie ? "CLAWS" : "AK-47", headshot, false, true);
             }
             return true;
+        }
+
+        public void ApplyNetworkVitals(int nextHp, int nextArmor, bool killed, string attackerName)
+        {
+            if (IsDead && !killed) return;
+            Health = Mathf.Clamp(nextHp, 0, maxHealth);
+            Armor = Mathf.Clamp(nextArmor, 0, maxArmor);
+
+            AudioManager.Instance?.PlayBodyHit();
+            if (impulseSource != null)
+                impulseSource.GenerateImpulse(new Vector3(0.22f, 0.16f, -0.22f));
+
+            DamageTaken?.Invoke();
+            VitalsChanged?.Invoke();
+
+            if (killed && !IsDead)
+            {
+                IsDead = true;
+                _isScoped = false;
+                _noRevivesDefeatPending = false;
+                _respawnTimer = 2.6f;
+                _deathRoll = 0f;
+                if (weaponMount != null) weaponMount.gameObject.SetActive(false);
+                arsenal?.SetHandsVisible(false);
+                DeathStateChanged?.Invoke();
+            }
         }
 
         public void ActivateSpawnProtection(float duration = 3.0f)
@@ -555,6 +616,12 @@ namespace StrikeZone
             _cc.enabled = true;
             arsenal?.RefillAllAmmo();
             ActivateSpawnProtection(3.0f);
+            if (NetworkSessionService.IsHostOrServer && NetworkPlayerAvatar.LocalAvatar != null)
+            {
+                NetworkPlayerAvatar.LocalAvatar.NetHealth.Value = Health;
+                NetworkPlayerAvatar.LocalAvatar.NetArmor.Value = Armor;
+                NetworkPlayerAvatar.LocalAvatar.NetIsDead.Value = false;
+            }
             bool showViewmodel = GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing;
             if (weaponMount != null) weaponMount.gameObject.SetActive(showViewmodel);
             arsenal?.SetHandsVisible(showViewmodel);
