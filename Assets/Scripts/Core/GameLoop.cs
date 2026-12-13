@@ -71,7 +71,11 @@ namespace StrikeZone
         public int ZombieKills { get; private set; }
         public int ZombieScore { get; private set; }
 
-        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost" };
+        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore" };
+
+        public const int MaxRevivesPerMatch = 3;
+        public const int PointsPerKill = 150;
+        public const int PointsPerHeadshot = 75;
 
         public bool LastMatchWon { get; private set; }
 
@@ -80,15 +84,36 @@ namespace StrikeZone
         public float MatchTimeRemaining { get; private set; }
         public int TargetKills => targetKills;
 
-        public int PlayerCash { get; private set; }
+        public int WalletCash { get; private set; }
+        public int RevivesRemaining { get; private set; } = MaxRevivesPerMatch;
+        public int BonusPoints { get; private set; }
+        public int LastMatchPoints { get; private set; }
+        public int LastCashConverted { get; private set; }
+
         public int PlayerKills { get; private set; }
         public int PlayerHeadshots { get; private set; }
         public int PlayerDeaths { get; private set; }
         public int ShotsFired { get; private set; }
         public int ShotsHit { get; private set; }
 
+        public bool AreSkirmishModesUnlocked => UnlockedStoryEpisode >= 1 || (StoreManager.Instance != null && StoreManager.Instance.HasVipPass);
+        public bool HasUnlockedAnyPrimary
+        {
+            get
+            {
+                if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass) return true;
+                return _unlockedWeapons.Contains("smg_mp")
+                    || _unlockedWeapons.Contains("shotgun_m870")
+                    || _unlockedWeapons.Contains("hk416")
+                    || _unlockedWeapons.Contains("ak_heavy")
+                    || _unlockedWeapons.Contains("awp_sniper");
+            }
+        }
+
+        private readonly HashSet<string> _unlockedWeapons = new HashSet<string>();
+
         public float AccuracyPercent => ShotsFired > 0 ? (100f * ShotsHit / ShotsFired) : 0f;
-        public int MatchScore => Mathf.Max(0, PlayerKills * 150 + PlayerHeadshots * 75 + (LastMatchWon ? 500 : 0) - PlayerDeaths * 25);
+        public int MatchScore => Mathf.Max(0, PlayerKills * PointsPerKill + PlayerHeadshots * PointsPerHeadshot + BonusPoints + (LastMatchWon ? 500 : 0) - PlayerDeaths * 25);
 
         public readonly List<KillFeedEntry> KillFeed = new List<KillFeedEntry>();
 
@@ -110,20 +135,120 @@ namespace StrikeZone
             }
             Instance = this;
             Time.timeScale = 1f;
-            SelectedMode = (GameModeType)PlayerPrefs.GetInt("StrikeZone_Mode", (int)GameModeType.TeamDeathmatch);
+            StoreManager.EnsureExists();
+            AdManager.EnsureExists();
+
+            WalletCash = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_WalletCash", 0));
+            LoadUnlockedWeapons();
+
+            SelectedMode = (GameModeType)PlayerPrefs.GetInt("StrikeZone_Mode", (int)GameModeType.StoryCampaign);
             SelectedDifficulty = (DifficultyLevel)Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Difficulty", (int)DifficultyLevel.Medium), 0, 2);
             int savedTeam = PlayerPrefs.GetInt("StrikeZone_Team", (int)TeamSide.Swat);
             PlayerTeam = savedTeam == (int)TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
             SelectedDurationSeconds = PlayerPrefs.GetFloat("StrikeZone_Duration", matchDurationSeconds);
             SelectedMapIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Map", 0), 0, MapSceneNames.Length - 1);
-            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 0), 0, 4);
+            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 4);
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 1);
             UnlockedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryUnlocked", 0), 0, StoryMissionManager.Episodes.Length - 1);
             SelectedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryEpisode", 0), 0, UnlockedStoryEpisode);
+            if (!AreSkirmishModesUnlocked)
+                SelectedMode = GameModeType.StoryCampaign;
             MatchTimeRemaining = SelectedDurationSeconds;
-            PlayerCash = SelectedMode == GameModeType.StoryCampaign ? 450 : startingCash;
-            StoreManager.EnsureExists();
-            AdManager.EnsureExists();
+            RevivesRemaining = MaxRevivesPerMatch;
+        }
+
+        private void LoadUnlockedWeapons()
+        {
+            _unlockedWeapons.Clear();
+            _unlockedWeapons.Add("m1911");
+            string raw = PlayerPrefs.GetString("StrikeZone_UnlockedWeapons", "m1911");
+            if (!string.IsNullOrEmpty(raw))
+            {
+                string[] parts = raw.Split(',');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string id = parts[i].Trim();
+                    if (!string.IsNullOrEmpty(id)) _unlockedWeapons.Add(id);
+                }
+            }
+        }
+
+        private void SaveUnlockedWeapons()
+        {
+            PlayerPrefs.SetString("StrikeZone_UnlockedWeapons", string.Join(",", _unlockedWeapons));
+            PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
+            PlayerPrefs.Save();
+        }
+
+        public bool IsWeaponUnlocked(string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId) || weaponId == "m1911" || weaponId == "knife") return true;
+            if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass) return true;
+            return _unlockedWeapons.Contains(weaponId);
+        }
+
+        public bool TryPurchaseWeaponInLobby(WeaponConfig cfg, out string message)
+        {
+            if (cfg == null)
+            {
+                message = "INVALID WEAPON";
+                return false;
+            }
+            if (IsWeaponUnlocked(cfg.id))
+            {
+                SelectWeaponIfUnlocked(cfg);
+                message = $"{cfg.displayName} EQUIPPED";
+                return true;
+            }
+            if (WalletCash < cfg.cost)
+            {
+                message = $"NEED ${cfg.cost - WalletCash:N0} MORE";
+                return false;
+            }
+
+            WalletCash -= cfg.cost;
+            _unlockedWeapons.Add(cfg.id);
+            SaveUnlockedWeapons();
+            SelectWeaponIfUnlocked(cfg);
+            AudioManager.Instance?.PlayBuyConfirm();
+            LobbyOptionsChanged?.Invoke();
+            message = $"UNLOCKED {cfg.displayName}!";
+            return true;
+        }
+
+        public void SelectWeaponIfUnlocked(WeaponConfig cfg)
+        {
+            if (cfg == null || !IsWeaponUnlocked(cfg.id)) return;
+            if (cfg.slotIndex == 1)
+            {
+                SelectedSecondaryIndex = cfg.id == "deagle_gold" ? 1 : 0;
+                PlayerPrefs.SetInt("StrikeZone_Secondary", SelectedSecondaryIndex);
+            }
+            else if (cfg.slotIndex == 0)
+            {
+                SelectedPrimaryIndex = cfg.id switch
+                {
+                    "ak_heavy" => 1,
+                    "smg_mp" => 2,
+                    "awp_sniper" => 3,
+                    "shotgun_m870" => 4,
+                    _ => 0
+                };
+                PlayerPrefs.SetInt("StrikeZone_Primary", SelectedPrimaryIndex);
+            }
+            PlayerPrefs.Save();
+            LobbyOptionsChanged?.Invoke();
+        }
+
+        public void AddWalletCash(int amount, string reasonBanner = null)
+        {
+            if (amount <= 0) return;
+            WalletCash += amount;
+            PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
+            PlayerPrefs.Save();
+            LobbyOptionsChanged?.Invoke();
+            if (!string.IsNullOrEmpty(reasonBanner))
+                FloatingBannerRequested?.Invoke(reasonBanner, Palette.Accent);
         }
 
         private System.Collections.IEnumerator Start()
@@ -138,6 +263,8 @@ namespace StrikeZone
 
         public void SetLobbyOptions(GameModeType mode, TeamSide team, float durationSeconds, int mapIndex = -1, int primaryIndex = -1, int secondaryIndex = -1, int difficultyIndex = -1)
         {
+            if (!AreSkirmishModesUnlocked && mode != GameModeType.StoryCampaign)
+                mode = GameModeType.StoryCampaign;
             SelectedMode = mode;
             PlayerTeam = team == TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
             SelectedDurationSeconds = Mathf.Clamp(durationSeconds, 60f, 600f);
@@ -258,7 +385,10 @@ namespace StrikeZone
             ShotsFired = 0;
             ShotsHit = 0;
             bool vip = StoreManager.Instance != null && StoreManager.Instance.HasVipPass;
-            PlayerCash = SelectedMode == GameModeType.StoryCampaign ? (vip ? 1000 : 450) : startingCash;
+            BonusPoints = 0;
+            LastMatchPoints = 0;
+            LastCashConverted = 0;
+            RevivesRemaining = MaxRevivesPerMatch;
             MatchTimeRemaining = SelectedMode == GameModeType.StoryCampaign
                 ? Mathf.Max(SelectedDurationSeconds, 360f)
                 : SelectedDurationSeconds;
@@ -270,11 +400,12 @@ namespace StrikeZone
             ScoresChanged?.Invoke();
 
             StoryEpisodeDef ep = StoryMissionManager.GetEpisode(SelectedStoryEpisode);
+            bool hasPrimary = HasUnlockedAnyPrimary && IsWeaponUnlocked(CreateSelectedPrimary().id);
             string banner = SelectedMode switch
             {
                 GameModeType.StoryCampaign => vip
                     ? $"{ep.code}: {ep.title} — VIP ARSENAL ACTIVE!"
-                    : $"{ep.code}: {ep.title} — PISTOL START! BUY GUNS IN SHOP",
+                    : (hasPrimary ? $"{ep.code}: {ep.title}" : $"{ep.code}: {ep.title} — EARN POINTS TO UNLOCK RIFLES"),
                 GameModeType.ZombieSurvival => "ZOMBIE SURVIVAL — GIANT MUTANT BOSS DEPLOYED!",
                 _ => PlayerTeam == TeamSide.Hostile ? "PLAYING AS HOSTILE — ELIMINATE SWAT" : "PLAYING AS SWAT — ELIMINATE HOSTILES"
             };
@@ -282,18 +413,43 @@ namespace StrikeZone
             FloatingBannerRequested?.Invoke(banner, bCol);
         }
 
+        private WeaponConfig ResolveUnlockedPrimary()
+        {
+            WeaponConfig sel = CreateSelectedPrimary();
+            if (IsWeaponUnlocked(sel.id)) return sel;
+
+            WeaponConfig[] order = {
+                WeaponConfig.CreateSniperAwp(),
+                WeaponConfig.CreateHeavyRifle(),
+                WeaponConfig.CreateHK416(),
+                WeaponConfig.CreateShotgunM870(),
+                WeaponConfig.CreateCompactSmg()
+            };
+            for (int i = 0; i < order.Length; i++)
+                if (IsWeaponUnlocked(order[i].id)) return order[i];
+            return null;
+        }
+
+        private WeaponConfig ResolveUnlockedSecondary()
+        {
+            WeaponConfig sel = CreateSelectedSecondary();
+            return IsWeaponUnlocked(sel.id) ? sel : WeaponConfig.CreateM1911();
+        }
+
         private void ConfigureSceneForMatch()
         {
+            WeaponConfig unlockedPrimary = ResolveUnlockedPrimary();
+            WeaponConfig unlockedSecondary = ResolveUnlockedSecondary();
+
             if (SelectedMode == GameModeType.StoryCampaign)
             {
-                bool vip = StoreManager.Instance != null && StoreManager.Instance.HasVipPass;
                 if (Player != null)
                 {
                     Player.ConfigureForMatch(TeamSide.Swat);
-                    if (vip)
-                        Player.Arsenal?.ApplyLoadout(CreateSelectedPrimary(), CreateSelectedSecondary());
+                    if (unlockedPrimary != null)
+                        Player.Arsenal?.ApplyLoadout(unlockedPrimary, unlockedSecondary);
                     else
-                        Player.Arsenal?.ApplyPistolOnlyLoadout(CreateSelectedSecondary());
+                        Player.Arsenal?.ApplyPistolOnlyLoadout(unlockedSecondary);
                 }
                 StoryMissionManager.EnsureExists().BeginMission(SelectedStoryEpisode);
                 return;
@@ -302,7 +458,10 @@ namespace StrikeZone
             if (Player != null)
             {
                 Player.ConfigureForMatch(PlayerTeam);
-                Player.Arsenal?.ApplyLoadout(CreateSelectedPrimary(), CreateSelectedSecondary());
+                if (unlockedPrimary != null)
+                    Player.Arsenal?.ApplyLoadout(unlockedPrimary, unlockedSecondary);
+                else
+                    Player.Arsenal?.ApplyPistolOnlyLoadout(unlockedSecondary);
             }
 
             var bots = SoldierBot.ActiveBots;
@@ -377,6 +536,14 @@ namespace StrikeZone
             if (State == GameState.Ended) return;
             Time.timeScale = 1f;
             LastMatchWon = won;
+            LastMatchPoints = MatchScore;
+            LastCashConverted = LastMatchPoints > 0 ? Mathf.Max(won ? 200 : 35, LastMatchPoints / 2) : (won ? 200 : 0);
+            if (LastCashConverted > 0)
+            {
+                WalletCash += LastCashConverted;
+                PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
+            }
+
             if (won && SelectedMode == GameModeType.StoryCampaign)
             {
                 int nextEp = SelectedStoryEpisode + 1;
@@ -391,13 +558,14 @@ namespace StrikeZone
                     SelectedStoryEpisode = nextEp;
                     PlayerPrefs.SetInt("StrikeZone_StoryEpisode", SelectedStoryEpisode);
                 }
-                PlayerPrefs.Save();
             }
+            PlayerPrefs.Save();
+            LobbyOptionsChanged?.Invoke();
             SetState(GameState.Ended);
             AudioManager.Instance?.PlayMilestone(won);
             if (won && Player != null)
                 VfxPool.Instance?.SpawnCelebrationBurst(Player.transform.position + Player.transform.forward * 4f);
-            LiveServiceBridge.Instance?.SubmitMatchEnd(PlayerKills, PlayerHeadshots, MatchScore, won);
+            LiveServiceBridge.Instance?.SubmitMatchEnd(PlayerKills, PlayerHeadshots, LastMatchPoints, won);
         }
 
         public void RestartMatch()
@@ -435,17 +603,9 @@ namespace StrikeZone
             {
                 PlayerKills++;
                 if (headshot) PlayerHeadshots++;
-                if (SelectedMode == GameModeType.StoryCampaign)
-                {
-                    int earned = victimName.Contains("BOSS") ? 400 : (victimName.Contains("ZOMBIE") ? 90 : 120);
-                    if (headshot) earned += 50;
-                    PlayerCash += earned;
-                    FloatingBannerRequested?.Invoke(headshot ? $"HEADSHOT +${earned}" : $"KILL +${earned}", headshot ? Palette.Accent : Palette.HealthGreen);
-                }
-                else
-                {
-                    FloatingBannerRequested?.Invoke(headshot ? "HEADSHOT +225 PTS" : "ELIMINATED +150 PTS", headshot ? Palette.Accent : Palette.HealthGreen);
-                }
+                int pts = victimName.Contains("TITAN") || victimName.Contains("BOSS") ? 450 : 150;
+                if (headshot) pts += 75;
+                FloatingBannerRequested?.Invoke(headshot ? $"HEADSHOT +{pts} PTS" : $"ELIMINATED +{pts} PTS", headshot ? Palette.Accent : Palette.HealthGreen);
             }
 
             if (victimIsPlayer)
@@ -498,60 +658,18 @@ namespace StrikeZone
             ScoresChanged?.Invoke();
         }
 
-        public void AddStoryCash(int amount, string bannerText = null)
+        public void AddBonusPoints(int pts, string bannerText = null)
         {
-            PlayerCash = Mathf.Max(0, PlayerCash + amount);
+            if (pts > 0) BonusPoints += pts;
             ScoresChanged?.Invoke();
             if (!string.IsNullOrEmpty(bannerText))
                 FloatingBannerRequested?.Invoke(bannerText, Palette.Accent);
         }
 
-        public bool TryPurchaseStoryItem(string itemId, out string message)
+        public bool TryConsumeRevive()
         {
-            int price;
-            WeaponConfig weapon = null;
-            switch (itemId)
-            {
-                case "smg_mp": price = 500; weapon = WeaponConfig.CreateCompactSmg(); break;
-                case "shotgun_m870": price = 650; weapon = WeaponConfig.CreateShotgunM870(); break;
-                case "hk416": price = 850; weapon = WeaponConfig.CreateHK416(); break;
-                case "ak_heavy": price = 1000; weapon = WeaponConfig.CreateHeavyRifle(); break;
-                case "awp_sniper": price = 1350; weapon = WeaponConfig.CreateSniperAwp(); break;
-                case "deagle_gold": price = 450; weapon = WeaponConfig.CreateDesertEagle(); break;
-                case "armor_med": price = 250; break;
-                case "ammo_frag": price = 200; break;
-                default:
-                    message = "UNKNOWN ITEM";
-                    return false;
-            }
-
-            if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass)
-                price = 0;
-
-            if (PlayerCash < price)
-            {
-                message = $"NEED ${price - PlayerCash} MORE CASH!";
-                return false;
-            }
-
-            PlayerCash -= price;
-            if (weapon != null)
-            {
-                Player?.Arsenal?.EquipWeaponConfig(weapon, true);
-                message = $"BOUGHT {weapon.displayName} (-${price})";
-            }
-            else if (itemId == "armor_med")
-            {
-                Player?.RefillArmorAndHealth();
-                message = $"FULL KEVLAR + MEDKIT (-${price})";
-            }
-            else
-            {
-                Player?.Arsenal?.RefillAllAmmo();
-                message = $"FULL AMMO + FRAGS (-${price})";
-            }
-
-            AudioManager.Instance?.PlayBuyConfirm();
+            if (RevivesRemaining <= 0) return false;
+            RevivesRemaining--;
             ScoresChanged?.Invoke();
             return true;
         }

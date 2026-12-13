@@ -68,7 +68,7 @@ namespace StrikeZone
             }
             else if (pickupType == PickupType.Cash)
             {
-                GameLoop.Instance?.AddStoryCash(150, "+$150 CASH CRATE");
+                GameLoop.Instance?.AddBonusPoints(150, "+150 PTS  SUPPLY CRATE");
                 consumed = true;
             }
             else if (pickupType == PickupType.Medkit)

@@ -10,14 +10,15 @@ namespace StrikeZone
 {
     public static class MapAndLobbyBuilder
     {
-        [MenuItem("StrikeZone/Build Map 3 (MegaOutpost 220x220) + Lobby Thumbnails")]
+        [MenuItem("StrikeZone/Build Map 3 (MegaOutpost 220x220) + Lab Core + Lobby Thumbnails")]
         public static void BuildAll()
         {
             BuildMegaOutpostScene();
             BuildStoryCampaignScene();
+            BuildSecretLabCoreScene();
             GenerateLobbyThumbnails();
             AssetDatabase.Refresh();
-            Debug.Log("[MapAndLobbyBuilder] MegaOutpost, StoryCampaign & LobbyUI thumbnails built cleanly!");
+            Debug.Log("[MapAndLobbyBuilder] MegaOutpost, StoryCampaign, SecretLabCore & LobbyUI thumbnails built cleanly!");
         }
 
         [MenuItem("StrikeZone/Build Map 3 (MegaOutpost) Only")]
@@ -488,14 +489,219 @@ namespace StrikeZone
             }
 
             EditorSceneManager.SaveScene(scene, storyPath);
+            BuildSecretLabCoreScene();
+            EditorSceneManager.OpenScene(depotPath, OpenSceneMode.Single);
+        }
+
+        [MenuItem("StrikeZone/Build Secret Lab Core Scene Only")]
+        public static void BuildSecretLabCoreScene()
+        {
+            string depotPath = "Assets/Scenes/ArenaDepot.unity";
+            string labPath = "Assets/Scenes/SecretLabCore.unity";
+            if (!File.Exists(depotPath))
+            {
+                Debug.LogError("[MapAndLobbyBuilder] Missing ArenaDepot.unity!");
+                return;
+            }
+
+            File.Copy(depotPath, labPath, true);
+            AssetDatabase.ImportAsset(labPath);
+            Scene scene = EditorSceneManager.OpenScene(labPath, OpenSceneMode.Single);
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.24f, 0.42f, 0.48f);
+            RenderSettings.ambientEquatorColor = new Color(0.32f, 0.16f, 0.20f);
+            RenderSettings.ambientGroundColor = new Color(0.14f, 0.18f, 0.22f);
+            RenderSettings.fog = true;
+            RenderSettings.fogColor = new Color(0.08f, 0.18f, 0.20f);
+            RenderSettings.fogDensity = 0.0085f;
+
+            Light sun = Object.FindFirstObjectByType<Light>();
+            if (sun != null)
+            {
+                sun.color = new Color(0.75f, 0.90f, 1.0f);
+                sun.intensity = 1.15f;
+                sun.transform.rotation = Quaternion.Euler(52f, -35f, 0f);
+            }
+
+            GameObject oldGeo = GameObject.Find("ArenaGeometry");
+            if (oldGeo != null) Object.DestroyImmediate(oldGeo);
+
+            GameObject arena = new GameObject("ArenaGeometry");
+            Directory.CreateDirectory("Assets/Materials/Lab");
+
+            Material labFloorMat = MakeSavedMat("Assets/Materials/Lab/LabFloor.mat", new Color(0.12f, 0.15f, 0.18f), 0.35f, 0.65f);
+            Material labWallMat = MakeSavedMat("Assets/Materials/Lab/LabWall.mat", new Color(0.18f, 0.21f, 0.26f), 0.55f, 0.45f);
+            Material serverMat = MakeSavedMat("Assets/Materials/Lab/LabServer.mat", new Color(0.09f, 0.11f, 0.14f), 0.65f, 0.55f);
+            Material cyanGlowMat = MakeSavedMat("Assets/Materials/Lab/LabCyanGlow.mat", new Color(0.10f, 0.88f, 0.96f), 0.1f, 0.9f);
+            cyanGlowMat.EnableKeyword("_EMISSION");
+            cyanGlowMat.SetColor("_EmissionColor", new Color(0.10f, 1.0f, 1.15f) * 2.1f);
+            Material bioTubeMat = MakeSavedMat("Assets/Materials/Lab/LabBioTube.mat", new Color(0.16f, 0.92f, 0.48f), 0.1f, 0.95f);
+            bioTubeMat.EnableKeyword("_EMISSION");
+            bioTubeMat.SetColor("_EmissionColor", new Color(0.14f, 0.95f, 0.42f) * 1.9f);
+            Material redAlarmMat = MakeSavedMat("Assets/Materials/Lab/LabRedAlarm.mat", new Color(0.95f, 0.18f, 0.14f), 0.1f, 0.7f);
+            redAlarmMat.EnableKeyword("_EMISSION");
+            redAlarmMat.SetColor("_EmissionColor", new Color(1.2f, 0.18f, 0.14f) * 1.8f);
+            Material hazardMat = MakeSavedMat("Assets/Materials/Lab/LabHazard.mat", new Color(0.92f, 0.72f, 0.12f), 0.1f, 0.4f);
+
+            // 96m x 96m Underground Bio-Lab Floor + Ceiling Framework
+            SpawnBlock(arena.transform, "LabFloor", new Vector3(0f, -0.5f, 0f), new Vector3(96f, 1f, 96f), labFloorMat);
+            SpawnBlock(arena.transform, "WalkwayNS", new Vector3(0f, 0.02f, 0f), new Vector3(8f, 0.04f, 88f), hazardMat);
+            SpawnBlock(arena.transform, "WalkwayNS_Core", new Vector3(0f, 0.03f, 0f), new Vector3(6.4f, 0.04f, 88f), serverMat);
+            SpawnBlock(arena.transform, "WalkwayEW", new Vector3(0f, 0.02f, 0f), new Vector3(88f, 0.04f, 8f), hazardMat);
+            SpawnBlock(arena.transform, "WalkwayEW_Core", new Vector3(0f, 0.03f, 0f), new Vector3(88f, 0.04f, 6.4f), serverMat);
+
+            // Central Antidote Lab Core Platform
+            SpawnBlock(arena.transform, "CoreAltarRim", new Vector3(0f, 0.08f, 0f), new Vector3(13f, 0.16f, 13f), cyanGlowMat);
+            SpawnBlock(arena.transform, "CoreAltarDeck", new Vector3(0f, 0.18f, 0f), new Vector3(11.4f, 0.16f, 11.4f), labWallMat);
+            SpawnBlock(arena.transform, "CorePedestal", new Vector3(0f, 0.55f, 0f), new Vector3(2.4f, 0.9f, 2.4f), serverMat);
+            SpawnBlock(arena.transform, "CoreHaloN", new Vector3(0f, 7.6f, 6.2f), new Vector3(12f, 0.35f, 0.6f), cyanGlowMat);
+            SpawnBlock(arena.transform, "CoreHaloS", new Vector3(0f, 7.6f, -6.2f), new Vector3(12f, 0.35f, 0.6f), cyanGlowMat);
+
+            // Lab Extraction Rim for Story Antidote pad reuse
+            GameObject extPad = new GameObject("StoryExtractionPad");
+            extPad.transform.SetParent(arena.transform, false);
+            extPad.transform.position = Vector3.zero;
+            GameObject extRim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            extRim.name = "ExtractionRim";
+            Object.DestroyImmediate(extRim.GetComponent<Collider>());
+            extRim.transform.SetParent(extPad.transform, false);
+            extRim.transform.localPosition = new Vector3(0f, 0.28f, 0f);
+            extRim.transform.localScale = new Vector3(8.2f, 0.06f, 8.2f);
+            extRim.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
+
+            // Enclosed Laboratory Fortress Walls with Glowing Telemetry Strips & Roof Trusses
+            SpawnBlock(arena.transform, "LabWallN", new Vector3(0f, 6f, 47f), new Vector3(96f, 12f, 2.4f), labWallMat);
+            SpawnBlock(arena.transform, "LabWallS", new Vector3(0f, 6f, -47f), new Vector3(96f, 12f, 2.4f), labWallMat);
+            SpawnBlock(arena.transform, "LabWallE", new Vector3(47f, 6f, 0f), new Vector3(2.4f, 12f, 96f), labWallMat);
+            SpawnBlock(arena.transform, "LabWallW", new Vector3(-47f, 6f, 0f), new Vector3(2.4f, 12f, 96f), labWallMat);
+            SpawnBlock(arena.transform, "AlarmStripN", new Vector3(0f, 9.2f, 45.6f), new Vector3(88f, 0.35f, 0.25f), redAlarmMat);
+            SpawnBlock(arena.transform, "AlarmStripS", new Vector3(0f, 9.2f, -45.6f), new Vector3(88f, 0.35f, 0.25f), redAlarmMat);
+            SpawnBlock(arena.transform, "AlarmStripE", new Vector3(45.6f, 9.2f, 0f), new Vector3(0.25f, 0.35f, 88f), redAlarmMat);
+            SpawnBlock(arena.transform, "AlarmStripW", new Vector3(-45.6f, 9.2f, 0f), new Vector3(0.25f, 0.35f, 88f), redAlarmMat);
+
+            for (int z = -32; z <= 32; z += 16)
+            {
+                SpawnBlock(arena.transform, $"RoofBeam_{z}", new Vector3(0f, 11.4f, z), new Vector3(92f, 1.0f, 1.4f), serverMat);
+                SpawnBlock(arena.transform, $"RoofLight_{z}", new Vector3(0f, 10.8f, z), new Vector3(36f, 0.22f, 0.5f), z == 0 ? redAlarmMat : cyanGlowMat);
+            }
+
+            // 8 Bio-Containment Specimen Tubes around Core Lab
+            Vector3[] tubeSpots = {
+                new Vector3(-16f, 0f, -16f), new Vector3(16f, 0f, -16f),
+                new Vector3(-16f, 0f, 16f), new Vector3(16f, 0f, 16f),
+                new Vector3(-28f, 0f, -8f), new Vector3(28f, 0f, -8f),
+                new Vector3(-28f, 0f, 8f), new Vector3(28f, 0f, 8f)
+            };
+            for (int i = 0; i < tubeSpots.Length; i++)
+                BuildBioContainmentPod(arena.transform, $"BioPod_{i + 1}", tubeSpots[i], serverMat, bioTubeMat, i % 2 == 0 ? cyanGlowMat : redAlarmMat);
+
+            // 4 Server & Cryo Vault Bays
+            Vector3[] serverSpots = {
+                new Vector3(-30f, 0f, -28f), new Vector3(30f, 0f, -28f),
+                new Vector3(-30f, 0f, 28f), new Vector3(30f, 0f, 28f)
+            };
+            for (int i = 0; i < serverSpots.Length; i++)
+            {
+                Vector3 p = serverSpots[i];
+                SpawnBlock(arena.transform, $"ServerBankA_{i}", p + new Vector3(-3f, 2.1f, 0f), new Vector3(2.4f, 4.2f, 6.2f), serverMat);
+                SpawnBlock(arena.transform, $"ServerBankB_{i}", p + new Vector3(3f, 2.1f, 0f), new Vector3(2.4f, 4.2f, 6.2f), serverMat);
+                SpawnBlock(arena.transform, $"ServerGlow_{i}", p + new Vector3(-1.7f, 2.5f, 0f), new Vector3(0.15f, 2.8f, 4.8f), cyanGlowMat);
+            }
+
+            // Lab Cover Barricades & Crates
+            GameObject barricadePf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Props/ConcreteBarricadeCover.prefab");
+            GameObject blockPf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Props/ConcreteBlockCover.prefab");
+            GameObject cratePf = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Props/MilitaryCrateCover.prefab");
+
+            Vector3[] labCover = {
+                new Vector3(0f, 0f, -22f), new Vector3(-9f, 0f, -12f), new Vector3(9f, 0f, -12f),
+                new Vector3(0f, 0f, 22f), new Vector3(-9f, 0f, 12f), new Vector3(9f, 0f, 12f),
+                new Vector3(-20f, 0f, 0f), new Vector3(20f, 0f, 0f)
+            };
+            foreach (var c in labCover) PlaceProp(barricadePf, arena.transform, c, 0f);
+            PlaceProp(cratePf, arena.transform, new Vector3(-12f, 0f, -28f), 25f);
+            PlaceProp(cratePf, arena.transform, new Vector3(12f, 0f, -28f), -25f);
+            PlaceProp(blockPf, arena.transform, new Vector3(-12f, 0f, 28f), 15f);
+            PlaceProp(blockPf, arena.transform, new Vector3(12f, 0f, 28f), -15f);
+
+            // Bake NavMesh over Lab floor
+            var nav = arena.AddComponent<NavMeshSurface>();
+            nav.collectObjects = CollectObjects.All;
+            nav.BuildNavMesh();
+
+            // Place Player & Squad / Hostiles
+            var player = Object.FindFirstObjectByType<PlayerFPSController>();
+            if (player != null)
+            {
+                var cc = player.GetComponent<CharacterController>();
+                if (cc != null) cc.enabled = false;
+                player.transform.position = new Vector3(0f, 0.1f, -36f);
+                player.transform.rotation = Quaternion.identity;
+                if (cc != null) cc.enabled = true;
+            }
+
+            SoldierBot[] bots = Object.FindObjectsByType<SoldierBot>(FindObjectsSortMode.None);
+            Vector3[] swatSpawns = { new Vector3(-5f, 0f, -35f), new Vector3(5f, 0f, -35f), new Vector3(-8f, 0f, -31f), new Vector3(8f, 0f, -31f) };
+            Vector3[] hostileSpawns = { new Vector3(-6f, 0f, 34f), new Vector3(6f, 0f, 34f), new Vector3(-14f, 0f, 24f), new Vector3(14f, 0f, 24f), new Vector3(0f, 0f, 36f) };
+            int si = 0, hi = 0;
+            foreach (var b in bots)
+            {
+                if (b.Team == TeamSide.Swat)
+                    b.transform.position = swatSpawns[si++ % swatSpawns.Length];
+                else
+                {
+                    b.transform.position = hostileSpawns[hi++ % hostileSpawns.Length];
+                    b.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                }
+            }
+
+            GameObject wpRoot = GameObject.Find("Waypoints");
+            if (wpRoot != null)
+            {
+                Vector3[] labWps = {
+                    new Vector3(-18f, 0f, -18f), new Vector3(18f, 0f, -18f), new Vector3(-18f, 0f, 18f), new Vector3(18f, 0f, 18f),
+                    new Vector3(0f, 0f, 28f), new Vector3(-28f, 0f, 0f), new Vector3(28f, 0f, 0f), new Vector3(0f, 0f, -16f)
+                };
+                for (int i = 0; i < labWps.Length && i < wpRoot.transform.childCount; i++)
+                    wpRoot.transform.GetChild(i).position = labWps[i];
+            }
+
+            GameObject orbitCam = GameObject.Find("TitleOrbitCam");
+            if (orbitCam != null)
+            {
+                orbitCam.transform.position = new Vector3(-22f, 11f, -28f);
+                orbitCam.transform.LookAt(new Vector3(0f, 2.2f, 0f));
+            }
+
+            EditorSceneManager.SaveScene(scene, labPath);
             EditorBuildSettings.scenes = new[]
             {
                 new EditorBuildSettingsScene("Assets/Scenes/ArenaDepot.unity", true),
                 new EditorBuildSettingsScene("Assets/Scenes/DesertOutpost.unity", true),
                 new EditorBuildSettingsScene("Assets/Scenes/MegaOutpost.unity", true),
-                new EditorBuildSettingsScene(storyPath, true)
+                new EditorBuildSettingsScene("Assets/Scenes/StoryCampaign.unity", true),
+                new EditorBuildSettingsScene(labPath, true)
             };
-            EditorSceneManager.OpenScene(depotPath, OpenSceneMode.Single);
+        }
+
+        private static void BuildBioContainmentPod(Transform parent, string name, Vector3 pos, Material frameMat, Material fluidMat, Material trimMat)
+        {
+            GameObject pod = new GameObject(name);
+            pod.transform.SetParent(parent, false);
+            pod.transform.position = pos;
+
+            SpawnBlock(pod.transform, "Base", pos + new Vector3(0f, 0.45f, 0f), new Vector3(2.8f, 0.9f, 2.8f), frameMat);
+            SpawnBlock(pod.transform, "Cap", pos + new Vector3(0f, 5.1f, 0f), new Vector3(2.8f, 0.7f, 2.8f), frameMat);
+            SpawnBlock(pod.transform, "Trim", pos + new Vector3(0f, 0.96f, 0f), new Vector3(2.9f, 0.14f, 2.9f), trimMat);
+
+            GameObject tube = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            tube.name = "BioCoreTube";
+            tube.transform.SetParent(pod.transform, false);
+            tube.transform.position = pos + new Vector3(0f, 2.85f, 0f);
+            tube.transform.localScale = new Vector3(1.85f, 1.95f, 1.85f);
+            tube.isStatic = true;
+            tube.GetComponent<Renderer>().sharedMaterial = fluidMat;
         }
 
         private static void CreateStoryPickup(Transform parent, string name, PickupType type, Vector3 pos)
@@ -512,10 +718,12 @@ namespace StrikeZone
             string outDir = "Assets/Resources/LobbyUI";
             Directory.CreateDirectory(outDir);
 
-            // 1. Capture live 3D arena thumbnails for all 3 Maps
+            // 1. Capture live 3D arena thumbnails for all 4 Maps + Story Bunker
             CaptureSceneThumb("Assets/Scenes/ArenaDepot.unity", Path.Combine(outDir, "Map_0.png"), new Vector3(-14f, 9.5f, -15f), new Vector3(2f, 1.5f, 4f));
             CaptureSceneThumb("Assets/Scenes/DesertOutpost.unity", Path.Combine(outDir, "Map_1.png"), new Vector3(-24f, 15f, -32f), new Vector3(0f, 1.5f, 0f));
             CaptureSceneThumb("Assets/Scenes/MegaOutpost.unity", Path.Combine(outDir, "Map_2.png"), new Vector3(-42f, 28f, -68f), new Vector3(0f, 2f, 0f));
+            CaptureSceneThumb("Assets/Scenes/SecretLabCore.unity", Path.Combine(outDir, "Map_3.png"), new Vector3(-22f, 11f, -26f), new Vector3(0f, 2f, 0f));
+            CaptureSceneThumb("Assets/Scenes/StoryCampaign.unity", Path.Combine(outDir, "Map_Story.png"), new Vector3(0f, 12f, -118f), new Vector3(0f, 2.2f, -52f));
 
             // 2. Capture studio 3D weapon thumbnails using actual weapon prefabs & variants
             EditorSceneManager.OpenScene("Assets/Scenes/ArenaDepot.unity", OpenSceneMode.Single);

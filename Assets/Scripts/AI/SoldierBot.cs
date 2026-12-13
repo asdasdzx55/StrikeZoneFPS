@@ -36,6 +36,8 @@ namespace StrikeZone
         public TeamSide OriginalTeam { get; private set; }
         public bool IsZombie => _isZombie;
         public bool IsBossZombie => _isBossZombie;
+        public bool IsHorrorTitan => _isHorrorTitan;
+        public bool IsTitanEnraged => _titanEnraged;
         public Vector3 SpawnPos => _spawnPos;
         public Quaternion SpawnRot => _spawnRot;
         public string BotName => botName;
@@ -65,6 +67,7 @@ namespace StrikeZone
         private bool _isHorrorTitan;
         private bool _isEmerging;
         private bool _horrorGearBuilt;
+        private bool _titanEnraged;
         private string _originalName;
         private float _baseSpeed = 3.8f;
         private GameObject _zombieWalkerObj;
@@ -84,6 +87,17 @@ namespace StrikeZone
         private static readonly List<SoldierBot> AllBots = new List<SoldierBot>();
 
         public static IReadOnlyList<SoldierBot> ActiveBots => AllBots;
+
+        public static SoldierBot GetActiveBoss()
+        {
+            for (int i = 0; i < AllBots.Count; i++)
+            {
+                SoldierBot b = AllBots[i];
+                if (b != null && !b.IsDead && b.gameObject.activeInHierarchy && (b._isBossZombie || b._isHorrorTitan))
+                    return b;
+            }
+            return null;
+        }
 
         public void Configure(TeamSide assignedTeam, string assignedName, Transform[] waypoints, GameObject rifleAsset)
         {
@@ -237,17 +251,18 @@ namespace StrikeZone
             {
                 if (_isHorrorTitan)
                 {
+                    _titanEnraged = false;
                     botName = "OMEGA HAMMER TITAN";
-                    maxHealth = Mathf.RoundToInt((580 + (wave - 1) * 140) * hpMult);
+                    maxHealth = Mathf.RoundToInt((2600 + (wave - 1) * 450) * hpMult);
                     Health = maxHealth;
-                    detectRange = 130f * detMult;
-                    engageRange = 3.25f;
-                    fireInterval = 1.10f * rateMult;
-                    botDamage = Mathf.Max(14, Mathf.RoundToInt(42 * dmgMult));
+                    detectRange = 140f * detMult;
+                    engageRange = 3.6f;
+                    fireInterval = 0.85f * rateMult;
+                    botDamage = Mathf.Max(22, Mathf.RoundToInt(55 * dmgMult));
                     if (_agent != null)
                     {
-                        _agent.speed = (4.85f + (wave - 1) * 0.16f) * spdMult;
-                        _agent.stoppingDistance = 2.25f;
+                        _agent.speed = (5.5f + (wave - 1) * 0.2f) * spdMult;
+                        _agent.stoppingDistance = 2.35f;
                     }
                 }
                 else if (_isBossZombie)
@@ -716,6 +731,16 @@ namespace StrikeZone
 
             Health = Mathf.Max(0, Health - amount);
             _healthBar?.SetHealthRatio((float)Health / maxHealth, Health > 0);
+
+            if (_isHorrorTitan && !_titanEnraged && Health > 0 && Health <= maxHealth * 0.5f)
+            {
+                _titanEnraged = true;
+                fireInterval *= 0.72f;
+                botDamage = Mathf.RoundToInt(botDamage * 1.25f);
+                if (_agent != null) _agent.speed *= 1.25f;
+                GameLoop.Instance?.NotifyPickup("OMEGA TITAN ENRAGED!", Palette.BossCrimson);
+                AudioManager.Instance?.PlayZombieAttack(transform.position, true);
+            }
 
             if (Health <= 0)
             {

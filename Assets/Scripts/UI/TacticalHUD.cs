@@ -9,50 +9,157 @@ using UnityEngine.InputSystem.UI;
 namespace StrikeZone
 {
     /// <summary>
-    /// Complete uGUI + TextMeshPro tactical shell and HUD:
-    /// Title screen, Combat HUD (crosshair, reload bar, vitals, ammo, quick-swap, kill feed),
-    /// Mobile Touch Controls (joystick, swipe-look, fire-aim, reload, jump, crouch),
-    /// Buy Menu, Pause Menu (Audio sliders + Touch HUD toggle), and End Screen.
+    /// Complete tactical shell &amp; HUD (v20):
+    /// Modern 3-Tab Carousel Main Menu (Play / Weapons Carousel / Story &amp; Maps Carousel),
+    /// Arabic Story briefings &amp; episode lore, Persistent Wallet &amp; Weapon Unlocks,
+    /// 3-Revive limit HUD, Giant Boss Health Bar, Live Head-Up Enemy Mini-Map Radar,
+    /// Points-to-Cash End Screen, Sniper Scope, Mobile Touch Controls, Ad &amp; VIP Modals.
     /// </summary>
     public class TacticalHUD : MonoBehaviour
     {
         public static bool IsModalOverlayOpen { get; private set; }
 
+        private struct MenuWeaponEntry
+        {
+            public string id;
+            public string title;
+            public string category;
+            public string spritePath;
+            public string arabicDesc;
+            public System.Func<WeaponConfig> factory;
+        }
+
+        private static readonly MenuWeaponEntry[] MenuWeapons =
+        {
+            new MenuWeaponEntry
+            {
+                id = "m1911", title = "M1911 SIDEARM", category = "STARTER PISTOL", spritePath = "LobbyUI/Wep_M1911",
+                arabicDesc = "مسدس البداية المجاني — سريع وخفيف للاشتباك القريب",
+                factory = WeaponConfig.CreateM1911
+            },
+            new MenuWeaponEntry
+            {
+                id = "smg_mp", title = "SPECTRE SUPPRESSED SMG", category = "PRIMARY • SMG", spritePath = "LobbyUI/Wep_SMG",
+                arabicDesc = "رشاش كاتم للصوت بمعدل إطلاق عالٍ وحركة سريعة جداً",
+                factory = WeaponConfig.CreateCompactSmg
+            },
+            new MenuWeaponEntry
+            {
+                id = "deagle_gold", title = "GOLDEN DESERT EAGLE", category = "HEAVY SIDEARM", spritePath = "LobbyUI/Wep_Deagle",
+                arabicDesc = "مسدس ذهبي بعيار ثقيل يدمر الدروع من طلقتين",
+                factory = WeaponConfig.CreateDesertEagle
+            },
+            new MenuWeaponEntry
+            {
+                id = "shotgun_m870", title = "M870 TACTICAL SHOTGUN", category = "PRIMARY • SHOTGUN", spritePath = "LobbyUI/Wep_Shotgun",
+                arabicDesc = "بندقية خرطوش بـ 8 شظايا فتاكة تمزق الزومبي والعملاق",
+                factory = WeaponConfig.CreateShotgunM870
+            },
+            new MenuWeaponEntry
+            {
+                id = "hk416", title = "HK416 TACTICAL", category = "PRIMARY • ASSAULT", spritePath = "LobbyUI/Wep_HK416",
+                arabicDesc = "بندقية تكتيكية دقيقة ومتوازنة لجميع المسافات",
+                factory = WeaponConfig.CreateHK416
+            },
+            new MenuWeaponEntry
+            {
+                id = "ak_heavy", title = "VANGUARD AK-47", category = "PRIMARY • HEAVY RIFLE", spritePath = "LobbyUI/Wep_AK47",
+                arabicDesc = "قوة نارية هائلة لإسقاط الجنود المدرعين والزعماء بسرعة",
+                factory = WeaponConfig.CreateHeavyRifle
+            },
+            new MenuWeaponEntry
+            {
+                id = "awp_sniper", title = "PHANTOM AWP SNIPER", category = "PRIMARY • SNIPER", spritePath = "LobbyUI/Wep_AWP",
+                arabicDesc = "قناصة بعيدة المدى بزوم 3.4x تقتل بطلقة رأس واحدة",
+                factory = WeaponConfig.CreateSniperAwp
+            }
+        };
+
+        private static readonly string[] ArenaTitlesAr =
+        {
+            "ساحة المستودع المغلق",
+            "بؤرة الصحراء المفتوحة",
+            "القاعدة العسكرية الكبرى (220×220)",
+            "قلب المعمل السري (أوميجا)"
+        };
+
+        private static readonly string[] ArenaDescsAr =
+        {
+            "قتال تكتيكي قريب وسط الحاويات وممرات الشحن الفولاذية.",
+            "وادي صحراوي شاسع مثالي للقنص والتفاف الفرق.",
+            "مطار عسكري ضخم بأبراج مراقبة وهناجر وممرات متعددة.",
+            "مختبر أوميجا السري تحت الأرض بأنابيب الاحتواء ومنصة الترياق."
+        };
+
         private Sprite _whiteSprite;
         private Sprite _scopeMaskSprite;
+        private Font _arabicFont;
         private Canvas _canvas;
         private CanvasGroup _fadeOverlay;
 
+        // Lobby Shell + 3 Tabs
         private GameObject _titlePanel;
+        private int _activeLobbyTab; // 0 = Play, 1 = Weapons Carousel, 2 = Maps & Story Carousel
+        private int _weaponCarouselIndex;
+        private int _mapCarouselIndex;
+        private GameObject _lobbyPagePlay;
+        private GameObject _lobbyPageWeapons;
+        private GameObject _lobbyPageMaps;
+        private UnityEngine.UI.Button _tabPlayBtn;
+        private UnityEngine.UI.Button _tabWeaponsBtn;
+        private UnityEngine.UI.Button _tabMapsBtn;
+
+        private TMP_Text _lobbyWalletText;
         private TMP_Text _titlePromptText;
-        private UnityEngine.UI.Image _modeTdmBtnImg;
-        private UnityEngine.UI.Image _modeZombieBtnImg;
-        private UnityEngine.UI.Image _modeStoryBtnImg;
-        private UnityEngine.UI.Image _sideSwatBtnImg;
-        private UnityEngine.UI.Image _sideHostileBtnImg;
-        private readonly UnityEngine.UI.Image[] _timerBtnImgs = new UnityEngine.UI.Image[4];
-        private readonly UnityEngine.UI.Image[] _diffBtnImgs = new UnityEngine.UI.Image[3];
-        private readonly UnityEngine.UI.Image[] _mapCardImgs = new UnityEngine.UI.Image[3];
-        private readonly UnityEngine.UI.Button[] _episodeBtns = new UnityEngine.UI.Button[10];
-        private GameObject _arenaMapsRoot;
-        private GameObject _storyEpisodesRoot;
-        private TMP_Text _storyEpisodeDescText;
         private UnityEngine.UI.Button _lobbyVipBtn;
         private TMP_Text _lobbyVipBtnLabel;
-        private readonly float[] _timerOptions = { 120f, 180f, 300f, 480f };
-        private readonly UnityEngine.UI.Image[] _primaryBtnImgs = new UnityEngine.UI.Image[5];
-        private readonly UnityEngine.UI.Image[] _secondaryBtnImgs = new UnityEngine.UI.Image[2];
-        private TMP_Text _armoryStatText;
-        private GameObject _spawnShieldObj;
-        private TMP_Text _spawnShieldText;
-        private GameModeType _draftMode = GameModeType.TeamDeathmatch;
-        private TeamSide _draftSide = TeamSide.Swat;
-        private float _draftDuration = 180f;
-        private int _draftMap;
-        private int _draftPrimary;
-        private int _draftSecondary;
-        private int _draftDifficulty = 1;
 
+        // Tab 0 (Play) Controls
+        private UnityEngine.UI.Button _modeStoryBtn;
+        private UnityEngine.UI.Button _modeTdmBtn;
+        private UnityEngine.UI.Button _modeZombieBtn;
+        private TMP_Text _modeTdmLbl;
+        private TMP_Text _modeZombieLbl;
+        private UnityEngine.UI.Image _sideSwatBtnImg;
+        private UnityEngine.UI.Image _sideHostileBtnImg;
+        private GameObject _sideRowObj;
+        private readonly UnityEngine.UI.Image[] _timerBtnImgs = new UnityEngine.UI.Image[4];
+        private readonly UnityEngine.UI.Image[] _diffBtnImgs = new UnityEngine.UI.Image[3];
+        private readonly float[] _timerOptions = { 120f, 180f, 300f, 480f };
+        private UnityEngine.UI.Image _playPreviewImg;
+        private TMP_Text _playPreviewTagText;
+        private UnityEngine.UI.Text _playStageTitleAr;
+        private UnityEngine.UI.Text _playStageDescAr;
+        private TMP_Text _playLoadoutText;
+        private UnityEngine.UI.Text _playLockHintAr;
+
+        // Tab 1 (Weapons Carousel) Controls
+        private UnityEngine.UI.Image _wepCarImg;
+        private TMP_Text _wepCarCatText;
+        private TMP_Text _wepCarTitleText;
+        private TMP_Text _wepCarPriceBadgeText;
+        private UnityEngine.UI.Image _wepCarPriceBadgeBg;
+        private UnityEngine.UI.Text _wepCarDescArText;
+        private UnityEngine.UI.Image[] _wepStatBars = new UnityEngine.UI.Image[4];
+        private TMP_Text[] _wepStatValTexts = new TMP_Text[4];
+        private UnityEngine.UI.Button _wepActionBtn;
+        private TMP_Text _wepActionBtnText;
+        private TMP_Text _wepStatusFeedbackText;
+        private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[7];
+
+        // Tab 2 (Maps / Story Carousel) Controls
+        private UnityEngine.UI.Image _mapCarImg;
+        private TMP_Text _mapCarBadgeText;
+        private UnityEngine.UI.Text _mapCarTitleAr;
+        private UnityEngine.UI.Text _mapCarShortAr;
+        private UnityEngine.UI.Text _mapCarNarrativeAr;
+        private TMP_Text _mapCarMetaText;
+        private UnityEngine.UI.Button _mapSelectBtn;
+        private TMP_Text _mapSelectBtnText;
+        private readonly List<UnityEngine.UI.Button> _mapStripBtns = new List<UnityEngine.UI.Button>();
+        private RectTransform _mapStripRoot;
+
+        // Combat HUD Controls
         private GameObject _hudPanel;
         private TMP_Text _swatScoreText;
         private TMP_Text _hostileScoreText;
@@ -62,6 +169,10 @@ namespace StrikeZone
         private TMP_Text _armorText;
         private UnityEngine.UI.Image _healthFill;
         private UnityEngine.UI.Image _armorFill;
+        private GameObject _revivesBadgeBg;
+        private TMP_Text _revivesBadgeText;
+        private GameObject _spawnShieldObj;
+        private TMP_Text _spawnShieldText;
         private TMP_Text _ammoText;
         private TMP_Text _weaponNameText;
         private TMP_Text _killsBadgeText;
@@ -72,15 +183,29 @@ namespace StrikeZone
         private GameObject _sniperScopeOverlay;
         private GameObject _adsCenterDot;
 
+        // Giant Screen-Top Boss Bar
+        private GameObject _bossBarRoot;
+        private TMP_Text _bossNameText;
+        private TMP_Text _bossHpText;
+        private UnityEngine.UI.Image _bossHpFill;
+
+        // Live Head-Up Enemy Mini-Map Radar
+        private RectTransform _miniMapRoot;
+        private RectTransform _miniMapObjDot;
+        private readonly List<UnityEngine.UI.Image> _radarBlipPool = new List<UnityEngine.UI.Image>();
+        private const float RadarSizePx = 172f;
+        private const float RadarRangeMeters = 72f;
+
         private GameObject _reloadBarRoot;
         private UnityEngine.UI.Image _reloadBarFill;
         private GameObject _deathOverlayRoot;
         private TMP_Text _deathTimerText;
+        private UnityEngine.UI.Button _deathAdReviveBtn;
 
-        private RectTransform[] _crosshairProngs = new RectTransform[4];
-        private UnityEngine.UI.Image[] _crosshairImgs = new UnityEngine.UI.Image[4];
+        private readonly RectTransform[] _crosshairProngs = new RectTransform[4];
+        private readonly UnityEngine.UI.Image[] _crosshairImgs = new UnityEngine.UI.Image[4];
         private GameObject _hitmarkerRoot;
-        private UnityEngine.UI.Image[] _hitmarkerBars = new UnityEngine.UI.Image[2];
+        private readonly UnityEngine.UI.Image[] _hitmarkerBars = new UnityEngine.UI.Image[2];
 
         private GameObject _mobileTouchRoot;
         private GameObject _touchScopeBtnObj;
@@ -97,16 +222,14 @@ namespace StrikeZone
         private RectTransform _endBannerRect;
         private TMP_Text _endTitleText;
         private TMP_Text _endStatsText;
+        private TMP_Text _endCashConvertText;
         private TMP_Text _endLiveText;
         private UnityEngine.UI.Image _milestoneFlash;
+        private TMP_Text _endPlayAgainLabel;
+        private TMP_Text _endRewardAdLabel;
 
-        private GameObject _storyShopBtnObj;
-        private TMP_Text _storyShopBtnLabel;
         private GameObject _storyObjectiveObj;
         private TMP_Text _storyObjectiveText;
-        private GameObject _storyShopPanel;
-        private TMP_Text _storyShopCashText;
-        private TMP_Text _storyShopStatusText;
 
         private GameObject _adOverlayPanel;
         private TMP_Text _adKindText;
@@ -122,13 +245,19 @@ namespace StrikeZone
         private TMP_Text _vipModalTitle;
         private TMP_Text _vipModalDesc;
         private System.Action<bool> _vipModalCallback;
-        private TMP_Text _endPlayAgainLabel;
-        private TMP_Text _endRewardAdLabel;
 
         private GameObject _storyBriefingPanel;
-        private TMP_Text _briefTitleText;
-        private TMP_Text _briefBodyText;
-        private TMP_Text _briefIntelText;
+        private UnityEngine.UI.Text _briefTitleArText;
+        private UnityEngine.UI.Text _briefBodyArText;
+        private UnityEngine.UI.Text _briefIntelArText;
+
+        private GameModeType _draftMode = GameModeType.StoryCampaign;
+        private TeamSide _draftSide = TeamSide.Swat;
+        private float _draftDuration = 180f;
+        private int _draftMap;
+        private int _draftPrimary;
+        private int _draftSecondary;
+        private int _draftDifficulty = 1;
 
         private Coroutine _hpTween;
         private Coroutine _armorTween;
@@ -136,6 +265,7 @@ namespace StrikeZone
         private Coroutine _hitmarkerRoutine;
         private Coroutine _damageFlashRoutine;
         private PlayerFPSController _boundPlayer;
+        private readonly Dictionary<string, Sprite> _spriteCache = new Dictionary<string, Sprite>();
 
         private void Awake()
         {
@@ -148,6 +278,10 @@ namespace StrikeZone
             tex.Apply();
             _whiteSprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f));
             _scopeMaskSprite = BuildCircularScopeMaskSprite(256);
+
+            _arabicFont = Resources.Load<Font>("Fonts/Tahoma");
+            if (_arabicFont == null)
+                _arabicFont = Font.CreateDynamicFontFromOSFont("Tahoma", 22);
 
             EnsureEventSystem();
             BuildCanvasHierarchy();
@@ -170,10 +304,16 @@ namespace StrikeZone
                 _draftMap = GameLoop.Instance.SelectedMapIndex;
                 _draftPrimary = GameLoop.Instance.SelectedPrimaryIndex;
                 _draftSecondary = GameLoop.Instance.SelectedSecondaryIndex;
+                _draftDifficulty = (int)GameLoop.Instance.SelectedDifficulty;
+                _mapCarouselIndex = _draftMode == GameModeType.StoryCampaign
+                    ? GameLoop.Instance.SelectedStoryEpisode
+                    : GameLoop.Instance.SelectedMapIndex;
+                SyncWeaponCarouselToActive();
 
                 if (GameLoop.Instance.Player != null)
                     BindPlayer(GameLoop.Instance.Player);
                 ApplyStateImmediate(GameLoop.Instance.State);
+                SwitchLobbyTab(0);
                 RefreshTitleLobbyVisuals();
             }
 
@@ -189,6 +329,24 @@ namespace StrikeZone
             RefreshWeaponHud();
             RefreshDeathOverlay();
             RefreshTouchControlsVisibility();
+        }
+
+        private void SyncWeaponCarouselToActive()
+        {
+            if (GameLoop.Instance == null) { _weaponCarouselIndex = 0; return; }
+            if (GameLoop.Instance.HasUnlockedAnyPrimary)
+            {
+                WeaponConfig prim = GameLoop.Instance.CreateSelectedPrimary();
+                for (int i = 0; i < MenuWeapons.Length; i++)
+                {
+                    if (MenuWeapons[i].id == prim.id && GameLoop.Instance.IsWeaponUnlocked(prim.id))
+                    {
+                        _weaponCarouselIndex = i;
+                        return;
+                    }
+                }
+            }
+            _weaponCarouselIndex = (GameLoop.Instance.SelectedSecondaryIndex == 1 && GameLoop.Instance.IsWeaponUnlocked("deagle_gold")) ? 2 : 0;
         }
 
         private void BindPlayer(PlayerFPSController player)
@@ -253,89 +411,186 @@ namespace StrikeZone
 
             if (GameLoop.Instance.State == GameState.Title && _titlePromptText != null)
             {
-                float s = 1f + 0.035f * Mathf.Sin(Time.unscaledTime * Mathf.PI / 0.8f);
+                float s = 1f + 0.03f * Mathf.Sin(Time.unscaledTime * Mathf.PI / 0.85f);
                 _titlePromptText.rectTransform.localScale = Vector3.one * s;
             }
 
-            if (GameLoop.Instance.State == GameState.Playing)
+            if (GameLoop.Instance.State != GameState.Playing) return;
+
+            if (_storyObjectiveObj != null)
             {
-                if (GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign && Keyboard.current != null && Keyboard.current.bKey.wasPressedThisFrame)
+                bool isStory = GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign;
+                if (_storyObjectiveObj.activeSelf != isStory) _storyObjectiveObj.SetActive(isStory);
+                if (isStory && _storyObjectiveText != null && StoryMissionManager.Instance != null)
+                    _storyObjectiveText.text = $"OBJECTIVE:  {StoryMissionManager.Instance.ObjectiveText}";
+            }
+
+            if (_timerText != null)
+            {
+                int secs = Mathf.CeilToInt(GameLoop.Instance.MatchTimeRemaining);
+                _timerText.text = $"{secs / 60:00}:{secs % 60:00}";
+            }
+
+            UpdateBossHealthBar();
+            UpdateMiniMapRadar();
+
+            PlayerFPSController player = GameLoop.Instance.Player;
+            if (player != null)
+            {
+                if (player.IsDead && _deathTimerText != null)
                 {
-                    if (_adOverlayPanel == null || !_adOverlayPanel.activeSelf)
-                        SetStoryShopOpen(_storyShopPanel == null || !_storyShopPanel.activeSelf);
+                    int revives = GameLoop.Instance.RevivesRemaining;
+                    _deathTimerText.text = revives > 0
+                        ? $"ELIMINATED — RESPAWNING IN {player.RespawnTimeRemaining:F1}s\nREVIVES LEFT: {revives} / {GameLoop.MaxRevivesPerMatch}"
+                        : "NO REVIVES REMAINING!\nRESTARTING MISSION...";
                 }
 
-                if (_storyObjectiveObj != null)
+                if (_spawnShieldObj != null)
                 {
-                    bool isStory = GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign;
-                    if (_storyObjectiveObj.activeSelf != isStory) _storyObjectiveObj.SetActive(isStory);
-                    if (_storyShopBtnObj != null && _storyShopBtnObj.activeSelf != isStory) _storyShopBtnObj.SetActive(isStory);
-                    if (isStory && _storyObjectiveText != null && StoryMissionManager.Instance != null)
-                        _storyObjectiveText.text = $"OBJECTIVE:  {StoryMissionManager.Instance.ObjectiveText}";
+                    bool shielded = !player.IsDead && player.HasSpawnProtection;
+                    if (_spawnShieldObj.activeSelf != shielded) _spawnShieldObj.SetActive(shielded);
+                    if (shielded && _spawnShieldText != null)
+                        _spawnShieldText.text = $"SPAWN SHIELD  {player.SpawnProtectionRemaining:F1}s";
                 }
 
-                if (_timerText != null)
+                if (player.Arsenal != null)
                 {
-                    int secs = Mathf.CeilToInt(GameLoop.Instance.MatchTimeRemaining);
-                    _timerText.text = $"{secs / 60:00}:{secs % 60:00}";
-                }
+                    float spread = player.Arsenal.DynamicSpread;
+                    float offset = (9f + spread * 460f) * Mathf.Lerp(1f, 0.55f, player.ScopeBlend);
+                    _crosshairProngs[0].anchoredPosition = new Vector2(0f, offset);
+                    _crosshairProngs[1].anchoredPosition = new Vector2(0f, -offset);
+                    _crosshairProngs[2].anchoredPosition = new Vector2(-offset, 0f);
+                    _crosshairProngs[3].anchoredPosition = new Vector2(offset, 0f);
 
-                PlayerFPSController player = GameLoop.Instance.Player;
-                if (player != null)
-                {
-                    if (player.IsDead && _deathTimerText != null)
-                        _deathTimerText.text = $"ELIMINATED — RESPAWNING IN {player.RespawnTimeRemaining:F1}s";
-
-                    if (_spawnShieldObj != null)
+                    bool targetLocked = false;
+                    Camera mainCam = Camera.main;
+                    if (mainCam != null && player.Arsenal.ActiveWeapon != null && player.Arsenal.ActiveWeapon.kind != WeaponKind.Knife)
                     {
-                        bool shielded = !player.IsDead && player.HasSpawnProtection;
-                        if (_spawnShieldObj.activeSelf != shielded) _spawnShieldObj.SetActive(shielded);
-                        if (shielded && _spawnShieldText != null)
-                            _spawnShieldText.text = $"SPAWN SHIELD  {player.SpawnProtectionRemaining:F1}s";
-                    }
-
-                    if (player.Arsenal != null)
-                    {
-                        float spread = player.Arsenal.DynamicSpread;
-                        float offset = (9f + spread * 460f) * Mathf.Lerp(1f, 0.55f, player.ScopeBlend);
-                        _crosshairProngs[0].anchoredPosition = new Vector2(0f, offset);
-                        _crosshairProngs[1].anchoredPosition = new Vector2(0f, -offset);
-                        _crosshairProngs[2].anchoredPosition = new Vector2(-offset, 0f);
-                        _crosshairProngs[3].anchoredPosition = new Vector2(offset, 0f);
-
-                        // Highlight crosshair red whenever aimed on an opposing enemy for intuitive aim
-                        bool targetLocked = false;
-                        Camera mainCam = Camera.main;
-                        if (mainCam != null && player.Arsenal.ActiveWeapon != null && player.Arsenal.ActiveWeapon.kind != WeaponKind.Knife)
+                        if (Physics.SphereCast(mainCam.transform.position, 0.12f, mainCam.transform.forward, out RaycastHit aimHit, 120f, ~0, QueryTriggerInteraction.Ignore))
                         {
-                            if (Physics.SphereCast(mainCam.transform.position, 0.12f, mainCam.transform.forward, out RaycastHit aimHit, 120f, ~0, QueryTriggerInteraction.Ignore))
-                            {
-                                Hitbox ahb = aimHit.collider.GetComponent<Hitbox>();
-                                if (ahb != null && ahb.ownerBot != null && !ahb.ownerBot.IsDead && ahb.ownerBot.Team != player.Team)
-                                    targetLocked = true;
-                            }
-                        }
-                        Color xCol = targetLocked ? Palette.DangerRed : Palette.HealthGreen;
-                        for (int c = 0; c < _crosshairImgs.Length; c++)
-                            if (_crosshairImgs[c] != null) _crosshairImgs[c].color = xCol;
-
-                        bool sniperScoped = player.IsSniperScope && player.ScopeBlend > 0.68f;
-                        if (_sniperScopeOverlay != null && _sniperScopeOverlay.activeSelf != sniperScoped)
-                            _sniperScopeOverlay.SetActive(sniperScoped);
-                        if (_adsCenterDot != null)
-                        {
-                            bool showDot = !sniperScoped && player.ScopeBlend > 0.35f && player.Arsenal.ActiveSlot < 2;
-                            if (_adsCenterDot.activeSelf != showDot) _adsCenterDot.SetActive(showDot);
-                        }
-
-                        if (_reloadBarRoot != null)
-                        {
-                            bool rel = player.Arsenal.IsReloading;
-                            if (_reloadBarRoot.activeSelf != rel) _reloadBarRoot.SetActive(rel);
-                            if (rel && _reloadBarFill != null)
-                                _reloadBarFill.fillAmount = player.Arsenal.ReloadProgress01;
+                            Hitbox ahb = aimHit.collider.GetComponent<Hitbox>();
+                            if (ahb != null && ahb.ownerBot != null && !ahb.ownerBot.IsDead && !SoldierBot.AreAllied(ahb.ownerBot.Team, player.Team))
+                                targetLocked = true;
                         }
                     }
+                    Color xCol = targetLocked ? Palette.DangerRed : Palette.HealthGreen;
+                    for (int c = 0; c < _crosshairImgs.Length; c++)
+                        if (_crosshairImgs[c] != null) _crosshairImgs[c].color = xCol;
+
+                    bool sniperScoped = player.IsSniperScope && player.ScopeBlend > 0.68f;
+                    if (_sniperScopeOverlay != null && _sniperScopeOverlay.activeSelf != sniperScoped)
+                        _sniperScopeOverlay.SetActive(sniperScoped);
+                    if (_adsCenterDot != null)
+                    {
+                        bool showDot = !sniperScoped && player.ScopeBlend > 0.35f && player.Arsenal.ActiveSlot < 2;
+                        if (_adsCenterDot.activeSelf != showDot) _adsCenterDot.SetActive(showDot);
+                    }
+
+                    if (_reloadBarRoot != null)
+                    {
+                        bool rel = player.Arsenal.IsReloading;
+                        if (_reloadBarRoot.activeSelf != rel) _reloadBarRoot.SetActive(rel);
+                        if (rel && _reloadBarFill != null)
+                            _reloadBarFill.fillAmount = player.Arsenal.ReloadProgress01;
+                    }
+                }
+            }
+        }
+
+        private void UpdateBossHealthBar()
+        {
+            if (_bossBarRoot == null) return;
+            SoldierBot boss = SoldierBot.GetActiveBoss();
+            bool show = boss != null;
+            if (_bossBarRoot.activeSelf != show) _bossBarRoot.SetActive(show);
+            if (!show) return;
+
+            float ratio = Mathf.Clamp01((float)boss.Health / Mathf.Max(1, boss.MaxHealth));
+            if (_bossHpFill != null)
+            {
+                _bossHpFill.fillAmount = ratio;
+                _bossHpFill.color = boss.IsTitanEnraged
+                    ? Color.Lerp(Palette.DangerRed, Palette.Accent, 0.25f + 0.25f * Mathf.Sin(Time.time * 9f))
+                    : Palette.BossCrimson;
+            }
+            if (_bossNameText != null)
+                _bossNameText.text = boss.IsTitanEnraged ? $"{boss.BotName}  [ENRAGED!]" : boss.BotName;
+            if (_bossHpText != null)
+                _bossHpText.text = $"{boss.Health:N0} / {boss.MaxHealth:N0} HP";
+        }
+
+        private void UpdateMiniMapRadar()
+        {
+            if (_miniMapRoot == null || GameLoop.Instance == null || GameLoop.Instance.Player == null) return;
+            Transform pTr = GameLoop.Instance.Player.transform;
+            Vector3 pPos = pTr.position;
+            float yawRad = pTr.eulerAngles.y * Mathf.Deg2Rad;
+            float cosY = Mathf.Cos(yawRad);
+            float sinY = Mathf.Sin(yawRad);
+            float maxR = (RadarSizePx * 0.5f) - 10f;
+
+            // Plot enemies & allies relative to player look direction (Head-Up Radar)
+            var bots = SoldierBot.ActiveBots;
+            int used = 0;
+            for (int i = 0; i < bots.Count && used < _radarBlipPool.Count; i++)
+            {
+                SoldierBot b = bots[i];
+                if (b == null || b.IsDead || !b.gameObject.activeInHierarchy || b.HoldInStandby) continue;
+
+                Vector3 delta = b.transform.position - pPos;
+                // Rotate world offset by -playerYaw so Forward = +Y (Up) on Radar
+                float rx = delta.x * cosY - delta.z * sinY;
+                float ry = delta.x * sinY + delta.z * cosY;
+
+                Vector2 radarPt = new Vector2(rx, ry) * (maxR / RadarRangeMeters);
+                if (radarPt.magnitude > maxR)
+                    radarPt = radarPt.normalized * maxR;
+
+                UnityEngine.UI.Image dot = _radarBlipPool[used++];
+                if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
+                dot.rectTransform.anchoredPosition = radarPt;
+
+                bool allied = SoldierBot.AreAllied(b.Team, GameLoop.Instance.Player.Team);
+                if (b.IsBossZombie || b.IsHorrorTitan)
+                {
+                    dot.color = new Color(1f, 0.22f, 0.22f, 1f);
+                    dot.rectTransform.sizeDelta = new Vector2(12f, 12f);
+                }
+                else if (allied)
+                {
+                    dot.color = Palette.ArmorBlue;
+                    dot.rectTransform.sizeDelta = new Vector2(6f, 6f);
+                }
+                else if (b.IsZombie)
+                {
+                    dot.color = Palette.ZombieBrightSkin;
+                    dot.rectTransform.sizeDelta = new Vector2(7f, 7f);
+                }
+                else
+                {
+                    dot.color = Palette.DangerRed;
+                    dot.rectTransform.sizeDelta = new Vector2(7f, 7f);
+                }
+            }
+            for (int i = used; i < _radarBlipPool.Count; i++)
+            {
+                if (_radarBlipPool[i].gameObject.activeSelf)
+                    _radarBlipPool[i].gameObject.SetActive(false);
+            }
+
+            // Story Extraction / Gate Objective Marker on Radar
+            if (_miniMapObjDot != null)
+            {
+                bool showObj = GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign && StoryMissionManager.Instance != null;
+                if (_miniMapObjDot.gameObject.activeSelf != showObj) _miniMapObjDot.gameObject.SetActive(showObj);
+                if (showObj)
+                {
+                    Vector3 delta = StoryMissionManager.Instance.ActiveTargetPos - pPos;
+                    float rx = delta.x * cosY - delta.z * sinY;
+                    float ry = delta.x * sinY + delta.z * cosY;
+                    Vector2 radarPt = new Vector2(rx, ry) * (maxR / RadarRangeMeters);
+                    if (radarPt.magnitude > maxR) radarPt = radarPt.normalized * maxR;
+                    _miniMapObjDot.anchoredPosition = radarPt;
                 }
             }
         }
@@ -362,11 +617,14 @@ namespace StrikeZone
             _hudPanel.SetActive(state == GameState.Playing);
             _pausePanel.SetActive(state == GameState.Paused);
             _endPanel.SetActive(state == GameState.Ended);
-            if (state != GameState.Playing && _storyShopPanel != null && _storyShopPanel.activeSelf)
-                SetStoryShopOpen(false);
+
             if (state != GameState.Playing && _storyBriefingPanel != null && _storyBriefingPanel.activeSelf)
                 CloseStoryBriefing();
+
             RefreshTouchControlsVisibility();
+            if (state == GameState.Title)
+                RefreshTitleLobbyVisuals();
+
             if (state == GameState.Playing)
             {
                 RefreshScoresAndCash();
@@ -400,15 +658,23 @@ namespace StrikeZone
                     ? StoryMissionManager.Instance.ActiveEpisode.code : "EP 01";
                 string topLine = story
                     ? (gl.JustUnlockedNextEpisode
-                        ? $"{epBadge} COMPLETE  •  NEXT EPISODE UNLOCKED!  •  CASH: ${gl.PlayerCash}"
-                        : $"{epBadge}  •  CASH: ${gl.PlayerCash}")
+                        ? $"{epBadge} COMPLETE  •  NEXT EPISODE UNLOCKED!"
+                        : (won ? $"{epBadge} CLEARED" : $"{epBadge} DEFEAT (REVIVES EXHAUSTED)"))
                     : (zombie
                         ? $"ZOMBIES KILLED: {gl.ZombieKills}    FINAL WAVE: {gl.ZombieWave}"
                         : $"TEAM SCORE   SWAT {gl.SwatScore}  :  {gl.HostileScore} HOSTILE");
+
                 _endStatsText.text =
                     $"{topLine}\n" +
-                    $"KILLS: {gl.PlayerKills}    HEADSHOTS: {gl.PlayerHeadshots}    DEATHS: {gl.PlayerDeaths}\n" +
-                    $"ACCURACY: {gl.AccuracyPercent:F0}%    MATCH SCORE: {gl.MatchScore}";
+                    $"KILLS: {gl.PlayerKills}    HEADSHOTS: {gl.PlayerHeadshots}    BONUS: {gl.BonusPoints} PTS\n" +
+                    $"ACCURACY: {gl.AccuracyPercent:F0}%    REVIVES USED: {GameLoop.MaxRevivesPerMatch - gl.RevivesRemaining}/{GameLoop.MaxRevivesPerMatch}";
+
+                if (_endCashConvertText != null)
+                {
+                    _endCashConvertText.text =
+                        $"MATCH POINTS: {gl.LastMatchPoints:N0} PTS  →  CASH EARNED: +${gl.LastCashConverted:N0}\n" +
+                        $"WALLET BALANCE: ${gl.WalletCash:N0}  (SPEND IN MAIN WEAPONS ARMORY!)";
+                }
             }
             if (_endPlayAgainLabel != null)
                 _endPlayAgainLabel.text = story ? (won ? "NEXT EPISODE" : "RETRY EPISODE") : "DEPLOY AGAIN";
@@ -475,15 +741,21 @@ namespace StrikeZone
         {
             if (GameLoop.Instance == null) return;
             GameLoop gl = GameLoop.Instance;
+
+            if (_revivesBadgeText != null)
+            {
+                _revivesBadgeText.text = $"REVIVES: {gl.RevivesRemaining} / {GameLoop.MaxRevivesPerMatch}";
+                _revivesBadgeText.color = gl.RevivesRemaining >= 2 ? Palette.HealthGreen : (gl.RevivesRemaining == 1 ? Palette.Accent : Palette.DangerRed);
+            }
+
             if (gl.SelectedMode == GameModeType.StoryCampaign)
             {
-                bool vip = StoreManager.Instance != null && StoreManager.Instance.HasVipPass;
                 StoryEpisodeDef ep = StoryMissionManager.Instance != null && StoryMissionManager.Instance.ActiveEpisode != null
                     ? StoryMissionManager.Instance.ActiveEpisode
                     : StoryMissionManager.GetEpisode(gl.SelectedStoryEpisode);
                 if (_swatScoreText != null)
                 {
-                    _swatScoreText.text = vip ? "VIP  $FREE" : $"CASH  ${gl.PlayerCash}";
+                    _swatScoreText.text = $"PTS  {gl.MatchScore:N0}";
                     _swatScoreText.color = Palette.HealthGreen;
                 }
                 if (_hostileScoreText != null)
@@ -494,11 +766,7 @@ namespace StrikeZone
                     _hostileScoreText.color = Palette.Accent;
                 }
                 if (_goalLabelText != null)
-                    _goalLabelText.text = $"{ep.title}  |  [B] FIELD SHOP  [R] RELOAD  [G] FRAG";
-                if (_storyShopBtnLabel != null)
-                    _storyShopBtnLabel.text = vip ? "SHOP (VIP $0)" : $"SHOP ${gl.PlayerCash}";
-                if (_storyShopCashText != null)
-                    _storyShopCashText.text = vip ? "VIP PASS ACTIVE: ALL WEAPONS FREE ($0)!" : $"AVAILABLE CASH:  ${gl.PlayerCash}";
+                    _goalLabelText.text = $"{ep.title}  |  [RMB] SCOPE  [R] RELOAD  [G] FRAG  •  POINTS CONVERT TO $";
             }
             else if (gl.SelectedMode == GameModeType.ZombieSurvival)
             {
@@ -513,7 +781,7 @@ namespace StrikeZone
                     _hostileScoreText.color = Palette.ZombieSkin;
                 }
                 if (_goalLabelText != null)
-                    _goalLabelText.text = "ZOMBIE SURVIVAL  |  SURVIVE UNTIL TIMER ENDS";
+                    _goalLabelText.text = $"ZOMBIE SURVIVAL  |  PTS: {gl.MatchScore:N0}  •  SURVIVE TIMER";
             }
             else
             {
@@ -528,7 +796,7 @@ namespace StrikeZone
                     _hostileScoreText.color = Palette.DangerRed;
                 }
                 if (_goalLabelText != null)
-                    _goalLabelText.text = $"FIRST TO {gl.TargetKills} KILLS  |  [RMB] SCOPE  [R] RELOAD";
+                    _goalLabelText.text = $"FIRST TO {gl.TargetKills} KILLS  |  PTS: {gl.MatchScore:N0}  [RMB] SCOPE";
             }
 
             if (_killsBadgeText != null) _killsBadgeText.text = $"KILLS: {gl.PlayerKills}";
@@ -566,7 +834,10 @@ namespace StrikeZone
         private void RefreshDeathOverlay()
         {
             if (_deathOverlayRoot == null || GameLoop.Instance == null || GameLoop.Instance.Player == null) return;
-            _deathOverlayRoot.SetActive(GameLoop.Instance.Player.IsDead);
+            bool dead = GameLoop.Instance.Player.IsDead;
+            _deathOverlayRoot.SetActive(dead);
+            if (dead && _deathAdReviveBtn != null)
+                _deathAdReviveBtn.gameObject.SetActive(GameLoop.Instance.RevivesRemaining > 0);
         }
 
         private void RefreshWeaponHud()
@@ -716,7 +987,6 @@ namespace StrikeZone
             BuildCombatHud(root);
             BuildPauseMenu(root);
             BuildEndScreen(root);
-            BuildStoryShopOverlay(root);
             BuildAdOverlay(root);
             BuildVipModalOverlay(root);
             BuildStoryBriefingOverlay(root);
@@ -728,6 +998,10 @@ namespace StrikeZone
             _fadeOverlay.blocksRaycasts = false;
         }
 
+        // =========================================================================================
+        //  MODERN 3-TAB CAROUSEL LOBBY (PLAY / WEAPONS CAROUSEL / MAPS & STORY CAROUSEL)
+        // =========================================================================================
+
         private void BuildTitleScreen(RectTransform root)
         {
             _titlePanel = new GameObject("TitleScreen");
@@ -738,206 +1012,56 @@ namespace StrikeZone
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
 
-            var card = CreatePanel(rt, "TitleLobbyCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1620f, 900f), new Color(0.06f, 0.08f, 0.11f, 0.94f));
-            var accentTop = CreatePanel(card.rectTransform, "TitleAccentTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent);
-            accentTop.raycastTarget = false;
-            var accentBot = CreatePanel(card.rectTransform, "TitleAccentBot", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 2f), new Vector2(0f, 4f), Palette.Accent);
-            accentBot.raycastTarget = false;
+            // Main frosted glass tactical hub shell (1680 x 940)
+            var shell = CreatePanel(rt, "TitleLobbyCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1680f, 940f), new Color(0.05f, 0.07f, 0.10f, 0.93f));
+            CreatePanel(shell.rectTransform, "TopAccentLine", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
+            CreatePanel(shell.rectTransform, "BotAccentLine", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
 
-            TMP_Text title = CreateText(card.rectTransform, "GameTitle", "STRIKE ZONE", 52, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 405f), new Vector2(820f, 60f));
+            // TOP HEADER BAR
+            var hdr = CreatePanel(shell.rectTransform, "HeaderBar", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -54f), new Vector2(1620f, 88f), new Color(0.08f, 0.11f, 0.16f, 0.96f));
+            TMP_Text logo = CreateText(hdr.rectTransform, "GameTitle", "STRIKE ZONE", 38, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(logo.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(170f, 10f), new Vector2(300f, 44f));
+            TMP_Text subLogo = CreateText(hdr.rectTransform, "Subtitle", "PROJECT OMEGA • TACTICAL OPS", 12, Palette.TextMuted, TextAlignmentOptions.Left, FontStyles.Bold);
+            subLogo.characterSpacing = 2.0f;
+            SetRect(subLogo.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(170f, -22f), new Vector2(300f, 20f));
 
-            TMP_Text sub = CreateText(card.rectTransform, "Subtitle", "TACTICAL COMMAND  •  CHOOSE ARENA & VISUAL WEAPON ARMORY", 15, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
-            sub.characterSpacing = 3.2f;
-            SetRect(sub.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 366f), new Vector2(1100f, 24f));
+            // 3 Navigation Tabs in Center Header
+            _tabPlayBtn = CreateButton(hdr.rectTransform, "TabPlayBtn", "CAMPAIGN / PLAY", new Vector2(-240f, 0f), new Vector2(215f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(0); });
+            _tabWeaponsBtn = CreateButton(hdr.rectTransform, "TabWeaponsBtn", "WEAPONS ARMORY", new Vector2(-12f, 0f), new Vector2(220f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(1); });
+            _tabMapsBtn = CreateButton(hdr.rectTransform, "TabMapsBtn", "MAPS & STORY", new Vector2(216f, 0f), new Vector2(215f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(2); });
 
-            CreatePanel(card.rectTransform, "HeaderDiv", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 342f), new Vector2(1500f, 2f), new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0.45f)).raycastTarget = false;
-            CreatePanel(card.rectTransform, "ColDiv", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(2f, 560f), new Color(1f, 1f, 1f, 0.10f)).raycastTarget = false;
+            // Wallet Pill + Free Ad Cash + VIP Button on Right Header
+            var walletBg = CreatePanel(hdr.rectTransform, "WalletPill", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-375f, 0f), new Vector2(210f, 48f), new Color(0.11f, 0.22f, 0.17f, 0.96f));
+            _lobbyWalletText = CreateText(walletBg.rectTransform, "WalletTxt", "WALLET: $0", 18, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_lobbyWalletText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            // === LEFT COLUMN: MATCH MODE, TEAM, TIMER, DIFFICULTY & 3 VISUAL ARENA MAP CARDS ===
-            TMP_Text modeLbl = CreateText(card.rectTransform, "ModeLbl", "MODE", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(modeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-695f, 294f), new Vector2(120f, 30f));
-            var tdmBtn = CreateButton(card.rectTransform, "ModeTdmBtn", "TEAM MATCH", new Vector2(-512f, 294f), new Vector2(172f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.TeamDeathmatch; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
-            var zomBtn = CreateButton(card.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(-332f, 294f), new Vector2(174f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.ZombieSurvival; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
-            var storyBtn = CreateButton(card.rectTransform, "ModeStoryBtn", "STORY CAMPAIGN", new Vector2(-150f, 294f), new Vector2(174f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftMode = GameModeType.StoryCampaign; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
-            _modeTdmBtnImg = tdmBtn.GetComponent<UnityEngine.UI.Image>();
-            _modeZombieBtnImg = zomBtn.GetComponent<UnityEngine.UI.Image>();
-            _modeStoryBtnImg = storyBtn.GetComponent<UnityEngine.UI.Image>();
-
-            TMP_Text sideLbl = CreateText(card.rectTransform, "SideLbl", "SIDE", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(sideLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-695f, 242f), new Vector2(120f, 30f));
-            var swatBtn = CreateButton(card.rectTransform, "SideSwatBtn", "SWAT (BLUE)", new Vector2(-470f, 242f), new Vector2(264f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Swat; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
-            var hostBtn = CreateButton(card.rectTransform, "SideHostileBtn", "HOSTILE (RED)", new Vector2(-190f, 242f), new Vector2(264f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Hostile; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
-            _sideSwatBtnImg = swatBtn.GetComponent<UnityEngine.UI.Image>();
-            _sideHostileBtnImg = hostBtn.GetComponent<UnityEngine.UI.Image>();
-
-            TMP_Text timeLbl = CreateText(card.rectTransform, "TimeLbl", "TIMER", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(timeLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-695f, 190f), new Vector2(120f, 30f));
-            string[] timeNames = { "2 MIN", "3 MIN", "5 MIN", "8 MIN" };
-            for (int i = 0; i < 4; i++)
+            var lobbyAdBtn = CreateAnchoredButton(hdr.rectTransform, "LobbyAdBtn", "+$300 AD", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-214f, 0f), new Vector2(96f, 48f), () =>
             {
-                float dur = _timerOptions[i];
-                var tb = CreateButton(card.rectTransform, $"TimerBtn_{i}", timeNames[i], new Vector2(-536f + i * 135f, 190f), new Vector2(124f, 40f), () =>
+                AudioManager.Instance?.PlayUiClick();
+                AdManager.EnsureExists().ShowRewarded("+$300 WALLET CASH", () =>
                 {
-                    AudioManager.Instance?.PlayUiClick();
-                    _draftDuration = dur;
-                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
+                    GameLoop.Instance?.AddWalletCash(300, "+$300 WALLET CASH!");
+                    RefreshTitleLobbyVisuals();
                 });
-                _timerBtnImgs[i] = tb.GetComponent<UnityEngine.UI.Image>();
-            }
+            });
+            SetButtonAccentColor(lobbyAdBtn, new Color(0.18f, 0.30f, 0.48f, 1f), Palette.TextLight);
 
-            TMP_Text diffLbl = CreateText(card.rectTransform, "DiffLbl", "DIFFICULTY", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(diffLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-695f, 138f), new Vector2(120f, 30f));
-            string[] diffNames = { "EASY", "MEDIUM", "HARD" };
-            for (int i = 0; i < 3; i++)
+            _lobbyVipBtn = CreateAnchoredButton(hdr.rectTransform, "LobbyVipBtn", "VIP $1.99", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-84f, 0f), new Vector2(142f, 48f), () =>
             {
-                int dIdx = i;
-                var db = CreateButton(card.rectTransform, $"DiffBtn_{i}", diffNames[i], new Vector2(-512f + i * 180f, 138f), new Vector2(168f, 40f), () =>
-                {
-                    AudioManager.Instance?.PlayUiClick();
-                    _draftDifficulty = dIdx;
-                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
-                });
-                _diffBtnImgs[i] = db.GetComponent<UnityEngine.UI.Image>();
-            }
+                AudioManager.Instance?.PlayUiClick();
+                StoreManager.EnsureExists().RequestPurchaseVip();
+            });
+            SetButtonAccentColor(_lobbyVipBtn, Palette.Accent, Palette.Shadow);
+            _lobbyVipBtnLabel = _lobbyVipBtn.GetComponentInChildren<TMP_Text>();
+            if (_lobbyVipBtnLabel != null) _lobbyVipBtnLabel.fontSize = 15;
 
-            // Container A: 3 Arena Maps (TDM & Zombie Survival)
-            _arenaMapsRoot = new GameObject("ArenaMapsRoot");
-            var amRt = _arenaMapsRoot.AddComponent<RectTransform>();
-            amRt.SetParent(card.rectTransform, false);
-            amRt.anchorMin = new Vector2(0.5f, 0.5f);
-            amRt.anchorMax = new Vector2(0.5f, 0.5f);
-            amRt.sizeDelta = Vector2.zero;
+            BuildLobbyPlayPage(shell.rectTransform);
+            BuildLobbyWeaponsCarouselPage(shell.rectTransform);
+            BuildLobbyMapsCarouselPage(shell.rectTransform);
 
-            TMP_Text mapLbl = CreateText(amRt, "MapLbl", "SELECT ARENA MAP (CLICK IMAGE OR CARD)", 17, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(mapLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-395f, 82f), new Vector2(720f, 28f));
-
-            string[] mapNames = { "HANGAR DEPOT", "DESERT WIDE", "MILITARY BASE" };
-            string[] mapTags = { "COMPACT CQB", "WIDE 92x92", "HUGE 220x220" };
-            for (int i = 0; i < 3; i++)
-            {
-                int idx = i;
-                _mapCardImgs[i] = CreateVisualChoiceCard(
-                    amRt,
-                    $"MapCard_{i}",
-                    $"LobbyUI/Map_{i}",
-                    mapNames[i],
-                    mapTags[i],
-                    new Vector2(-645f + i * 250f, -44f),
-                    new Vector2(236f, 206f),
-                    false,
-                    () =>
-                    {
-                        AudioManager.Instance?.PlayUiClick();
-                        _draftMap = idx;
-                        GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
-                    });
-            }
-
-            // Container B: 10 Unlockable Story Episodes Grid (Story Campaign Mode)
-            _storyEpisodesRoot = new GameObject("StoryEpisodesRoot");
-            var seRt = _storyEpisodesRoot.AddComponent<RectTransform>();
-            seRt.SetParent(card.rectTransform, false);
-            seRt.anchorMin = new Vector2(0.5f, 0.5f);
-            seRt.anchorMax = new Vector2(0.5f, 0.5f);
-            seRt.sizeDelta = Vector2.zero;
-
-            TMP_Text epHdr = CreateText(seRt, "EpLbl", "SELECT STORY EPISODE (10 MISSIONS — BEAT ONE TO UNLOCK NEXT)", 15, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(epHdr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-395f, 82f), new Vector2(720f, 28f));
-
-            for (int i = 0; i < 10; i++)
-            {
-                int epIdx = i;
-                int col = i % 5;
-                int row = i / 5;
-                Vector2 epPos = new Vector2(-672f + col * 138f, 22f - row * 82f);
-                StoryEpisodeDef epDef = StoryMissionManager.GetEpisode(i);
-                var eb = CreateButton(seRt, $"EpBtn_{i}", $"{epDef.code}", epPos, new Vector2(128f, 70f), () =>
-                {
-                    if (GameLoop.Instance != null && GameLoop.Instance.IsEpisodeUnlocked(epIdx))
-                    {
-                        AudioManager.Instance?.PlayUiClick();
-                        GameLoop.Instance.SetStoryEpisode(epIdx);
-                    }
-                    else
-                    {
-                        AudioManager.Instance?.PlayDryFire();
-                    }
-                });
-                var ebTxt = eb.GetComponentInChildren<TMP_Text>();
-                if (ebTxt != null) ebTxt.fontSize = 15;
-                _episodeBtns[i] = eb;
-            }
-            _storyEpisodeDescText = CreateText(seRt, "EpDescTxt", "", 14, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_storyEpisodeDescText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-395f, -132f), new Vector2(720f, 44f));
-            _storyEpisodesRoot.SetActive(false);
-
-            // === RIGHT COLUMN: VISUAL WEAPON ARMORY CARDS (5 PRIMARY + 2 SIDEARM) ===
-            TMP_Text primLbl = CreateText(card.rectTransform, "PrimaryLibLbl", "PRIMARY WEAPON ARMORY", 17, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(primLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(398f, 294f), new Vector2(720f, 30f));
-
-            string[] primSprites = { "LobbyUI/Wep_HK416", "LobbyUI/Wep_AK47", "LobbyUI/Wep_SMG", "LobbyUI/Wep_AWP", "LobbyUI/Wep_Shotgun" };
-            string[] primNames = { "HK416 TACTICAL", "VANGUARD AK-47", "SPECTRE SMG", "PHANTOM AWP", "M870 SHOTGUN" };
-            string[] primTags = { "AUTO • 1.5x SCOPE", "DMG 38 • 1.4x", "SILENCED • HIGH RPM", "SNIPER • 3.4x SCOPE", "8 PELLETS • PUMP" };
-            Vector2[] primCenters = {
-                new Vector2(150f, 194f), new Vector2(398f, 194f), new Vector2(646f, 194f),
-                new Vector2(214f, 40f),  new Vector2(582f, 40f)
-            };
-            Vector2[] primSizes = {
-                new Vector2(234f, 140f), new Vector2(234f, 140f), new Vector2(234f, 140f),
-                new Vector2(354f, 140f), new Vector2(354f, 140f)
-            };
-            for (int i = 0; i < 5; i++)
-            {
-                int idx = i;
-                _primaryBtnImgs[i] = CreateVisualChoiceCard(
-                    card.rectTransform,
-                    $"PrimaryCard_{i}",
-                    primSprites[i],
-                    primNames[i],
-                    primTags[i],
-                    primCenters[i],
-                    primSizes[i],
-                    true,
-                    () =>
-                    {
-                        AudioManager.Instance?.PlayUiClick();
-                        _draftPrimary = idx;
-                        GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
-                    });
-            }
-
-            TMP_Text secLbl = CreateText(card.rectTransform, "SidearmLibLbl", "SIDEARM PISTOL ARMORY", 17, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(secLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(398f, -66f), new Vector2(720f, 30f));
-
-            string[] secSprites = { "LobbyUI/Wep_M1911", "LobbyUI/Wep_Deagle" };
-            string[] secNames = { "M1911 SIDEARM", "GOLDEN DESERT EAGLE" };
-            string[] secTags = { "RAPID • 12 MAG", "HIGH CALIBER • GOLD" };
-            for (int i = 0; i < 2; i++)
-            {
-                int idx = i;
-                _secondaryBtnImgs[i] = CreateVisualChoiceCard(
-                    card.rectTransform,
-                    $"SecondaryCard_{i}",
-                    secSprites[i],
-                    secNames[i],
-                    secTags[i],
-                    new Vector2(214f + i * 368f, -158f),
-                    new Vector2(354f, 134f),
-                    true,
-                    () =>
-                    {
-                        AudioManager.Instance?.PlayUiClick();
-                        _draftSecondary = idx;
-                        GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
-                    });
-            }
-
-            // === BOTTOM FOOTER: LOADOUT SUMMARY + PLAY CTA + ARABIC CREDIT ===
-            _armoryStatText = CreateText(card.rectTransform, "ArmoryStatLine", "", 15, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_armoryStatText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -268f), new Vector2(1460f, 28f));
-
-            var playBtn = CreateButton(card.rectTransform, "StartMatchBtn", "PLAY  —  START MATCH", new Vector2(-180f, -336f), new Vector2(440f, 68f), () =>
+            // BOTTOM BAR: MAIN DEPLOY BUTTON & ARABIC CREDIT
+            var botBar = CreatePanel(shell.rectTransform, "BottomBar", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 52f), new Vector2(1620f, 82f), new Color(0.07f, 0.10f, 0.14f, 0.95f));
+            var playBtn = CreateButton(botBar.rectTransform, "StartMatchBtn", "DEPLOY  —  START MISSION", new Vector2(0f, 6f), new Vector2(520f, 60f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
@@ -947,63 +1071,383 @@ namespace StrikeZone
             _titlePromptText = playBtn.GetComponentInChildren<TMP_Text>();
             if (_titlePromptText != null) _titlePromptText.fontSize = 24;
 
-            _lobbyVipBtn = CreateButton(card.rectTransform, "LobbyVipBtn", "VIP PASS: NO ADS + ALL GUNS ($1.99)", new Vector2(290f, -336f), new Vector2(420f, 68f), () =>
-            {
-                AudioManager.Instance?.PlayUiClick();
-                StoreManager.EnsureExists().RequestPurchaseVip();
-            });
-            SetButtonAccentColor(_lobbyVipBtn, Palette.Accent, Palette.Shadow);
-            _lobbyVipBtnLabel = _lobbyVipBtn.GetComponentInChildren<TMP_Text>();
-            if (_lobbyVipBtnLabel != null) _lobbyVipBtnLabel.fontSize = 18;
-
-            CreateArabicCredit(card.rectTransform, new Vector2(0f, -406f), 20);
+            CreateArabicCredit(botBar.rectTransform, new Vector2(580f, 4f), 20);
         }
 
-        private UnityEngine.UI.Image CreateVisualChoiceCard(RectTransform parent, string name, string resourcePath, string titleText, string badgeText, Vector2 pos, Vector2 size, bool preserveAspect, System.Action onClick)
+        private void BuildLobbyPlayPage(RectTransform shellRt)
         {
-            GameObject cardObj = new GameObject(name);
-            RectTransform rt = cardObj.AddComponent<RectTransform>();
-            rt.SetParent(parent, false);
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = size;
+            _lobbyPagePlay = new GameObject("LobbyPagePlay");
+            RectTransform rt = _lobbyPagePlay.AddComponent<RectTransform>();
+            rt.SetParent(shellRt, false);
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, -6f);
+            rt.sizeDelta = new Vector2(1600f, 700f);
 
-            // Outer frame image changes color to Accent Gold when selected
-            var borderImg = cardObj.AddComponent<UnityEngine.UI.Image>();
-            borderImg.sprite = _whiteSprite;
-            borderImg.color = Palette.PanelMid;
+            // LEFT PANEL: Mode, Side, Difficulty, Timer
+            var leftCard = CreatePanel(rt, "PlayLeftPanel", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(375f, 0f), new Vector2(720f, 660f), new Color(0.08f, 0.11f, 0.15f, 0.95f));
+            CreatePanel(leftCard.rectTransform, "LeftBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 3f), Palette.Accent).raycastTarget = false;
 
-            var btn = cardObj.AddComponent<UnityEngine.UI.Button>();
-            btn.targetGraphic = borderImg;
-            btn.onClick.AddListener(() => onClick?.Invoke());
+            TMP_Text mHdr = CreateText(leftCard.rectTransform, "MHdr", "SELECT OPERATION MODE", 18, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(mHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(650f, 28f));
 
-            // Inner dark background card inset by 4px so border glows crisply around it
-            var inner = CreatePanel(rt, "InnerBg", Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-8f, -8f), new Color(0.10f, 0.13f, 0.18f, 0.96f));
-            inner.raycastTarget = false;
-
-            Sprite sp = Resources.Load<Sprite>(resourcePath);
-            if (sp == null)
+            _modeStoryBtn = CreateButton(leftCard.rectTransform, "ModeStoryBtn", "STORY CAMPAIGN (10 EP)", new Vector2(0f, 232f), new Vector2(650f, 62f), () =>
             {
-                Texture2D t = Resources.Load<Texture2D>(resourcePath);
-                if (t != null) sp = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f));
+                AudioManager.Instance?.PlayUiClick();
+                _draftMode = GameModeType.StoryCampaign;
+                _mapCarouselIndex = GameLoop.Instance != null ? GameLoop.Instance.SelectedStoryEpisode : 0;
+                GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
+            });
+            _modeTdmBtn = CreateButton(leftCard.rectTransform, "ModeTdmBtn", "TEAM MATCH", new Vector2(-166f, 154f), new Vector2(318f, 56f), () =>
+            {
+                if (GameLoop.Instance != null && !GameLoop.Instance.AreSkirmishModesUnlocked)
+                {
+                    AudioManager.Instance?.PlayDryFire();
+                    FlashPlayLockHint("أنهِ الحلقة الأولى من القصة أولاً لفتح هذا الطور!");
+                    return;
+                }
+                AudioManager.Instance?.PlayUiClick();
+                _draftMode = GameModeType.TeamDeathmatch;
+                _mapCarouselIndex = _draftMap;
+                GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
+            });
+            _modeTdmLbl = _modeTdmBtn.GetComponentInChildren<TMP_Text>();
+
+            _modeZombieBtn = CreateButton(leftCard.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(166f, 154f), new Vector2(318f, 56f), () =>
+            {
+                if (GameLoop.Instance != null && !GameLoop.Instance.AreSkirmishModesUnlocked)
+                {
+                    AudioManager.Instance?.PlayDryFire();
+                    FlashPlayLockHint("أنهِ الحلقة الأولى من القصة أولاً لفتح هذا الطور!");
+                    return;
+                }
+                AudioManager.Instance?.PlayUiClick();
+                _draftMode = GameModeType.ZombieSurvival;
+                _mapCarouselIndex = _draftMap;
+                GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
+            });
+            _modeZombieLbl = _modeZombieBtn.GetComponentInChildren<TMP_Text>();
+
+            _playLockHintAr = CreateArabicText(leftCard.rectTransform, "PlayLockHintAr", 18, Palette.Accent, TextAnchor.MiddleCenter);
+            SetRect(_playLockHintAr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 102f), new Vector2(650f, 34f));
+
+            // Difficulty
+            TMP_Text dHdr = CreateText(leftCard.rectTransform, "DHdr", "DIFFICULTY", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(dHdr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 48f), new Vector2(650f, 26f));
+            string[] diffNames = { "EASY", "MEDIUM", "HARD" };
+            for (int i = 0; i < 3; i++)
+            {
+                int dIdx = i;
+                var db = CreateButton(leftCard.rectTransform, $"DiffBtn_{i}", diffNames[i], new Vector2(-220f + i * 220f, 4f), new Vector2(204f, 48f), () =>
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    _draftDifficulty = dIdx;
+                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
+                });
+                _diffBtnImgs[i] = db.GetComponent<UnityEngine.UI.Image>();
             }
 
-            var previewImg = CreateSpriteImg(rt, "PreviewImg", sp != null ? sp : _whiteSprite,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -(size.y * 0.34f) - 4f),
-                new Vector2(size.x - 20f, size.y * 0.56f),
-                Color.white);
-            previewImg.preserveAspect = preserveAspect;
-            previewImg.raycastTarget = false;
+            // Timer
+            TMP_Text tHdr = CreateText(leftCard.rectTransform, "THdr", "MATCH TIMER", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(tHdr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -54f), new Vector2(650f, 26f));
+            string[] timeNames = { "2 MIN", "3 MIN", "5 MIN", "8 MIN" };
+            for (int i = 0; i < 4; i++)
+            {
+                float dur = _timerOptions[i];
+                var tb = CreateButton(leftCard.rectTransform, $"TimerBtn_{i}", timeNames[i], new Vector2(-246f + i * 164f, -98f), new Vector2(150f, 46f), () =>
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    _draftDuration = dur;
+                    GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
+                });
+                _timerBtnImgs[i] = tb.GetComponent<UnityEngine.UI.Image>();
+            }
 
-            TMP_Text titleLbl = CreateText(rt, "CardTitle", titleText, 16, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(titleLbl.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(size.x - 14f, 24f));
-            titleLbl.raycastTarget = false;
+            // Side Selector (shown for TDM / Zombie)
+            _sideRowObj = new GameObject("SideRow");
+            RectTransform sideRt = _sideRowObj.AddComponent<RectTransform>();
+            sideRt.SetParent(leftCard.rectTransform, false);
+            sideRt.anchoredPosition = new Vector2(0f, -196f);
+            sideRt.sizeDelta = new Vector2(660f, 92f);
+            TMP_Text sHdr = CreateText(sideRt, "SHdr", "FACTION SIDE", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(sHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(650f, 26f));
+            var swatBtn = CreateButton(sideRt, "SideSwatBtn", "SWAT (BLUE)", new Vector2(-166f, -20f), new Vector2(318f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Swat; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
+            var hostBtn = CreateButton(sideRt, "SideHostileBtn", "HOSTILE (RED)", new Vector2(166f, -20f), new Vector2(318f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Hostile; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
+            _sideSwatBtnImg = swatBtn.GetComponent<UnityEngine.UI.Image>();
+            _sideHostileBtnImg = hostBtn.GetComponent<UnityEngine.UI.Image>();
 
-            TMP_Text badgeLbl = CreateText(rt, "CardTag", badgeText, 12, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(badgeLbl.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(size.x - 14f, 18f));
-            badgeLbl.raycastTarget = false;
+            // Active Loadout Quick Bar inside Left Panel bottom
+            _playLoadoutText = CreateText(leftCard.rectTransform, "PlayLoadoutTxt", "", 15, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_playLoadoutText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(660f, 48f));
 
-            return borderImg;
+            // RIGHT PANEL: Active Episode / Arena Visual Briefing + Shortcuts to Carousels
+            var rightCard = CreatePanel(rt, "PlayRightPanel", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-425f, 0f), new Vector2(820f, 660f), new Color(0.08f, 0.11f, 0.15f, 0.95f));
+            CreatePanel(rightCard.rectTransform, "RightBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 3f), Palette.HealthGreen).raycastTarget = false;
+
+            _playPreviewImg = CreateSpriteImg(rightCard.rectTransform, "PlayPreviewImg", _whiteSprite, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -172f), new Vector2(760f, 300f), Color.white);
+            _playPreviewImg.preserveAspect = false;
+            var tagPill = CreatePanel(rightCard.rectTransform, "TagPill", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(180f, -44f), new Vector2(300f, 34f), new Color(0.04f, 0.06f, 0.09f, 0.88f));
+            _playPreviewTagText = CreateText(tagPill.rectTransform, "PlayPreviewTag", "EP 01  •  STORY", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_playPreviewTagText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            _playStageTitleAr = CreateArabicText(rightCard.rectTransform, "PlayStageTitleAr", 30, Palette.Accent, TextAnchor.MiddleCenter);
+            SetRect(_playStageTitleAr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -26f), new Vector2(760f, 44f));
+
+            _playStageDescAr = CreateArabicText(rightCard.rectTransform, "PlayStageDescAr", 20, Palette.TextLight, TextAnchor.UpperCenter, FontStyle.Normal);
+            SetRect(_playStageDescAr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -124f), new Vector2(740f, 140f));
+
+            var goWepBtn = CreateButton(rightCard.rectTransform, "GoWeaponsCarBtn", "ARMORY CAROUSEL  ›", new Vector2(-190f, -265f), new Vector2(350f, 54f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(1); });
+            SetButtonAccentColor(goWepBtn, Palette.CharacterPrimary, Palette.TextLight);
+
+            var goMapBtn = CreateButton(rightCard.rectTransform, "GoMapsCarBtn", "STAGES & STORY CAROUSEL  ›", new Vector2(190f, -265f), new Vector2(350f, 54f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(2); });
+            SetButtonAccentColor(goMapBtn, Palette.CharacterPrimary, Palette.TextLight);
+        }
+
+        private void BuildLobbyWeaponsCarouselPage(RectTransform shellRt)
+        {
+            _lobbyPageWeapons = new GameObject("LobbyPageWeapons");
+            RectTransform rt = _lobbyPageWeapons.AddComponent<RectTransform>();
+            rt.SetParent(shellRt, false);
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, -6f);
+            rt.sizeDelta = new Vector2(1600f, 700f);
+
+            var card = CreatePanel(rt, "WeaponShowcaseCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 56f), new Vector2(1380f, 520f), new Color(0.08f, 0.11f, 0.16f, 0.96f));
+            CreatePanel(card.rectTransform, "WepTopBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
+
+            // Left / Right Carousel Arrows
+            var prevBtn = CreateButton(rt, "WepPrevBtn", "<", new Vector2(-745f, 56f), new Vector2(80f, 150f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                _weaponCarouselIndex = (_weaponCarouselIndex - 1 + MenuWeapons.Length) % MenuWeapons.Length;
+                RefreshWeaponCarouselVisuals();
+            });
+            prevBtn.GetComponentInChildren<TMP_Text>().fontSize = 42;
+            SetButtonAccentColor(prevBtn, new Color(0.14f, 0.19f, 0.27f, 0.95f), Palette.Accent);
+
+            var nextBtn = CreateButton(rt, "WepNextBtn", ">", new Vector2(745f, 56f), new Vector2(80f, 150f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                _weaponCarouselIndex = (_weaponCarouselIndex + 1) % MenuWeapons.Length;
+                RefreshWeaponCarouselVisuals();
+            });
+            nextBtn.GetComponentInChildren<TMP_Text>().fontSize = 42;
+            SetButtonAccentColor(nextBtn, new Color(0.14f, 0.19f, 0.27f, 0.95f), Palette.Accent);
+
+            // Showcase Left: 3D Studio Weapon Render + Price Pill
+            var pedestal = CreatePanel(card.rectTransform, "WepPedestal", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(340f, 10f), new Vector2(610f, 410f), new Color(0.05f, 0.07f, 0.10f, 0.95f));
+            _wepCarImg = CreateSpriteImg(pedestal.rectTransform, "WepCarImg", _whiteSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(560f, 320f), Color.white);
+            _wepCarImg.preserveAspect = true;
+            _wepCarImg.raycastTarget = false;
+
+            _wepCarPriceBadgeBg = CreatePanel(pedestal.rectTransform, "PriceBadge", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(320f, 40f), Palette.Accent);
+            _wepCarPriceBadgeText = CreateText(_wepCarPriceBadgeBg.rectTransform, "PriceBadgeTxt", "$0  —  UNLOCKED", 18, Palette.Shadow, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_wepCarPriceBadgeText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            // Showcase Right: Title, Category, Arabic Desc, 4 Visual Stat Bars & BUY/EQUIP Button
+            _wepCarCatText = CreateText(card.rectTransform, "WepCarCat", "PRIMARY RIFLE", 14, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            _wepCarCatText.characterSpacing = 2.4f;
+            SetRect(_wepCarCatText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-370f, -44f), new Vector2(640f, 24f));
+
+            _wepCarTitleText = CreateText(card.rectTransform, "WepCarTitle", "M1911 SIDEARM", 34, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(_wepCarTitleText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-370f, -84f), new Vector2(640f, 44f));
+
+            _wepCarDescArText = CreateArabicText(card.rectTransform, "WepCarDescAr", 20, new Color(0.84f, 0.89f, 0.96f, 1f), TextAnchor.MiddleRight);
+            SetRect(_wepCarDescArText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-375f, -134f), new Vector2(640f, 44f));
+
+            string[] statLabels = { "DAMAGE", "FIRE RATE", "RANGE", "MOBILITY" };
+            for (int i = 0; i < 4; i++)
+            {
+                float y = 26f - i * 44f;
+                TMP_Text sl = CreateText(card.rectTransform, $"StatLbl_{i}", statLabels[i], 14, Palette.TextMuted, TextAlignmentOptions.Left, FontStyles.Bold);
+                SetRect(sl.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-625f, y), new Vector2(130f, 24f));
+
+                var bg = CreatePanel(card.rectTransform, $"StatBg_{i}", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-355f, y), new Vector2(390f, 16f), Palette.PanelMid);
+                _wepStatBars[i] = CreateFilledBar(bg.rectTransform, $"StatFill_{i}", Palette.Accent);
+
+                _wepStatValTexts[i] = CreateText(card.rectTransform, $"StatVal_{i}", "100", 15, Palette.TextLight, TextAlignmentOptions.Right, FontStyles.Bold);
+                SetRect(_wepStatValTexts[i].rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-105f, y), new Vector2(84f, 24f));
+            }
+
+            _wepActionBtn = CreateButton(card.rectTransform, "WepActionBtn", "EQUIP WEAPON", new Vector2(315f, -166f), new Vector2(630f, 62f), OnWeaponCarouselActionClicked);
+            _wepActionBtnText = _wepActionBtn.GetComponentInChildren<TMP_Text>();
+            if (_wepActionBtnText != null) _wepActionBtnText.fontSize = 22;
+
+            _wepStatusFeedbackText = CreateText(card.rectTransform, "WepFeedback", "", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_wepStatusFeedbackText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-375f, 24f), new Vector2(630f, 24f));
+
+            // Bottom Strip of all 7 Weapons
+            for (int i = 0; i < MenuWeapons.Length; i++)
+            {
+                int idx = i;
+                var b = CreateButton(rt, $"WepStrip_{i}", MenuWeapons[i].title.Split(' ')[0], new Vector2(-600f + i * 200f, -276f), new Vector2(186f, 88f), () =>
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    _weaponCarouselIndex = idx;
+                    RefreshWeaponCarouselVisuals();
+                });
+                var lbl = b.GetComponentInChildren<TMP_Text>();
+                if (lbl != null)
+                {
+                    lbl.fontSize = 13;
+                    SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 18f), new Vector2(0f, 34f));
+                }
+                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuWeapons[i].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(140f, 44f), Color.white);
+                thumb.preserveAspect = true;
+                thumb.raycastTarget = false;
+                _wepStripBtns[i] = b;
+            }
+        }
+
+        private void BuildLobbyMapsCarouselPage(RectTransform shellRt)
+        {
+            _lobbyPageMaps = new GameObject("LobbyPageMaps");
+            RectTransform rt = _lobbyPageMaps.AddComponent<RectTransform>();
+            rt.SetParent(shellRt, false);
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, -6f);
+            rt.sizeDelta = new Vector2(1600f, 700f);
+
+            var card = CreatePanel(rt, "MapShowcaseCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 56f), new Vector2(1380f, 520f), new Color(0.08f, 0.11f, 0.16f, 0.96f));
+            CreatePanel(card.rectTransform, "MapTopBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.HealthGreen).raycastTarget = false;
+
+            var prevBtn = CreateButton(rt, "MapPrevBtn", "<", new Vector2(-745f, 56f), new Vector2(80f, 150f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                int count = _draftMode == GameModeType.StoryCampaign ? StoryMissionManager.Episodes.Length : GameLoop.MapSceneNames.Length;
+                _mapCarouselIndex = (_mapCarouselIndex - 1 + count) % count;
+                RefreshMapCarouselVisuals();
+            });
+            prevBtn.GetComponentInChildren<TMP_Text>().fontSize = 42;
+            SetButtonAccentColor(prevBtn, new Color(0.14f, 0.19f, 0.27f, 0.95f), Palette.Accent);
+
+            var nextBtn = CreateButton(rt, "MapNextBtn", ">", new Vector2(745f, 56f), new Vector2(80f, 150f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                int count = _draftMode == GameModeType.StoryCampaign ? StoryMissionManager.Episodes.Length : GameLoop.MapSceneNames.Length;
+                _mapCarouselIndex = (_mapCarouselIndex + 1) % count;
+                RefreshMapCarouselVisuals();
+            });
+            nextBtn.GetComponentInChildren<TMP_Text>().fontSize = 42;
+            SetButtonAccentColor(nextBtn, new Color(0.14f, 0.19f, 0.27f, 0.95f), Palette.Accent);
+
+            // Showcase Left: Arena Thumbnail + Code Badge
+            _mapCarImg = CreateSpriteImg(card.rectTransform, "MapCarImg", _whiteSprite, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(335f, 20f), new Vector2(610f, 360f), Color.white);
+            _mapCarImg.preserveAspect = false;
+            _mapCarImg.raycastTarget = false;
+
+            var badgeBg = CreatePanel(card.rectTransform, "MapBadgeBg", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(335f, 54f), new Vector2(560f, 40f), new Color(0.05f, 0.08f, 0.12f, 0.96f));
+            _mapCarBadgeText = CreateText(badgeBg.rectTransform, "MapBadgeTxt", "EP 01", 17, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_mapCarBadgeText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            // Showcase Right: Arabic Title, Intel, Multi-line Arabic Story & Select CTA
+            _mapCarTitleAr = CreateArabicText(card.rectTransform, "MapCarTitleAr", 34, Palette.Accent, TextAnchor.MiddleRight);
+            SetRect(_mapCarTitleAr.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-370f, -64f), new Vector2(640f, 52f));
+
+            _mapCarShortAr = CreateArabicText(card.rectTransform, "MapCarShortAr", 20, Palette.HealthGreen, TextAnchor.MiddleRight);
+            SetRect(_mapCarShortAr.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-370f, -118f), new Vector2(640f, 40f));
+
+            _mapCarNarrativeAr = CreateArabicText(card.rectTransform, "MapCarNarrativeAr", 21, Palette.TextLight, TextAnchor.UpperRight, FontStyle.Normal);
+            SetRect(_mapCarNarrativeAr.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-370f, -4f), new Vector2(640f, 180f));
+
+            _mapCarMetaText = CreateText(card.rectTransform, "MapCarMeta", "", 15, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_mapCarMetaText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-370f, 114f), new Vector2(640f, 28f));
+
+            _mapSelectBtn = CreateButton(card.rectTransform, "MapSelectBtn", "SELECT THIS STAGE", new Vector2(315f, -196f), new Vector2(630f, 60f), OnMapCarouselSelectClicked);
+            _mapSelectBtnText = _mapSelectBtn.GetComponentInChildren<TMP_Text>();
+            if (_mapSelectBtnText != null) _mapSelectBtnText.fontSize = 21;
+
+            _mapStripRoot = new GameObject("MapStripRoot").AddComponent<RectTransform>();
+            _mapStripRoot.SetParent(rt, false);
+            _mapStripRoot.anchorMin = new Vector2(0.5f, 0.5f);
+            _mapStripRoot.anchorMax = new Vector2(0.5f, 0.5f);
+            _mapStripRoot.anchoredPosition = new Vector2(0f, -276f);
+            _mapStripRoot.sizeDelta = new Vector2(1460f, 76f);
+        }
+
+        private void SwitchLobbyTab(int tab)
+        {
+            _activeLobbyTab = Mathf.Clamp(tab, 0, 2);
+            if (_lobbyPagePlay != null) _lobbyPagePlay.SetActive(_activeLobbyTab == 0);
+            if (_lobbyPageWeapons != null) _lobbyPageWeapons.SetActive(_activeLobbyTab == 1);
+            if (_lobbyPageMaps != null) _lobbyPageMaps.SetActive(_activeLobbyTab == 2);
+
+            SetButtonAccentColor(_tabPlayBtn, _activeLobbyTab == 0 ? Palette.Accent : Palette.PanelMid, _activeLobbyTab == 0 ? Palette.Shadow : Palette.TextLight);
+            SetButtonAccentColor(_tabWeaponsBtn, _activeLobbyTab == 1 ? Palette.Accent : Palette.PanelMid, _activeLobbyTab == 1 ? Palette.Shadow : Palette.TextLight);
+            SetButtonAccentColor(_tabMapsBtn, _activeLobbyTab == 2 ? Palette.Accent : Palette.PanelMid, _activeLobbyTab == 2 ? Palette.Shadow : Palette.TextLight);
+
+            RefreshTitleLobbyVisuals();
+        }
+
+        private void FlashPlayLockHint(string arMsg)
+        {
+            if (_playLockHintAr == null) return;
+            _playLockHintAr.color = Palette.DangerRed;
+            _playLockHintAr.text = ArabicShaper.Shape(arMsg);
+        }
+
+        private void OnWeaponCarouselActionClicked()
+        {
+            if (GameLoop.Instance == null) return;
+            MenuWeaponEntry entry = MenuWeapons[Mathf.Clamp(_weaponCarouselIndex, 0, MenuWeapons.Length - 1)];
+            WeaponConfig cfg = entry.factory();
+
+            if (GameLoop.Instance.IsWeaponUnlocked(cfg.id))
+            {
+                AudioManager.Instance?.PlayUiClick();
+                GameLoop.Instance.SelectWeaponIfUnlocked(cfg);
+                if (_wepStatusFeedbackText != null)
+                {
+                    _wepStatusFeedbackText.text = $"EQUIPPED {cfg.displayName}";
+                    _wepStatusFeedbackText.color = Palette.HealthGreen;
+                }
+            }
+            else if (GameLoop.Instance.TryPurchaseWeaponInLobby(cfg, out string msg))
+            {
+                if (_wepStatusFeedbackText != null)
+                {
+                    _wepStatusFeedbackText.text = msg;
+                    _wepStatusFeedbackText.color = Palette.HealthGreen;
+                }
+            }
+            else
+            {
+                AudioManager.Instance?.PlayDryFire();
+                if (_wepStatusFeedbackText != null)
+                {
+                    _wepStatusFeedbackText.text = $"{msg} — EARN POINTS IN STORY OR WATCH AD!";
+                    _wepStatusFeedbackText.color = Palette.DangerRed;
+                }
+            }
+            RefreshTitleLobbyVisuals();
+        }
+
+        private void OnMapCarouselSelectClicked()
+        {
+            if (GameLoop.Instance == null) return;
+            if (_draftMode == GameModeType.StoryCampaign)
+            {
+                int ep = Mathf.Clamp(_mapCarouselIndex, 0, StoryMissionManager.Episodes.Length - 1);
+                if (GameLoop.Instance.IsEpisodeUnlocked(ep))
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    GameLoop.Instance.SetStoryEpisode(ep);
+                    SwitchLobbyTab(0);
+                }
+                else
+                {
+                    AudioManager.Instance?.PlayDryFire();
+                }
+            }
+            else
+            {
+                AudioManager.Instance?.PlayUiClick();
+                _draftMap = Mathf.Clamp(_mapCarouselIndex, 0, GameLoop.MapSceneNames.Length - 1);
+                GameLoop.Instance.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
+                SwitchLobbyTab(0);
+            }
         }
 
         private void RefreshTitleLobbyVisuals()
@@ -1018,95 +1462,321 @@ namespace StrikeZone
                 _draftSecondary = GameLoop.Instance.SelectedSecondaryIndex;
                 _draftDifficulty = (int)GameLoop.Instance.SelectedDifficulty;
             }
-            if (_modeTdmBtnImg != null) _modeTdmBtnImg.color = _draftMode == GameModeType.TeamDeathmatch ? Palette.Accent : Palette.PanelMid;
-            if (_modeZombieBtnImg != null) _modeZombieBtnImg.color = _draftMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.PanelMid;
-            if (_modeStoryBtnImg != null) _modeStoryBtnImg.color = _draftMode == GameModeType.StoryCampaign ? Palette.HealthGreen : Palette.PanelMid;
+
+            bool skirmishOk = GameLoop.Instance == null || GameLoop.Instance.AreSkirmishModesUnlocked;
+            bool vip = StoreManager.Instance != null && StoreManager.Instance.HasVipPass;
+            bool isStory = _draftMode == GameModeType.StoryCampaign;
+
+            if (_lobbyWalletText != null && GameLoop.Instance != null)
+                _lobbyWalletText.text = vip ? $"VIP  |  ${GameLoop.Instance.WalletCash:N0}" : $"WALLET: ${GameLoop.Instance.WalletCash:N0}";
+
+            if (_lobbyVipBtn != null && _lobbyVipBtnLabel != null)
+            {
+                SetButtonAccentColor(_lobbyVipBtn, vip ? Palette.HealthGreen : Palette.Accent, Palette.Shadow);
+                _lobbyVipBtnLabel.text = vip ? "VIP ACTIVE" : $"VIP {StoreManager.VipPriceText}";
+            }
+
+            // Tab 0 (Play) updates
+            SetButtonAccentColor(_modeStoryBtn, isStory ? Palette.HealthGreen : Palette.PanelMid, isStory ? Palette.Shadow : Palette.TextLight);
+            if (!skirmishOk)
+            {
+                SetButtonAccentColor(_modeTdmBtn, new Color(0.11f, 0.13f, 0.16f, 0.9f), Palette.TextMuted);
+                SetButtonAccentColor(_modeZombieBtn, new Color(0.11f, 0.13f, 0.16f, 0.9f), Palette.TextMuted);
+                if (_modeTdmLbl != null) _modeTdmLbl.text = "TEAM MATCH  [EP 01 LOCK]";
+                if (_modeZombieLbl != null) _modeZombieLbl.text = "ZOMBIE  [EP 01 LOCK]";
+                if (_playLockHintAr != null && string.IsNullOrEmpty(_playLockHintAr.text))
+                {
+                    _playLockHintAr.color = Palette.Accent;
+                    _playLockHintAr.text = ArabicShaper.Shape("ابدأ طور القصة (الحلقة 1) واجمع النقاط لشراء الأسلحة");
+                }
+            }
+            else
+            {
+                SetButtonAccentColor(_modeTdmBtn, _draftMode == GameModeType.TeamDeathmatch ? Palette.Accent : Palette.PanelMid, _draftMode == GameModeType.TeamDeathmatch ? Palette.Shadow : Palette.TextLight);
+                SetButtonAccentColor(_modeZombieBtn, _draftMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.PanelMid, _draftMode == GameModeType.ZombieSurvival ? Palette.Shadow : Palette.TextLight);
+                if (_modeTdmLbl != null) _modeTdmLbl.text = "TEAM MATCH";
+                if (_modeZombieLbl != null) _modeZombieLbl.text = "ZOMBIE SURVIVAL";
+                if (_playLockHintAr != null)
+                {
+                    _playLockHintAr.color = Palette.HealthGreen;
+                    _playLockHintAr.text = ArabicShaper.Shape("جميع الأطوار مفتوحة! اختر مهمتك وسلاحك واستعد للقتال");
+                }
+            }
+
+            if (_sideRowObj != null) _sideRowObj.SetActive(!isStory);
             if (_sideSwatBtnImg != null) _sideSwatBtnImg.color = _draftSide == TeamSide.Swat ? Palette.ArmorBlue : Palette.PanelMid;
             if (_sideHostileBtnImg != null) _sideHostileBtnImg.color = _draftSide == TeamSide.Hostile ? Palette.DangerRed : Palette.PanelMid;
+
             for (int i = 0; i < _diffBtnImgs.Length; i++)
             {
                 if (_diffBtnImgs[i] == null) continue;
                 Color sel = i == 0 ? Palette.HealthGreen : (i == 2 ? Palette.DangerRed : Palette.Accent);
                 _diffBtnImgs[i].color = _draftDifficulty == i ? sel : Palette.PanelMid;
             }
-            for (int i = 0; i < _mapCardImgs.Length; i++)
-            {
-                if (_mapCardImgs[i] != null)
-                    _mapCardImgs[i].color = _draftMap == i ? (i == 2 ? Palette.HealthGreen : Palette.Accent) : new Color(0.20f, 0.24f, 0.30f, 0.9f);
-            }
             for (int i = 0; i < _timerBtnImgs.Length; i++)
             {
                 if (_timerBtnImgs[i] != null)
                     _timerBtnImgs[i].color = Mathf.Abs(_draftDuration - _timerOptions[i]) < 5f ? Palette.Accent : Palette.PanelMid;
             }
-            for (int i = 0; i < _primaryBtnImgs.Length; i++)
-            {
-                if (_primaryBtnImgs[i] != null)
-                    _primaryBtnImgs[i].color = _draftPrimary == i ? Palette.Accent : new Color(0.20f, 0.24f, 0.30f, 0.9f);
-            }
-            for (int i = 0; i < _secondaryBtnImgs.Length; i++)
-            {
-                if (_secondaryBtnImgs[i] != null)
-                    _secondaryBtnImgs[i].color = _draftSecondary == i ? Palette.Accent : new Color(0.20f, 0.24f, 0.30f, 0.9f);
-            }
-            bool isStory = _draftMode == GameModeType.StoryCampaign;
-            bool vip = StoreManager.Instance != null && StoreManager.Instance.HasVipPass;
-            if (_arenaMapsRoot != null) _arenaMapsRoot.SetActive(!isStory);
-            if (_storyEpisodesRoot != null) _storyEpisodesRoot.SetActive(isStory);
 
-            int selEp = GameLoop.Instance != null ? GameLoop.Instance.SelectedStoryEpisode : 0;
-            int unlEp = GameLoop.Instance != null ? GameLoop.Instance.UnlockedStoryEpisode : 0;
-            for (int i = 0; i < _episodeBtns.Length; i++)
+            // Tab 0 Right Showcase
+            if (isStory)
             {
-                if (_episodeBtns[i] == null) continue;
-                bool unlocked = i <= unlEp;
-                bool selected = i == selEp;
-                StoryEpisodeDef epd = StoryMissionManager.GetEpisode(i);
-                var lbl = _episodeBtns[i].GetComponentInChildren<TMP_Text>();
-                if (lbl != null)
-                    lbl.text = unlocked ? $"{epd.code}\n{epd.sceneName.Replace("Outpost", "").Replace("Campaign", "Route")}" : $"{epd.code}\nLOCKED";
-                Color col = selected ? Palette.Accent : (unlocked ? new Color(0.18f, 0.34f, 0.28f, 0.96f) : new Color(0.12f, 0.14f, 0.17f, 0.90f));
-                Color tCol = selected ? Palette.Shadow : (unlocked ? Palette.TextLight : Palette.TextMuted);
-                SetButtonAccentColor(_episodeBtns[i], col, tCol);
-                if (lbl != null) lbl.fontSize = 13;
-            }
-            if (_storyEpisodeDescText != null)
-            {
+                int selEp = GameLoop.Instance != null ? GameLoop.Instance.SelectedStoryEpisode : 0;
                 StoryEpisodeDef epd = StoryMissionManager.GetEpisode(selEp);
-                _storyEpisodeDescText.text = $"{epd.code}: {epd.title}   •   {epd.shortDesc}";
+                if (_playPreviewImg != null) _playPreviewImg.sprite = LoadLobbySprite(GetSceneThumbPath(epd.sceneName));
+                if (_playPreviewTagText != null) _playPreviewTagText.text = $"{epd.code}  •  {epd.sceneName.ToUpperInvariant()}";
+                if (_playStageTitleAr != null) _playStageTitleAr.text = ArabicShaper.Shape(epd.titleAr);
+                if (_playStageDescAr != null) _playStageDescAr.text = ArabicShaper.ShapeParagraph(epd.storyNarrativeAr, 50);
             }
-            if (_lobbyVipBtn != null && _lobbyVipBtnLabel != null)
+            else
             {
-                SetButtonAccentColor(_lobbyVipBtn, vip ? Palette.HealthGreen : Palette.Accent, Palette.Shadow);
-                _lobbyVipBtnLabel.text = vip ? "VIP PASS ACTIVE ✓  (NO ADS + ALL GUNS)" : $"VIP PASS: NO ADS + ALL GUNS ({StoreManager.VipPriceText})";
+                int mi = Mathf.Clamp(_draftMap, 0, ArenaTitlesAr.Length - 1);
+                if (_playPreviewImg != null) _playPreviewImg.sprite = LoadLobbySprite($"LobbyUI/Map_{mi}");
+                if (_playPreviewTagText != null) _playPreviewTagText.text = $"{(_draftMode == GameModeType.ZombieSurvival ? "ZOMBIE" : "TEAM MATCH")}  •  {GameLoop.MapSceneNames[mi].ToUpperInvariant()}";
+                if (_playStageTitleAr != null) _playStageTitleAr.text = ArabicShaper.Shape(ArenaTitlesAr[mi]);
+                if (_playStageDescAr != null) _playStageDescAr.text = ArabicShaper.ShapeParagraph(ArenaDescsAr[mi], 50);
             }
 
-            if (_armoryStatText != null)
+            if (_playLoadoutText != null && GameLoop.Instance != null)
             {
-                string diffDesc = _draftDifficulty switch { 0 => "EASY", 2 => "HARD", _ => "MEDIUM" };
-                string secDesc = _draftSecondary == 1 ? "DESERT EAGLE" : "M1911";
-                if (isStory)
+                string pName = GameLoop.Instance.HasUnlockedAnyPrimary
+                    ? GameLoop.Instance.CreateSelectedPrimary().displayName
+                    : "PISTOL ONLY (UNLOCK RIFLES IN ARMORY)";
+                string sName = GameLoop.Instance.IsWeaponUnlocked("deagle_gold") && _draftSecondary == 1 ? "DESERT EAGLE" : "M1911";
+                _playLoadoutText.text = $"EQUIPPED:  {pName}   +   {sName}";
+            }
+
+            RefreshWeaponCarouselVisuals();
+            RefreshMapCarouselVisuals();
+        }
+
+        private void RefreshWeaponCarouselVisuals()
+        {
+            if (_wepCarImg == null || GameLoop.Instance == null) return;
+            _weaponCarouselIndex = Mathf.Clamp(_weaponCarouselIndex, 0, MenuWeapons.Length - 1);
+            MenuWeaponEntry entry = MenuWeapons[_weaponCarouselIndex];
+            WeaponConfig cfg = entry.factory();
+
+            bool unlocked = GameLoop.Instance.IsWeaponUnlocked(cfg.id);
+            bool equipped = unlocked && IsMenuWeaponEquipped(cfg);
+            int wallet = GameLoop.Instance.WalletCash;
+            bool canAfford = wallet >= cfg.cost;
+
+            _wepCarImg.sprite = LoadLobbySprite(entry.spritePath);
+            _wepCarCatText.text = entry.category;
+            _wepCarTitleText.text = cfg.displayName;
+            _wepCarDescArText.text = ArabicShaper.ShapeParagraph(entry.arabicDesc, 52);
+
+            if (equipped)
+            {
+                _wepCarPriceBadgeBg.color = Palette.HealthGreen;
+                _wepCarPriceBadgeText.color = Palette.Shadow;
+                _wepCarPriceBadgeText.text = "EQUIPPED [ACTIVE]";
+            }
+            else if (unlocked)
+            {
+                _wepCarPriceBadgeBg.color = Palette.ArmorBlue;
+                _wepCarPriceBadgeText.color = Palette.Shadow;
+                _wepCarPriceBadgeText.text = "OWNED — READY TO EQUIP";
+            }
+            else
+            {
+                _wepCarPriceBadgeBg.color = canAfford ? Palette.Accent : Palette.DangerRed;
+                _wepCarPriceBadgeText.color = canAfford ? Palette.Shadow : Palette.TextLight;
+                _wepCarPriceBadgeText.text = $"LOCKED  •  PRICE: ${cfg.cost:N0}";
+            }
+
+            // Visual 4 Stat Bars
+            float totalDmg = cfg.damage * Mathf.Max(1, cfg.pellets);
+            float rpm = cfg.fireInterval > 0f ? 60f / cfg.fireInterval : 0f;
+            float dmg01 = Mathf.Clamp01(totalDmg / 152f);
+            float rof01 = Mathf.Clamp01(rpm / 840f);
+            float rng01 = Mathf.Clamp01(cfg.range / 175f);
+            float mob01 = Mathf.Clamp01((cfg.moveSpeedMult - 0.80f) / 0.30f);
+            float[] fills = { dmg01, rof01, rng01, mob01 };
+            string[] vals = {
+                cfg.pellets > 1 ? $"{cfg.damage}x{cfg.pellets}" : $"{cfg.damage}",
+                $"{Mathf.RoundToInt(rpm)} RPM",
+                $"{Mathf.RoundToInt(cfg.range)}m",
+                $"{Mathf.RoundToInt(cfg.moveSpeedMult * 100)}%"
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                _wepStatBars[i].fillAmount = fills[i];
+                _wepStatValTexts[i].text = vals[i];
+            }
+
+            if (equipped)
+                SetButtonAccentColor(_wepActionBtn, Palette.HealthGreen, Palette.Shadow);
+            else if (unlocked)
+                SetButtonAccentColor(_wepActionBtn, Palette.ArmorBlue, Palette.Shadow);
+            else if (canAfford)
+                SetButtonAccentColor(_wepActionBtn, Palette.Accent, Palette.Shadow);
+            else
+                SetButtonAccentColor(_wepActionBtn, new Color(0.28f, 0.14f, 0.16f, 0.96f), Palette.TextLight);
+
+            _wepActionBtnText.text = equipped
+                ? "CURRENTLY EQUIPPED"
+                : (unlocked ? "EQUIP WEAPON" : (canAfford ? $"BUY & UNLOCK  (${cfg.cost:N0})" : $"LOCKED  —  NEED ${cfg.cost - wallet:N0} MORE"));
+
+            for (int i = 0; i < _wepStripBtns.Length; i++)
+            {
+                if (_wepStripBtns[i] == null) continue;
+                WeaponConfig c = MenuWeapons[i].factory();
+                bool u = GameLoop.Instance.IsWeaponUnlocked(c.id);
+                bool eq = u && IsMenuWeaponEquipped(c);
+                bool focused = i == _weaponCarouselIndex;
+                Color bg = focused ? Palette.Accent : (eq ? Palette.HealthGreen : (u ? Palette.CharacterPrimary : new Color(0.11f, 0.13f, 0.17f, 0.92f)));
+                Color tc = (focused || eq) ? Palette.Shadow : (u ? Palette.TextLight : Palette.TextMuted);
+                SetButtonAccentColor(_wepStripBtns[i], bg, tc);
+                var lbl = _wepStripBtns[i].GetComponentInChildren<TMP_Text>();
+                if (lbl != null)
+                    lbl.text = u ? $"{MenuWeapons[i].title.Split(' ')[0]}{(eq ? "\n[ON]" : "")}" : $"{MenuWeapons[i].title.Split(' ')[0]}\n${c.cost:N0}";
+            }
+        }
+
+        private bool IsMenuWeaponEquipped(WeaponConfig cfg)
+        {
+            if (cfg == null) return false;
+            if (cfg.slotIndex == 1)
+                return (cfg.id == "deagle_gold" && _draftSecondary == 1) || (cfg.id == "m1911" && _draftSecondary == 0);
+            int expectedIdx = cfg.id switch
+            {
+                "ak_heavy" => 1,
+                "smg_mp" => 2,
+                "awp_sniper" => 3,
+                "shotgun_m870" => 4,
+                _ => 0
+            };
+            return _draftPrimary == expectedIdx;
+        }
+
+        private void RefreshMapCarouselVisuals()
+        {
+            if (_mapCarImg == null || _mapStripRoot == null || GameLoop.Instance == null) return;
+            bool storyMode = _draftMode == GameModeType.StoryCampaign;
+            int count = storyMode ? StoryMissionManager.Episodes.Length : GameLoop.MapSceneNames.Length;
+            _mapCarouselIndex = Mathf.Clamp(_mapCarouselIndex, 0, count - 1);
+
+            if (storyMode)
+            {
+                StoryEpisodeDef epd = StoryMissionManager.GetEpisode(_mapCarouselIndex);
+                bool unlocked = GameLoop.Instance.IsEpisodeUnlocked(epd.index);
+                bool selected = epd.index == GameLoop.Instance.SelectedStoryEpisode;
+
+                _mapCarImg.sprite = LoadLobbySprite(GetSceneThumbPath(epd.sceneName));
+                _mapCarBadgeText.text = $"{epd.code}  •  MAP: {epd.sceneName.ToUpperInvariant()}  •  REWARD +{epd.completionBonusCash} PTS";
+                _mapCarTitleAr.text = ArabicShaper.Shape(epd.titleAr);
+                _mapCarShortAr.text = ArabicShaper.Shape(epd.shortDescAr);
+                _mapCarNarrativeAr.text = ArabicShaper.ShapeParagraph(epd.storyNarrativeAr, 50);
+
+                string bossTag = epd.useHorrorTitanBoss ? "OMEGA HAMMER TITAN BOSS" : (epd.bosses > 0 ? "LAB BOSS" : "NO BOSS");
+                _mapCarMetaText.text = $"ENEMIES: {epd.soldiers} SOLDIERS  •  {epd.zombies} ZOMBIES  •  {bossTag}";
+
+                if (!unlocked)
                 {
-                    StoryEpisodeDef epd = StoryMissionManager.GetEpisode(selEp);
-                    _armoryStatText.text = vip
-                        ? $"STORY [{diffDesc}] {epd.code}: VIP ACTIVE — ALL WEAPONS FREE ($0) • ZERO ADS"
-                        : $"STORY [{diffDesc}] {epd.code}: START WITH {secDesc} ($450) • BUY WEAPONS IN SHOP";
+                    SetButtonAccentColor(_mapSelectBtn, new Color(0.22f, 0.14f, 0.16f, 0.94f), Palette.TextMuted);
+                    _mapSelectBtnText.text = $"LOCKED — CLEAR EP {epd.index:00} FIRST";
                 }
                 else
                 {
-                    string mapDesc = _draftMap switch { 1 => "DESERT WIDE", 2 => "MILITARY BASE (HUGE 220x220)", _ => "HANGAR DEPOT" };
-                    string primDesc = _draftPrimary switch
-                    {
-                        1 => "AK-47 (DMG 38 • AUTO)",
-                        2 => "SPECTRE SMG (SILENCED)",
-                        3 => "AWP SNIPER (3.4x SCOPE)",
-                        4 => "M870 SHOTGUN (8 PELLETS)",
-                        _ => "HK416 TACTICAL"
-                    };
-                    _armoryStatText.text = $"READY [{diffDesc}]:  {mapDesc}   •   {primDesc}   +   {secDesc}   +   3 HE FRAGS";
+                    SetButtonAccentColor(_mapSelectBtn, selected ? Palette.HealthGreen : Palette.Accent, Palette.Shadow);
+                    _mapSelectBtnText.text = selected ? $"SELECTED ({epd.code})  —  BACK TO PLAY" : $"SELECT {epd.code}";
                 }
             }
+            else
+            {
+                int mi = _mapCarouselIndex;
+                bool selected = mi == _draftMap;
+                _mapCarImg.sprite = LoadLobbySprite($"LobbyUI/Map_{mi}");
+                _mapCarBadgeText.text = $"ARENA {mi + 1}/4  •  {GameLoop.MapSceneNames[mi].ToUpperInvariant()}";
+                _mapCarTitleAr.text = ArabicShaper.Shape(ArenaTitlesAr[mi]);
+                _mapCarShortAr.text = ArabicShaper.Shape(_draftMode == GameModeType.ZombieSurvival ? "وضع الزومبي والزعماء" : "قتال الفرق التكتيكي");
+                _mapCarNarrativeAr.text = ArabicShaper.ShapeParagraph(ArenaDescsAr[mi], 50);
+                _mapCarMetaText.text = "SUPPORTS TDM & ZOMBIE SURVIVAL  •  360° NAVMESH";
+                SetButtonAccentColor(_mapSelectBtn, selected ? Palette.HealthGreen : Palette.Accent, Palette.Shadow);
+                _mapSelectBtnText.text = selected ? "SELECTED ARENA  —  BACK TO PLAY" : "SELECT THIS ARENA";
+            }
+
+            RebuildMapStrip(count, storyMode);
         }
+
+        private void RebuildMapStrip(int count, bool storyMode)
+        {
+            if (_mapStripBtns.Count != count)
+            {
+                for (int i = _mapStripRoot.childCount - 1; i >= 0; i--)
+                    Destroy(_mapStripRoot.GetChild(i).gameObject);
+                _mapStripBtns.Clear();
+
+                float w = storyMode ? 132f : 310f;
+                float gap = 12f;
+                float totalW = count * w + (count - 1) * gap;
+                float startX = -totalW * 0.5f + w * 0.5f;
+
+                for (int i = 0; i < count; i++)
+                {
+                    int idx = i;
+                    var b = CreateButton(_mapStripRoot, $"MapStrip_{i}", storyMode ? $"EP {i + 1:00}" : $"MAP {i + 1}", new Vector2(startX + i * (w + gap), 0f), new Vector2(w, 60f), () =>
+                    {
+                        AudioManager.Instance?.PlayUiClick();
+                        _mapCarouselIndex = idx;
+                        RefreshMapCarouselVisuals();
+                    });
+                    b.GetComponentInChildren<TMP_Text>().fontSize = 14;
+                    _mapStripBtns.Add(b);
+                }
+            }
+
+            for (int i = 0; i < _mapStripBtns.Count; i++)
+            {
+                bool focused = i == _mapCarouselIndex;
+                bool unlocked = !storyMode || (GameLoop.Instance != null && GameLoop.Instance.IsEpisodeUnlocked(i));
+                bool activeSel = storyMode
+                    ? (GameLoop.Instance != null && i == GameLoop.Instance.SelectedStoryEpisode)
+                    : (i == _draftMap);
+
+                Color bg = focused ? Palette.Accent : (activeSel ? Palette.HealthGreen : (unlocked ? Palette.CharacterPrimary : new Color(0.11f, 0.13f, 0.17f, 0.90f)));
+                Color tc = (focused || activeSel) ? Palette.Shadow : (unlocked ? Palette.TextLight : Palette.TextMuted);
+                SetButtonAccentColor(_mapStripBtns[i], bg, tc);
+
+                var lbl = _mapStripBtns[i].GetComponentInChildren<TMP_Text>();
+                if (lbl != null)
+                    lbl.text = storyMode ? (unlocked ? $"EP {i + 1:00}" : $"EP {i + 1:00}\nLOCK") : GameLoop.MapSceneNames[i].Replace("Outpost", "");
+            }
+        }
+
+        private Sprite LoadLobbySprite(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return _whiteSprite;
+            if (_spriteCache.TryGetValue(resourcePath, out Sprite cached) && cached != null) return cached;
+            Sprite sp = Resources.Load<Sprite>(resourcePath);
+            if (sp == null)
+            {
+                Texture2D t = Resources.Load<Texture2D>(resourcePath);
+                if (t != null) sp = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f));
+            }
+            if (sp == null) return _whiteSprite;
+            _spriteCache[resourcePath] = sp;
+            return sp;
+        }
+
+        private static string GetSceneThumbPath(string sceneName)
+        {
+            return sceneName switch
+            {
+                "ArenaDepot" => "LobbyUI/Map_0",
+                "DesertOutpost" => "LobbyUI/Map_1",
+                "MegaOutpost" => "LobbyUI/Map_2",
+                "SecretLabCore" => "LobbyUI/Map_3",
+                _ => "LobbyUI/Map_Story"
+            };
+        }
+
+        // =========================================================================================
+        //  COMBAT HUD (+ MINI-MAP RADAR + GIANT BOSS BAR + 3-REVIVE PILL)
+        // =========================================================================================
 
         private void BuildCombatHud(RectTransform root)
         {
@@ -1118,40 +1788,57 @@ namespace StrikeZone
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
 
-            // Mobile Touch Root (placed behind top/bottom interactive HUD buttons)
             BuildMobileTouchOverlay(rt);
 
-            // Top-Left Instant Utility Button (Pause — 0ms response on touch down) + Story Field Shop button
-            CreateInstantAnchoredButton(rt, "TopPauseBtn", "II PAUSE", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(96f, -48f), new Vector2(128f, 48f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.Pause(); });
-            var shopBtnImg = CreateInstantAnchoredButton(rt, "TopShopBtn", "SHOP $450", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(252f, -48f), new Vector2(156f, 48f), () => { AudioManager.Instance?.PlayUiClick(); SetStoryShopOpen(true); });
-            shopBtnImg.color = Palette.WeaponOlive;
-            _storyShopBtnObj = shopBtnImg.gameObject;
-            _storyShopBtnLabel = shopBtnImg.GetComponentInChildren<TMP_Text>();
-            _storyShopBtnObj.SetActive(false);
+            // Top-Left Pause button (0ms touch down response)
+            CreateInstantAnchoredButton(rt, "TopPauseBtn", "II PAUSE", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(92f, -44f), new Vector2(128f, 44f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.Pause(); });
 
-            // Top Center Scoreboard + Story Objective Strip
-            var topBar = CreatePanel(rt, "TopScoreboard", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(650f, 78f), Palette.PanelDark);
+            // Top-Left Live Enemy Mini-Map Radar below Pause button
+            BuildMiniMapRadar(rt);
+
+            // Top Center Scoreboard + Story Objective Strip + Giant Boss Health Bar
+            var topBar = CreatePanel(rt, "TopScoreboard", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(680f, 76f), Palette.PanelDark);
             topBar.rectTransform.pivot = new Vector2(0.5f, 1f);
-            _swatScoreText = CreateText(topBar.rectTransform, "SwatScore", "SWAT  0", 23, Palette.ArmorBlue, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(_swatScoreText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(138f, 12f), new Vector2(236f, 40f));
+            _swatScoreText = CreateText(topBar.rectTransform, "SwatScore", "PTS  0", 22, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(_swatScoreText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(138f, 12f), new Vector2(246f, 40f));
 
             _timerText = CreateText(topBar.rectTransform, "MatchTimer", "03:00", 30, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_timerText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(130f, 42f));
 
-            _hostileScoreText = CreateText(topBar.rectTransform, "HostileScore", "0  HOSTILE", 23, Palette.DangerRed, TextAlignmentOptions.Right, FontStyles.Bold);
-            SetRect(_hostileScoreText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-138f, 12f), new Vector2(236f, 40f));
+            _hostileScoreText = CreateText(topBar.rectTransform, "HostileScore", "EP 01", 22, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
+            SetRect(_hostileScoreText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-138f, 12f), new Vector2(246f, 40f));
 
-            _goalLabelText = CreateText(topBar.rectTransform, "GoalLabel", "FIRST TO 15 KILLS  |  [B] BUY  [R] RELOAD  [ESC] PAUSE", 14, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Normal);
-            SetRect(_goalLabelText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(600f, 22f));
+            _goalLabelText = CreateText(topBar.rectTransform, "GoalLabel", "", 13, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Normal);
+            SetRect(_goalLabelText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(650f, 22f));
 
-            var objBg = CreatePanel(rt, "StoryObjectiveBar", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -110f), new Vector2(650f, 34f), new Color(0.08f, 0.11f, 0.15f, 0.90f));
+            var objBg = CreatePanel(rt, "StoryObjectiveBar", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -102f), new Vector2(680f, 34f), new Color(0.08f, 0.11f, 0.15f, 0.90f));
             objBg.rectTransform.pivot = new Vector2(0.5f, 1f);
             _storyObjectiveObj = objBg.gameObject;
             _storyObjectiveText = CreateText(objBg.rectTransform, "StoryObjectiveTxt", "OBJECTIVE: SECTOR 1", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_storyObjectiveText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _storyObjectiveObj.SetActive(false);
 
-            // Bottom-Left Vitals (HP & Armor)
+            // GIANT SCREEN-TOP BOSS HEALTH BAR (780px wide)
+            var bossBg = CreatePanel(rt, "BossHealthBarRoot", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -144f), new Vector2(780f, 46f), new Color(0.08f, 0.03f, 0.04f, 0.92f));
+            bossBg.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _bossBarRoot = bossBg.gameObject;
+            CreatePanel(bossBg.rectTransform, "BossBorderTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -1f), new Vector2(0f, 2f), Palette.BossCrimson).raycastTarget = false;
+            var bossFillBg = CreatePanel(bossBg.rectTransform, "BossBarTrack", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 11f), new Vector2(756f, 16f), new Color(0.16f, 0.08f, 0.09f, 1f));
+            _bossHpFill = CreateFilledBar(bossFillBg.rectTransform, "BossHpFill", Palette.BossCrimson);
+
+            _bossNameText = CreateText(bossBg.rectTransform, "BossNameTxt", "OMEGA HAMMER TITAN", 16, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(_bossNameText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(215f, -12f), new Vector2(400f, 22f));
+            _bossHpText = CreateText(bossBg.rectTransform, "BossHpTxt", "2,600 / 2,600 HP", 15, Palette.TextLight, TextAlignmentOptions.Right, FontStyles.Bold);
+            SetRect(_bossHpText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-175f, -12f), new Vector2(320f, 22f));
+            _bossBarRoot.SetActive(false);
+
+            // Bottom-Left Vitals (HP & Armor + Revives Limit Counter)
+            var revBg = CreatePanel(rt, "RevivesCounterPanel", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(32f, 146f), new Vector2(210f, 34f), Palette.PanelDark);
+            revBg.rectTransform.pivot = new Vector2(0f, 0f);
+            _revivesBadgeBg = revBg.gameObject;
+            _revivesBadgeText = CreateText(revBg.rectTransform, "RevivesTxt", "REVIVES: 3 / 3", 16, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_revivesBadgeText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
             var vitals = CreatePanel(rt, "VitalsPanel", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(32f, 28f), new Vector2(360f, 110f), Palette.PanelDark);
             vitals.rectTransform.pivot = new Vector2(0f, 0f);
 
@@ -1169,11 +1856,11 @@ namespace StrikeZone
             var armBg = CreatePanel(vitals.rectTransform, "ArmBarBg", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(240f, 32f), new Vector2(180f, 14f), Palette.PanelMid);
             _armorFill = CreateFilledBar(armBg.rectTransform, "ArmFill", Palette.ArmorBlue);
 
-            // Spawn Protection Shield Banner above Vitals (counts down 3.0s)
-            var shieldBg = CreatePanel(rt, "SpawnShieldPanel", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(32f, 148f), new Vector2(300f, 34f), new Color(Palette.ArmorBlue.r * 0.45f, Palette.ArmorBlue.g * 0.55f, Palette.ArmorBlue.b * 0.85f, 0.86f));
+            // Spawn Protection Shield Banner next to Revives counter
+            var shieldBg = CreatePanel(rt, "SpawnShieldPanel", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(252f, 146f), new Vector2(230f, 34f), new Color(Palette.ArmorBlue.r * 0.45f, Palette.ArmorBlue.g * 0.55f, Palette.ArmorBlue.b * 0.85f, 0.86f));
             shieldBg.rectTransform.pivot = new Vector2(0f, 0f);
             _spawnShieldObj = shieldBg.gameObject;
-            _spawnShieldText = CreateText(shieldBg.rectTransform, "SpawnShieldTxt", "SPAWN SHIELD  3.0s", 16, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            _spawnShieldText = CreateText(shieldBg.rectTransform, "SpawnShieldTxt", "SHIELD  3.0s", 15, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_spawnShieldText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _spawnShieldObj.SetActive(false);
 
@@ -1182,12 +1869,11 @@ namespace StrikeZone
             ammoBox.rectTransform.pivot = new Vector2(1f, 0f);
             _killsBadgeText = CreateText(ammoBox.rectTransform, "KillsBadgeText", "KILLS: 0", 22, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
             SetRect(_killsBadgeText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(90f, -28f), new Vector2(150f, 34f));
-            _ammoText = CreateText(ammoBox.rectTransform, "AmmoText", "30 / 90", 34, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
+            _ammoText = CreateText(ammoBox.rectTransform, "AmmoText", "12 / 60", 34, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
             SetRect(_ammoText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-105f, -30f), new Vector2(170f, 40f));
-            _weaponNameText = CreateText(ammoBox.rectTransform, "WeaponName", "[1] HK416 TACTICAL", 18, Palette.TextLight, TextAlignmentOptions.Right, FontStyles.Bold);
+            _weaponNameText = CreateText(ammoBox.rectTransform, "WeaponName", "[2] M1911", 18, Palette.TextLight, TextAlignmentOptions.Right, FontStyles.Bold);
             SetRect(_weaponNameText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-180f, 26f), new Vector2(320f, 28f));
 
-            // Instant-Tap Weapon Slot Pills & Frag counter (bottom-right HUD)
             CreateInstantAnchoredButton(rt, "Slot1Btn", "1 RIFLE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-342f, 166f), new Vector2(108f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(0));
             CreateInstantAnchoredButton(rt, "Slot2Btn", "2 PISTOL", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-224f, 166f), new Vector2(114f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(1));
             CreateInstantAnchoredButton(rt, "Slot3Btn", "3 KNIFE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 166f), new Vector2(110f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(2));
@@ -1200,7 +1886,7 @@ namespace StrikeZone
             _killFeedText = CreateText(kfBg.rectTransform, "KillFeedText", "MATCH LIVE — ENGAGE HOSTILES", 16, Palette.TextLight, TextAlignmentOptions.TopRight, FontStyles.Normal);
             SetRect(_killFeedText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(396f, 108f));
 
-            // Circular Sniper Optical Scope Lens & Hairline Reticle (active when AWP zoomed)
+            // Optical Sniper Scope Overlay
             _sniperScopeOverlay = new GameObject("SniperScopeOverlay");
             RectTransform srt = _sniperScopeOverlay.AddComponent<RectTransform>();
             srt.SetParent(rt, false);
@@ -1269,7 +1955,7 @@ namespace StrikeZone
             }
             _hitmarkerRoot.SetActive(false);
 
-            // Reload Progress Bar under crosshair
+            // Reload Bar
             var relBg = CreatePanel(rt, "ReloadBarRoot", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -62f), new Vector2(210f, 22f), Palette.PanelDark);
             _reloadBarRoot = relBg.gameObject;
             _reloadBarFill = CreateFilledBar(relBg.rectTransform, "ReloadFill", Palette.Accent);
@@ -1277,27 +1963,74 @@ namespace StrikeZone
             SetRect(relTxt.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _reloadBarRoot.SetActive(false);
 
-            // Death Overlay + Optional Rewarded Ad Instant Revive
-            var deathBg = CreatePanel(rt, "DeathOverlay", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(560f, 144f), new Color(Palette.DangerRed.r, Palette.DangerRed.g, Palette.DangerRed.b, 0.42f));
+            // Death Overlay (Respects 3-Revive Limit!)
+            var deathBg = CreatePanel(rt, "DeathOverlay", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(580f, 166f), new Color(Palette.DangerRed.r, Palette.DangerRed.g, Palette.DangerRed.b, 0.45f));
             _deathOverlayRoot = deathBg.gameObject;
-            _deathTimerText = CreateText(deathBg.rectTransform, "DeathTimer", "ELIMINATED — RESPAWNING", 25, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_deathTimerText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(530f, 42f));
-            var adRevBtn = CreateButton(deathBg.rectTransform, "AdReviveBtn", "WATCH AD  —  INSTANT REVIVE", new Vector2(0f, -32f), new Vector2(360f, 44f), () =>
+            _deathTimerText = CreateText(deathBg.rectTransform, "DeathTimer", "ELIMINATED — RESPAWNING", 22, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_deathTimerText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -44f), new Vector2(540f, 66f));
+            _deathAdReviveBtn = CreateButton(deathBg.rectTransform, "AdReviveBtn", "WATCH AD  —  INSTANT REVIVE", new Vector2(0f, -44f), new Vector2(360f, 44f), () =>
             {
+                if (GameLoop.Instance == null || GameLoop.Instance.RevivesRemaining <= 0) return;
                 AudioManager.Instance?.PlayUiClick();
                 AdManager.EnsureExists().ShowRewarded("INSTANT REVIVE + 50 ARMOR", () =>
                 {
                     GameLoop.Instance?.Player?.ReviveInPlace();
                 });
             });
-            SetButtonAccentColor(adRevBtn, Palette.Accent, Palette.Shadow);
+            SetButtonAccentColor(_deathAdReviveBtn, Palette.Accent, Palette.Shadow);
             _deathOverlayRoot.SetActive(false);
 
             // Floating Popup
             _floatingPopupText = CreateText(rt, "FloatingPopup", "", 24, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             _floatingPopupRect = _floatingPopupText.rectTransform;
-            SetRect(_floatingPopupRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 110f), new Vector2(640f, 44f));
+            SetRect(_floatingPopupRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 110f), new Vector2(680f, 44f));
             _floatingPopupText.gameObject.SetActive(false);
+        }
+
+        private void BuildMiniMapRadar(RectTransform parent)
+        {
+            var outer = CreateSpriteImg(parent, "MiniMapRadarRoot", LoadTouchSprite("CircleFill"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(114f, -172f), new Vector2(RadarSizePx, RadarSizePx), new Color(0.05f, 0.08f, 0.11f, 0.86f));
+            outer.raycastTarget = false;
+            _miniMapRoot = outer.rectTransform;
+
+            var ring = CreateSpriteImg(_miniMapRoot, "RadarRingOuter", LoadTouchSprite("CircleRing"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(RadarSizePx, RadarSizePx), new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0.75f));
+            ring.raycastTarget = false;
+
+            var ringInner = CreateSpriteImg(_miniMapRoot, "RadarRingInner", LoadTouchSprite("CircleRing"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(RadarSizePx * 0.52f, RadarSizePx * 0.52f), new Color(1f, 1f, 1f, 0.16f));
+            ringInner.raycastTarget = false;
+
+            CreatePanel(_miniMapRoot, "RadarGridH", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(RadarSizePx - 14f, 1f), new Color(1f, 1f, 1f, 0.14f)).raycastTarget = false;
+            CreatePanel(_miniMapRoot, "RadarGridV", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1f, RadarSizePx - 14f), new Color(1f, 1f, 1f, 0.14f)).raycastTarget = false;
+
+            // Player Forward Cone indicator & center Triangle/Dot
+            var fovL = CreatePanel(_miniMapRoot, "RadarFovL", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-10f, 16f), new Vector2(1f, 34f), new Color(1f, 1f, 1f, 0.25f));
+            fovL.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 28f);
+            fovL.raycastTarget = false;
+            var fovR = CreatePanel(_miniMapRoot, "RadarFovR", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(10f, 16f), new Vector2(1f, 34f), new Color(1f, 1f, 1f, 0.25f));
+            fovR.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -28f);
+            fovR.raycastTarget = false;
+
+            var pDot = CreateSpriteImg(_miniMapRoot, "RadarPlayerDot", LoadTouchSprite("KnobCircle"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(9f, 9f), Color.white);
+            pDot.raycastTarget = false;
+
+            // Extraction / Objective marker
+            var objDot = CreateSpriteImg(_miniMapRoot, "RadarObjectiveDot", LoadTouchSprite("KnobCircle"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10f, 10f), new Color(0.18f, 0.95f, 0.90f, 1f));
+            objDot.raycastTarget = false;
+            _miniMapObjDot = objDot.rectTransform;
+            _miniMapObjDot.gameObject.SetActive(false);
+
+            // Pooled entity blips
+            Sprite knob = LoadTouchSprite("KnobCircle");
+            for (int i = 0; i < 36; i++)
+            {
+                var blip = CreateSpriteImg(_miniMapRoot, $"RadarBlip_{i}", knob, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(7f, 7f), Palette.DangerRed);
+                blip.raycastTarget = false;
+                blip.gameObject.SetActive(false);
+                _radarBlipPool.Add(blip);
+            }
+
+            TMP_Text lbl = CreateText(_miniMapRoot, "RadarLabel", "RADAR", 11, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(lbl.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -12f), new Vector2(120f, 18f));
         }
 
         private void BuildMobileTouchOverlay(RectTransform parent)
@@ -1310,12 +2043,10 @@ namespace StrikeZone
             mRt.offsetMin = Vector2.zero;
             mRt.offsetMax = Vector2.zero;
 
-            // Right half invisible look zone (behind circular action buttons)
             var lookImg = CreatePanel(mRt, "TouchLookZone", new Vector2(0.35f, 0.0f), new Vector2(1f, 0.88f), Vector2.zero, Vector2.zero, new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0f));
             var lookPad = lookImg.gameObject.AddComponent<TouchControlPad>();
             lookPad.kind = TouchPadKind.LookZone;
 
-            // Left Dynamic Floating Joystick Region (snaps ring to thumb touch point!)
             var joyZone = CreatePanel(mRt, "VirtualJoystickZone", new Vector2(0f, 0f), new Vector2(0.35f, 0.78f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
             var joyRing = CreateSpriteImg(joyZone.rectTransform, "VirtualJoystick", LoadTouchSprite("CircleRing"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-115f, -75f), new Vector2(184f, 184f), new Color(1f, 1f, 1f, 0.75f));
             joyRing.raycastTarget = false;
@@ -1329,7 +2060,6 @@ namespace StrikeZone
             joyPad.joystickRadius = 72f;
             joyPad.dynamicJoystick = true;
 
-            // Sleek Circular Fire Button (Right side — translucent crimson + crosshair icon + drag-to-aim!)
             var fireBg = CreateSpriteImg(mRt, "TouchFireBtn", LoadTouchSprite("CircleFill"), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-150f, 298f), new Vector2(150f, 150f), new Color(Palette.DangerRed.r, Palette.DangerRed.g, Palette.DangerRed.b, 0.72f));
             var fireRing = CreateSpriteImg(fireBg.rectTransform, "FireRing", LoadTouchSprite("CircleRing"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(154f, 154f), new Color(1f, 1f, 1f, 0.65f));
             fireRing.raycastTarget = false;
@@ -1338,7 +2068,6 @@ namespace StrikeZone
             var firePad = fireBg.gameObject.AddComponent<TouchControlPad>();
             firePad.kind = TouchPadKind.FireButton;
 
-            // Instant Circular Frosted Action Buttons (0ms trigger on PointerDown!)
             CreateCircleIconButton(mRt, "TouchJumpBtn", "IconJump", new Vector2(-292f, 388f), 94f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.62f), () => MobileTouchInput.Instance?.TriggerJump());
             CreateCircleIconButton(mRt, "TouchReloadBtn", "IconReload", new Vector2(-318f, 272f), 92f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.62f), () => MobileTouchInput.Instance?.TriggerReload());
 
@@ -1420,7 +2149,6 @@ namespace StrikeZone
             var itb = bg.gameObject.AddComponent<InstantTouchButton>();
             itb.Configure(onPress, Palette.Accent);
 
-            // Hidden tiny TMP proxy if label reference needed (e.g., Crouch indicator)
             TMP_Text lbl = CreateText(bg.rectTransform, "Indicator", "", 12, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(lbl.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             return lbl;
@@ -1457,25 +2185,31 @@ namespace StrikeZone
 
         private void BuildEndScreen(RectTransform root)
         {
-            var bg = CreatePanel(root, "EndScreenPanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0.82f));
+            var bg = CreatePanel(root, "EndScreenPanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0.84f));
             _endPanel = bg.gameObject;
 
             _milestoneFlash = CreatePanel(bg.rectTransform, "MilestoneFlash", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0f));
             _milestoneFlash.raycastTarget = false;
 
-            var card = CreatePanel(bg.rectTransform, "EndCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 500f), Palette.PanelDark);
+            var card = CreatePanel(bg.rectTransform, "EndCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820f, 560f), Palette.PanelDark);
             _endBannerRect = card.rectTransform;
+            CreatePanel(card.rectTransform, "EndTopAccent", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
 
-            _endTitleText = CreateText(card.rectTransform, "EndTitle", "VICTORY", 56, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_endTitleText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(680f, 70f));
+            _endTitleText = CreateText(card.rectTransform, "EndTitle", "VICTORY", 52, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_endTitleText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -56f), new Vector2(740f, 66f));
 
-            _endStatsText = CreateText(card.rectTransform, "EndStats", "", 22, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_endStatsText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 18f), new Vector2(680f, 140f));
+            _endStatsText = CreateText(card.rectTransform, "EndStats", "", 21, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_endStatsText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 78f), new Vector2(740f, 118f));
 
-            _endLiveText = CreateText(card.rectTransform, "EndLiveInfo", "", 18, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Normal);
-            SetRect(_endLiveText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -76f), new Vector2(680f, 40f));
+            // Points -> Cash Conversion Box
+            var convBox = CreatePanel(card.rectTransform, "CashConvertBox", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -34f), new Vector2(720f, 84f), new Color(0.10f, 0.21f, 0.16f, 0.96f));
+            _endCashConvertText = CreateText(convBox.rectTransform, "CashConvertTxt", "POINTS -> CASH", 21, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_endCashConvertText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            var playAgainBtn = CreateButton(card.rectTransform, "PlayAgainBtn", "DEPLOY AGAIN", new Vector2(-210f, -168f), new Vector2(210f, 54f), () =>
+            _endLiveText = CreateText(card.rectTransform, "EndLiveInfo", "", 16, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Normal);
+            SetRect(_endLiveText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -106f), new Vector2(720f, 34f));
+
+            var playAgainBtn = CreateButton(card.rectTransform, "PlayAgainBtn", "DEPLOY AGAIN", new Vector2(-230f, -196f), new Vector2(220f, 56f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 if (GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign)
@@ -1484,112 +2218,26 @@ namespace StrikeZone
                     GameLoop.Instance?.RestartMatch();
             });
             _endPlayAgainLabel = playAgainBtn.GetComponentInChildren<TMP_Text>();
-            var bonusAdBtn = CreateButton(card.rectTransform, "EndRewardAdBtn", "WATCH AD +$300", new Vector2(0f, -168f), new Vector2(180f, 54f), () =>
+
+            var bonusAdBtn = CreateButton(card.rectTransform, "EndRewardAdBtn", "WATCH AD +$300", new Vector2(0f, -196f), new Vector2(200f, 56f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
-                AdManager.EnsureExists().ShowRewarded("+$300 BONUS CASH", () =>
+                AdManager.EnsureExists().ShowRewarded("+$300 WALLET BONUS", () =>
                 {
-                    GameLoop.Instance?.AddStoryCash(300, "+$300 AD BONUS!");
-                    RefreshScoresAndCash();
-                    if (_endLiveText != null) _endLiveText.text = "AD REWARD CLAIMED (+$300 CASH)!";
+                    GameLoop.Instance?.AddWalletCash(300, "+$300 WALLET CASH!");
+                    if (_endCashConvertText != null && GameLoop.Instance != null)
+                        _endCashConvertText.text = $"MATCH POINTS: {GameLoop.Instance.LastMatchPoints:N0} PTS  →  CASH: +${GameLoop.Instance.LastCashConverted:N0}\nWALLET BALANCE: ${GameLoop.Instance.WalletCash:N0} (+$300 AD!)";
+                    if (_endLiveText != null) _endLiveText.text = "AD REWARD CLAIMED (+$300 TO WALLET)!";
                 });
             });
             SetButtonAccentColor(bonusAdBtn, Palette.Accent, Palette.Shadow);
             _endRewardAdLabel = bonusAdBtn.GetComponentInChildren<TMP_Text>();
             if (_endRewardAdLabel != null) _endRewardAdLabel.fontSize = 15;
-            CreateButton(card.rectTransform, "EndTitleBtn", "MAIN TITLE", new Vector2(210f, -168f), new Vector2(210f, 54f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ReturnToTitle(); });
+
+            var armoryTitleBtn = CreateButton(card.rectTransform, "EndTitleBtn", "MAIN ARMORY", new Vector2(230f, -196f), new Vector2(220f, 56f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ReturnToTitle(); });
+            SetButtonAccentColor(armoryTitleBtn, Palette.ArmorBlue, Palette.Shadow);
 
             _endPanel.SetActive(false);
-        }
-
-        private void BuildStoryShopOverlay(RectTransform root)
-        {
-            var bg = CreatePanel(root, "StoryShopPanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(Palette.Shadow.r, Palette.Shadow.g, Palette.Shadow.b, 0.80f));
-            _storyShopPanel = bg.gameObject;
-
-            var card = CreatePanel(bg.rectTransform, "StoryShopCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1060f, 640f), Palette.PanelDark);
-            CreatePanel(card.rectTransform, "ShopAccentTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
-
-            TMP_Text header = CreateText(card.rectTransform, "ShopTitle", "STORY FIELD ARMORY  —  BUY WEAPONS WITH CASH", 30, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(header.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(980f, 42f));
-
-            _storyShopCashText = CreateText(card.rectTransform, "ShopCash", "AVAILABLE CASH:  $450", 24, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_storyShopCashText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(600f, 32f));
-
-            _storyShopStatusText = CreateText(card.rectTransform, "ShopStatus", "START WITH PISTOL — EARN CASH BY CLEARING SECTORS", 16, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_storyShopStatusText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -118f), new Vector2(900f, 26f));
-
-            (string id, string label)[] items = {
-                ("smg_mp", "SPECTRE SMG (SILENCED)   —   $500"),
-                ("shotgun_m870", "M870 SHOTGUN (8 PELLETS)   —   $650"),
-                ("hk416", "HK416 TACTICAL RIFLE   —   $850"),
-                ("ak_heavy", "VANGUARD AK-47 RIFLE   —   $1000"),
-                ("awp_sniper", "PHANTOM AWP SNIPER   —   $1350"),
-                ("deagle_gold", "GOLDEN DESERT EAGLE   —   $450"),
-                ("armor_med", "FULL KEVLAR + MEDKIT   —   $250"),
-                ("ammo_frag", "FULL AMMO + FRAGS   —   $200")
-            };
-
-            for (int i = 0; i < items.Length; i++)
-            {
-                string itemId = items[i].id;
-                int col = i % 2;
-                int row = i / 2;
-                Vector2 pos = new Vector2(col == 0 ? -245f : 245f, 118f - row * 74f);
-                CreateButton(card.rectTransform, $"ShopItem_{itemId}", items[i].label, pos, new Vector2(465f, 58f), () =>
-                {
-                    if (GameLoop.Instance != null && GameLoop.Instance.TryPurchaseStoryItem(itemId, out string msg))
-                    {
-                        if (_storyShopStatusText != null)
-                        {
-                            _storyShopStatusText.text = msg;
-                            _storyShopStatusText.color = Palette.HealthGreen;
-                        }
-                        RefreshScoresAndCash();
-                    }
-                    else if (_storyShopStatusText != null)
-                    {
-                        AudioManager.Instance?.PlayDryFire();
-                        _storyShopStatusText.text = "NOT ENOUGH CASH! CLEAR MORE ENEMIES OR WATCH AD";
-                        _storyShopStatusText.color = Palette.DangerRed;
-                    }
-                });
-            }
-
-            var adBtn = CreateButton(card.rectTransform, "ShopWatchAdBtn", "WATCH AD   (+$350 CASH)", new Vector2(-245f, -242f), new Vector2(420f, 58f), () =>
-            {
-                AudioManager.Instance?.PlayUiClick();
-                AdManager.EnsureExists().ShowRewarded("+$350 FIELD CASH", () =>
-                {
-                    GameLoop.Instance?.AddStoryCash(350, "+$350 AD REWARD!");
-                    RefreshScoresAndCash();
-                    if (_storyShopStatusText != null)
-                    {
-                        _storyShopStatusText.text = "CLAIMED +$350 CASH FROM REWARDED AD!";
-                        _storyShopStatusText.color = Palette.Accent;
-                    }
-                });
-            });
-            SetButtonAccentColor(adBtn, Palette.Accent, Palette.Shadow);
-
-            var resumeBtn = CreateButton(card.rectTransform, "ShopCloseBtn", "RESUME MISSION", new Vector2(245f, -242f), new Vector2(420f, 58f), () =>
-            {
-                AudioManager.Instance?.PlayUiClick();
-                SetStoryShopOpen(false);
-            });
-            SetButtonAccentColor(resumeBtn, Palette.HealthGreen, Palette.Shadow);
-
-            _storyShopPanel.SetActive(false);
-        }
-
-        private void SetStoryShopOpen(bool open)
-        {
-            if (_storyShopPanel == null) return;
-            _storyShopPanel.SetActive(open);
-            IsModalOverlayOpen = open || (_adOverlayPanel != null && _adOverlayPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf) || (_storyBriefingPanel != null && _storyBriefingPanel.activeSelf);
-            Time.timeScale = IsModalOverlayOpen ? 0f : 1f;
-            if (open) RefreshScoresAndCash();
-            GameLoop.Instance?.Player?.SyncCursorState();
         }
 
         private void BuildStoryBriefingOverlay(RectTransform root)
@@ -1597,23 +2245,23 @@ namespace StrikeZone
             var bg = CreatePanel(root, "StoryBriefingPanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.03f, 0.04f, 0.06f, 0.90f));
             _storyBriefingPanel = bg.gameObject;
 
-            var card = CreatePanel(bg.rectTransform, "BriefCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(920f, 520f), Palette.PanelDark);
+            var card = CreatePanel(bg.rectTransform, "BriefCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(960f, 540f), Palette.PanelDark);
             CreatePanel(card.rectTransform, "BriefAccent", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
 
-            TMP_Text tag = CreateText(card.rectTransform, "BriefTag", "CLASSIFIED MISSION BRIEFING  •  PROJECT OMEGA", 15, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            TMP_Text tag = CreateText(card.rectTransform, "BriefTag", "CLASSIFIED MISSION BRIEFING  •  PROJECT OMEGA", 14, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
             tag.characterSpacing = 2.6f;
-            SetRect(tag.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(820f, 26f));
+            SetRect(tag.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(840f, 24f));
 
-            _briefTitleText = CreateText(card.rectTransform, "BriefTitle", "EP 01: THE SECRET DEPOT", 34, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_briefTitleText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -76f), new Vector2(840f, 48f));
+            _briefTitleArText = CreateArabicText(card.rectTransform, "BriefTitleAr", 36, Palette.Accent, TextAnchor.MiddleCenter);
+            SetRect(_briefTitleArText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(880f, 52f));
 
-            _briefBodyText = CreateText(card.rectTransform, "BriefBody", "", 21, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Normal);
-            SetRect(_briefBodyText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 18f), new Vector2(800f, 180f));
+            _briefBodyArText = CreateArabicText(card.rectTransform, "BriefBodyAr", 24, Palette.TextLight, TextAnchor.MiddleCenter, FontStyle.Normal);
+            SetRect(_briefBodyArText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(840f, 210f));
 
-            _briefIntelText = CreateText(card.rectTransform, "BriefIntel", "", 17, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_briefIntelText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -98f), new Vector2(820f, 40f));
+            _briefIntelArText = CreateArabicText(card.rectTransform, "BriefIntelAr", 17, Palette.HealthGreen, TextAnchor.MiddleCenter);
+            SetRect(_briefIntelArText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -108f), new Vector2(910f, 44f));
 
-            var startBtn = CreateButton(card.rectTransform, "BriefStartBtn", "DEPLOY INTO MISSION", new Vector2(0f, -184f), new Vector2(400f, 62f), () =>
+            var startBtn = CreateButton(card.rectTransform, "BriefStartBtn", "DEPLOY INTO MISSION", new Vector2(0f, -196f), new Vector2(420f, 64f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 CloseStoryBriefing();
@@ -1628,14 +2276,14 @@ namespace StrikeZone
         public void ShowStoryBriefing(StoryEpisodeDef ep)
         {
             if (_storyBriefingPanel == null || ep == null) return;
-            if (_briefTitleText != null) _briefTitleText.text = $"{ep.code}:  {ep.title}";
-            if (_briefBodyText != null) _briefBodyText.text = ep.storyNarrative;
-            if (_briefIntelText != null)
+            if (_briefTitleArText != null) _briefTitleArText.text = ArabicShaper.Shape($"{ep.code}: {ep.titleAr}");
+            if (_briefBodyArText != null) _briefBodyArText.text = ArabicShaper.ShapeParagraph(ep.storyNarrativeAr, 52);
+            if (_briefIntelArText != null)
             {
-                string goal = ep.isAntidoteFinale
-                    ? "KILL OMEGA HAMMER TITAN & GRAB THE ANTIDOTE!"
-                    : (ep.requiresExtraction ? "CLEAR ALL ENEMIES & REACH EXTRACTION" : "ELIMINATE ALL ENEMIES");
-                _briefIntelText.text = $"INTEL:  {ep.shortDesc}   •   GOAL:  {goal}";
+                string goalAr = ep.isAntidoteFinale
+                    ? "اهزم عملاق المطرقة والتقط الترياق!"
+                    : (ep.requiresExtraction ? "اقضِ على الأعداء واوصل لنقطة الإخلاء" : "صفّ جميع الأعداء في المنطقة");
+                _briefIntelArText.text = ArabicShaper.Shape($"{ep.shortDescAr}  •  الهدف: {goalAr}");
             }
             _storyBriefingPanel.SetActive(true);
             IsModalOverlayOpen = true;
@@ -1646,7 +2294,7 @@ namespace StrikeZone
         public void CloseStoryBriefing()
         {
             if (_storyBriefingPanel != null) _storyBriefingPanel.SetActive(false);
-            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf) || (_adOverlayPanel != null && _adOverlayPanel.activeSelf);
+            IsModalOverlayOpen = (_vipModalPanel != null && _vipModalPanel.activeSelf) || (_adOverlayPanel != null && _adOverlayPanel.activeSelf);
             if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
                 Time.timeScale = 1f;
             GameLoop.Instance?.Player?.SyncCursorState();
@@ -1704,7 +2352,7 @@ namespace StrikeZone
             if (_vipModalPanel != null) _vipModalPanel.SetActive(false);
             var cb = _vipModalCallback;
             _vipModalCallback = null;
-            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_adOverlayPanel != null && _adOverlayPanel.activeSelf) || (_storyBriefingPanel != null && _storyBriefingPanel.activeSelf);
+            IsModalOverlayOpen = (_adOverlayPanel != null && _adOverlayPanel.activeSelf) || (_storyBriefingPanel != null && _storyBriefingPanel.activeSelf);
             if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
                 Time.timeScale = 1f;
             GameLoop.Instance?.Player?.SyncCursorState();
@@ -1722,7 +2370,7 @@ namespace StrikeZone
             _adKindText = CreateText(card.rectTransform, "AdKind", "SPONSORED REWARDED AD", 26, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_adKindText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -46f), new Vector2(660f, 40f));
 
-            _adDescText = CreateText(card.rectTransform, "AdDesc", "STRIKE ZONE PARTNER AD PREVIEW\nREWARD: +$350 CASH", 20, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            _adDescText = CreateText(card.rectTransform, "AdDesc", "STRIKE ZONE PARTNER AD PREVIEW\nREWARD: +$300 CASH", 20, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_adDescText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 45f), new Vector2(640f, 90f));
 
             _adCountdownText = CreateText(card.rectTransform, "AdTimer", "REWARD IN 4.0s...", 18, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
@@ -1798,6 +2446,23 @@ namespace StrikeZone
                 _adCloseBtnLabel.text = kind == AdKind.Rewarded ? "CLAIM REWARD" : "CONTINUE";
         }
 
+        private void CloseAdOverlay()
+        {
+            if (_adOverlayPanel != null) _adOverlayPanel.SetActive(false);
+            bool completed = _adRewardReady;
+            var cb = _activeAdCallback;
+            _activeAdCallback = null;
+            IsModalOverlayOpen = (_vipModalPanel != null && _vipModalPanel.activeSelf) || (_storyBriefingPanel != null && _storyBriefingPanel.activeSelf);
+            if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
+                Time.timeScale = 1f;
+            GameLoop.Instance?.Player?.SyncCursorState();
+            cb?.Invoke(completed);
+        }
+
+        // =========================================================================================
+        //  UI FACTORY HELPERS
+        // =========================================================================================
+
         private static void SetButtonAccentColor(UnityEngine.UI.Button btn, Color bgCol, Color textCol)
         {
             if (btn == null) return;
@@ -1817,17 +2482,23 @@ namespace StrikeZone
             }
         }
 
-        private void CloseAdOverlay()
+        private UnityEngine.UI.Text CreateArabicText(RectTransform parent, string name, int fontSize, Color color, TextAnchor align, FontStyle style = FontStyle.Bold)
         {
-            if (_adOverlayPanel != null) _adOverlayPanel.SetActive(false);
-            bool completed = _adRewardReady;
-            var cb = _activeAdCallback;
-            _activeAdCallback = null;
-            IsModalOverlayOpen = (_storyShopPanel != null && _storyShopPanel.activeSelf) || (_vipModalPanel != null && _vipModalPanel.activeSelf) || (_storyBriefingPanel != null && _storyBriefingPanel.activeSelf);
-            if (!IsModalOverlayOpen && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
-                Time.timeScale = 1f;
-            GameLoop.Instance?.Player?.SyncCursorState();
-            cb?.Invoke(completed);
+            GameObject go = new GameObject(name);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            UnityEngine.UI.Text t = go.AddComponent<UnityEngine.UI.Text>();
+            t.font = _arabicFont;
+            t.fontSize = fontSize;
+            t.fontStyle = style;
+            t.color = color;
+            t.alignment = align;
+            t.supportRichText = false;
+            t.raycastTarget = false;
+            var sh = go.AddComponent<UnityEngine.UI.Shadow>();
+            sh.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            sh.effectDistance = new Vector2(1.4f, -1.4f);
+            return t;
         }
 
         private UnityEngine.UI.Image CreatePanel(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 size, Color color)
@@ -1915,7 +2586,7 @@ namespace StrikeZone
             rt.anchoredPosition = anchoredPos - new Vector2(0f, 6f);
             rt.sizeDelta = new Vector2(360f, 22f);
 
-            var bg = CreatePanel(rt, "Bg", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Palette.PanelMid);
+            CreatePanel(rt, "Bg", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Palette.PanelMid);
             var fillArea = new GameObject("Fill Area").AddComponent<RectTransform>();
             fillArea.SetParent(rt, false);
             fillArea.anchorMin = Vector2.zero;
@@ -1949,22 +2620,8 @@ namespace StrikeZone
 
         private void CreateArabicCredit(RectTransform parent, Vector2 anchoredPos, int fontSize)
         {
-            Font arFont = Resources.Load<Font>("Fonts/Tahoma");
-            if (arFont == null) arFont = Font.CreateDynamicFontFromOSFont("Tahoma", fontSize);
-            GameObject go = new GameObject("DevCreditArabic");
-            RectTransform rt = go.AddComponent<RectTransform>();
-            rt.SetParent(parent, false);
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = new Vector2(560f, 34f);
-
-            UnityEngine.UI.Text t = go.AddComponent<UnityEngine.UI.Text>();
-            t.font = arFont;
-            t.fontSize = fontSize;
-            t.color = new Color(Palette.TextLight.r, Palette.TextLight.g, Palette.TextLight.b, 0.85f);
-            t.alignment = TextAnchor.MiddleCenter;
-            t.raycastTarget = false;
+            UnityEngine.UI.Text t = CreateArabicText(parent, "DevCreditArabic", fontSize, new Color(Palette.TextLight.r, Palette.TextLight.g, Palette.TextLight.b, 0.85f), TextAnchor.MiddleCenter);
+            SetRect(t.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), anchoredPos, new Vector2(460f, 34f));
             t.text = ArabicShaper.Shape("برمجة: أحمد عبد الوهاب");
         }
 

@@ -12,6 +12,7 @@ namespace StrikeZone
         public int index;
         public string code;
         public string title;
+        public string titleAr;
         public string sceneName;
         public bool isCorridorSectors;
         public int soldiers;
@@ -25,7 +26,9 @@ namespace StrikeZone
         public float enemySpeedScale;
         public int completionBonusCash;
         public string shortDesc;
+        public string shortDescAr;
         public string storyNarrative;
+        public string storyNarrativeAr;
     }
 
     /// <summary>
@@ -40,74 +43,94 @@ namespace StrikeZone
         public static readonly StoryEpisodeDef[] Episodes =
         {
             new StoryEpisodeDef {
-                index = 0, code = "EP 01", title = "THE SECRET DEPOT", sceneName = "StoryCampaign", isCorridorSectors = true,
+                index = 0, code = "EP 01", title = "THE SECRET DEPOT", titleAr = "المستودع السري", sceneName = "StoryCampaign", isCorridorSectors = true,
                 soldiers = 8, zombies = 5, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true,
-                enemyHpScale = 0.88f, enemySpeedScale = 0.94f, completionBonusCash = 300,
+                enemyHpScale = 0.88f, enemySpeedScale = 0.94f, completionBonusCash = 350,
                 shortDesc = "4-SECTOR BUNKER • GUARDS + FIRST INFECTED",
-                storyNarrative = "Encrypted Syndicate radio led you to a hidden underground bunker. Heavy blast doors seal illicit weapon crates—and rumors of biological smugglers deep inside. Breach with your pistol and uncover their secret."
+                shortDescAr = "المخبأ المحصن (4 قطاعات) • حرس + مصابون",
+                storyNarrative = "Encrypted Syndicate radio led you to a hidden underground bunker. Heavy blast doors seal illicit weapon crates—and rumors of biological smugglers deep inside.",
+                storyNarrativeAr = "التقطنا إشارة لاسلكية مشفرة قادتك إلى مستودع سري تحت الأرض. أبواب فولاذية تخفي شحنات أسلحة مهربة وتسريبات عن تجارب بيولوجية خطيرة. اقتحم المخبأ بمسدسك واكتشف الحقيقة."
             },
             new StoryEpisodeDef {
-                index = 1, code = "EP 02", title = "DEPOT LOCKDOWN", sceneName = "ArenaDepot", isCorridorSectors = false,
+                index = 1, code = "EP 02", title = "DEPOT LOCKDOWN", titleAr = "إغلاق المخزن الرئيسي", sceneName = "ArenaDepot", isCorridorSectors = false,
                 soldiers = 6, zombies = 0, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = false, staggerReinforcements = true,
-                enemyHpScale = 0.95f, enemySpeedScale = 0.98f, completionBonusCash = 350,
+                enemyHpScale = 0.95f, enemySpeedScale = 0.98f, completionBonusCash = 400,
                 shortDesc = "CQB ARENA • 6 COMMANDOS (2 WAVES)",
-                storyNarrative = "Inside the seized Warehouse Depot, cargo manifests expose a mercenary Syndicate locking down stolen military tech. Eliminate both waves of Syndicate commandos holding the cargo bay."
+                shortDescAr = "ساحة المخزن • 6 مرتزقة (موجتان)",
+                storyNarrative = "Inside the seized Warehouse Depot, cargo manifests expose a mercenary Syndicate locking down stolen military tech.",
+                storyNarrativeAr = "سجلات الشحن داخل المخزن الرئيسي تكشف عصابة مرتزقة تحاصر عتادا عسكريا مسروقا. صفّ الموجتين من المسلحين قبل أن يهربوا بالأدلة نحو الصحراء."
             },
             new StoryEpisodeDef {
-                index = 2, code = "EP 03", title = "DESERT CONVOY", sceneName = "DesertOutpost", isCorridorSectors = false,
+                index = 2, code = "EP 03", title = "DESERT CONVOY", titleAr = "قافلة الصحراء", sceneName = "DesertOutpost", isCorridorSectors = false,
                 soldiers = 5, zombies = 4, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
-                enemyHpScale = 1.00f, enemySpeedScale = 1.00f, completionBonusCash = 400,
+                enemyHpScale = 1.00f, enemySpeedScale = 1.00f, completionBonusCash = 450,
                 shortDesc = "DESERT RAID • 5 GUARDS + 4 ZOMBIES + EXTRACT",
-                storyNarrative = "Tracking the convoy into the scorched canyons reveals shattered bio-pods in the sand. Mutated test subjects crawl from the earth alongside rogue escorts—clear the ambush and reach extraction."
+                shortDescAr = "كمين صحراوي • 5 حراس + 4 زومبي + استخراج",
+                storyNarrative = "Tracking the convoy into the scorched canyons reveals shattered bio-pods in the sand.",
+                storyNarrativeAr = "ملاحقة القافلة في الوادي الصحراوي تكشف كبسولات حيوية محطمة وسط الرمال. بدأت عينات مصابة تخرج من تحت الأرض بجانب الحرس المتمردين — واجه الكمين واوصل لنقطة الإخلاء."
             },
             new StoryEpisodeDef {
-                index = 3, code = "EP 04", title = "SECRET LAB TUNNEL", sceneName = "StoryCampaign", isCorridorSectors = true,
+                index = 3, code = "EP 04", title = "SECRET LAB TUNNEL", titleAr = "نفق المعمل السري", sceneName = "StoryCampaign", isCorridorSectors = true,
                 soldiers = 4, zombies = 9, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true,
-                enemyHpScale = 1.05f, enemySpeedScale = 1.04f, completionBonusCash = 450,
+                enemyHpScale = 1.05f, enemySpeedScale = 1.04f, completionBonusCash = 500,
                 shortDesc = "QUARANTINE ROUTE • 9 ZOMBIES + LAB BOSS",
-                storyNarrative = "Beneath the outpost lies Quarantine Corridor B. Leaked server logs confirm PROJECT OMEGA: illegal secret lab experiments turning captives into relentless mutants. Push through the tunnel alive."
+                shortDescAr = "ممر الحجر الصحي • 9 زومبي + زعيم المعمل",
+                storyNarrative = "Beneath the outpost lies Quarantine Corridor B. Leaked logs confirm PROJECT OMEGA: secret lab experiments turning captives into mutants.",
+                storyNarrativeAr = "أسفل القاعدة اكتشفنا ممر الحجر الصحي السري. ملفات السيرفر تؤكد وجود مشروع أوميجا: تجارب معملية محرمة تحول الأسرى لوحوش متعطشة للدماء. اعبر النفق حيا."
             },
             new StoryEpisodeDef {
-                index = 4, code = "EP 05", title = "KEYCARD: RED VIPER", sceneName = "DesertOutpost", isCorridorSectors = false,
+                index = 4, code = "EP 05", title = "KEYCARD: RED VIPER", titleAr = "بطاقة المفتاح: الأفعى الحمراء", sceneName = "DesertOutpost", isCorridorSectors = false,
                 soldiers = 6, zombies = 0, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = false, staggerReinforcements = true,
-                enemyHpScale = 1.10f, enemySpeedScale = 1.04f, completionBonusCash = 500,
+                enemyHpScale = 1.10f, enemySpeedScale = 1.04f, completionBonusCash = 550,
                 shortDesc = "BOUNTY HUNT • VIPER BOSS + 6 BODYGUARDS",
-                storyNarrative = "Warlord 'Red Viper' holds the encrypted Master Keycard to the Black-Site Secret Lab. Hunt him down in the canyon outpost through his bodyguard detail and claim the keycard."
+                shortDescAr = "مطاردة الزعيم • الأفعى الحمراء + 6 حراس",
+                storyNarrative = "Warlord Red Viper holds the encrypted Master Keycard to the Black-Site Secret Lab.",
+                storyNarrativeAr = "قائد المرتزقة 'الأفعى الحمراء' يحمل بطاقة الدخول المشفرة للمعمل السري تحت الأرض. طارده وسط حراسه في البؤرة الصحراوية وانتزع البطاقة منه."
             },
             new StoryEpisodeDef {
-                index = 5, code = "EP 06", title = "HANGAR PURGE", sceneName = "ArenaDepot", isCorridorSectors = false,
+                index = 5, code = "EP 06", title = "HANGAR PURGE", titleAr = "تطهير الهنجر", sceneName = "ArenaDepot", isCorridorSectors = false,
                 soldiers = 4, zombies = 4, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = false, staggerReinforcements = true,
-                enemyHpScale = 1.12f, enemySpeedScale = 1.06f, completionBonusCash = 550,
+                enemyHpScale = 1.12f, enemySpeedScale = 1.06f, completionBonusCash = 600,
                 shortDesc = "MIXED SIEGE • 4 GUARDS + 4 ZOMBIES + BOSS",
-                storyNarrative = "Using Viper's keycard, you trace the main staging hangar—where mercenaries unleash feral lab mutants to destroy the research mainframe before SWAT backup arrives."
+                shortDescAr = "حصار مزدوج • 4 حراس + 4 زومبي + زعيم",
+                storyNarrative = "Using Viper's keycard, you trace the main hangar—where mercenaries unleash feral lab mutants.",
+                storyNarrativeAr = "ببطاقة الأفعى تتبعت إشارة الهنجر الرئيسي، وهناك أطلق المرتزقة المتحولين لتدمير سيرفرات البحث قبل وصول الدعم. أوقف المذبحة وطهّر المكان."
             },
             new StoryEpisodeDef {
-                index = 6, code = "EP 07", title = "BLACK-SITE AIRFIELD", sceneName = "MegaOutpost", isCorridorSectors = false,
+                index = 6, code = "EP 07", title = "BLACK-SITE AIRFIELD", titleAr = "مطار الموقع الأسود", sceneName = "MegaOutpost", isCorridorSectors = false,
                 soldiers = 10, zombies = 0, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
-                enemyHpScale = 1.15f, enemySpeedScale = 1.06f, completionBonusCash = 600,
+                enemyHpScale = 1.15f, enemySpeedScale = 1.06f, completionBonusCash = 650,
                 shortDesc = "220x220 BASE • 10 TOWER PATROLS + EXTRACT",
-                storyNarrative = "You breach the massive 220x220 Black-Site Airfield concealing the Secret Lab Core. Neutralize the watchtower patrols and cross the tarmac to reach the underground lab elevator."
+                shortDescAr = "قاعدة 220×220 • 10 دوريات وأبراج + إخلاء",
+                storyNarrative = "You breach the massive 220x220 Black-Site Airfield concealing the Secret Lab Core elevator.",
+                storyNarrativeAr = "اقتحمت المطار العسكري الضخم الذي يخفي بوابة المعمل السري أسفل المدرج. دمّر دوريات الأبراج واعبر الساحة للوصول لمصعد المعمل."
             },
             new StoryEpisodeDef {
-                index = 7, code = "EP 08", title = "GRAVEYARD BREACH", sceneName = "MegaOutpost", isCorridorSectors = false,
+                index = 7, code = "EP 08", title = "BIO-LAB BREACH", titleAr = "خرق المعمل البيولوجي", sceneName = "SecretLabCore", isCorridorSectors = false,
                 soldiers = 0, zombies = 11, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
-                enemyHpScale = 1.20f, enemySpeedScale = 1.10f, completionBonusCash = 650,
-                shortDesc = "LAB SWARM • 11 ZOMBIES + 1 MUTANT BOSS",
-                storyNarrative = "Bio-alarms blare across the airfield! Containment vents rupture as dozens of failed Omega test subjects erupt straight from the burial soil. Survive the outbreak and unlock the inner vault."
+                enemyHpScale = 1.20f, enemySpeedScale = 1.10f, completionBonusCash = 750,
+                shortDesc = "SECRET LAB • 11 ZOMBIES + 1 MUTANT BOSS",
+                shortDescAr = "مختبر أوميجا • 11 زومبي من الأرض + زعيم متحول",
+                storyNarrative = "Bio-alarms blare inside the Secret Lab! Containment vents rupture as failed Omega test subjects rise.",
+                storyNarrativeAr = "صفارات الإنذار تدوي داخل المعمل السري! أنابيب الاحتواء تنفجر والمتحولون الفاشلون ينهضون من الأرض لمحاصرتك. انجُ من الهجوم وافتح بوابة القلب."
             },
             new StoryEpisodeDef {
-                index = 8, code = "EP 09", title = "INNER LAB GAUNTLET", sceneName = "StoryCampaign", isCorridorSectors = true,
+                index = 8, code = "EP 09", title = "INNER LAB GAUNTLET", titleAr = "ممر التجارب الأخير", sceneName = "StoryCampaign", isCorridorSectors = true,
                 soldiers = 8, zombies = 6, bosses = 1, useHorrorTitanBoss = true, requiresExtraction = true,
-                enemyHpScale = 1.25f, enemySpeedScale = 1.10f, completionBonusCash = 750,
+                enemyHpScale = 1.25f, enemySpeedScale = 1.10f, completionBonusCash = 850,
                 shortDesc = "ELITE ROUTE • ARMORED GUARDS + HORROR TITAN",
-                storyNarrative = "Inside the Inner Secret Lab Corridor, Syndicate elites release their deadliest prototype—a horned Horror Titan wielding a spiked war hammer—to stall you before reaching the Antidote Chamber."
+                shortDescAr = "طريق النخبة • حرس مدرع + العملاق ذو المطرقة",
+                storyNarrative = "Inside the Inner Lab Corridor, elites release a horned Horror Titan wielding a spiked war hammer.",
+                storyNarrativeAr = "في الممر المحصن المؤدي لغرفة الترياق، أطلق الأعداء نموذجهم المرعب الأول — وحش عملاق بقرون ومطرقة حديدية ثقيلة — لإيقافك قبل النهاية."
             },
             new StoryEpisodeDef {
-                index = 9, code = "EP 10", title = "LAB CORE: THE ANTIDOTE", sceneName = "MegaOutpost", isCorridorSectors = false,
+                index = 9, code = "EP 10", title = "LAB CORE: THE ANTIDOTE", titleAr = "قلب المعمل: الترياق", sceneName = "SecretLabCore", isCorridorSectors = false,
                 soldiers = 4, zombies = 6, bosses = 1, useHorrorTitanBoss = true, requiresExtraction = true, isAntidoteFinale = true, staggerReinforcements = true,
-                enemyHpScale = 1.32f, enemySpeedScale = 1.12f, completionBonusCash = 1000,
+                enemyHpScale = 1.32f, enemySpeedScale = 1.12f, completionBonusCash = 1200,
                 shortDesc = "FINALE • DEFEAT HAMMER TITAN & CLAIM ANTIDOTE",
-                storyNarrative = "THE SECRET LAB CORE: Humanity's only cure sits on the central altar. Slay the terrifying OMEGA HAMMER TITAN and his mutated horde, then grab the glowing ANTIDOTE SERUM to end the nightmare forever!"
+                shortDescAr = "النهاية • اهزم عملاق المطرقة وأنقذ الترياق",
+                storyNarrative = "THE SECRET LAB CORE: Humanity's cure rests on the central altar. Slay the OMEGA HAMMER TITAN and claim the ANTIDOTE!",
+                storyNarrativeAr = "قلب المعمل السري! جرعة الترياق الوحيدة لإنقاذ البشرية موضوعة على المنصة المركزية. اسحق وحش أوميجا العملاق ذو المطرقة وجيشه ثم التقط الترياق لتنهي الكابوس للأبد!"
             }
         };
 
@@ -121,6 +144,8 @@ namespace StrikeZone
         public string ObjectiveText { get; private set; } = "ELIMINATE HOSTILES";
         public float ObjectiveDistanceMeters { get; private set; }
         public int RemainingEnemies { get; private set; }
+        public Vector3 ActiveObjectivePos => _extractionPos;
+        public Vector3 ActiveTargetPos => (ActiveEpisode != null && ActiveEpisode.isCorridorSectors && !ExtractionUnlocked && CurrentSector < 3) ? _gateTargetPositions[CurrentSector] : _extractionPos;
 
         private readonly List<SoldierBot>[] _sectorEnemies = {
             new List<SoldierBot>(), new List<SoldierBot>(), new List<SoldierBot>(), new List<SoldierBot>()
@@ -185,6 +210,7 @@ namespace StrikeZone
             else
                 SetupArenaMission();
 
+            SceneVisualEnhancer.ApplyVisualUpgrade(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
             UpdateObjectiveState();
         }
 
@@ -405,7 +431,7 @@ namespace StrikeZone
                     SetRendererGlow(_extractionRing, Palette.HealthGreen);
                     EnsureBeaconVisual(true);
                     UpdateBeaconVisual(_extractionPos);
-                    GameLoop.Instance.AddStoryCash(300, "BOSS DEFEATED +$300 — REACH EXTRACTION!");
+                    GameLoop.Instance.AddBonusPoints(300, "BOSS DEFEATED +300 PTS — REACH EXTRACTION!");
                     AudioManager.Instance?.PlayMilestone(true);
                 }
             }
@@ -479,11 +505,11 @@ namespace StrikeZone
                 {
                     _antidoteSpawned = true;
                     PickupItem.SpawnRuntimeDrop(PickupType.Antidote, _extractionPos);
-                    GameLoop.Instance.AddStoryCash(400, "TITAN DEFEATED! PICK UP THE ANTIDOTE AT THE LAB CORE!");
+                    GameLoop.Instance.AddBonusPoints(500, "TITAN DEFEATED! PICK UP THE ANTIDOTE AT THE LAB CORE!");
                 }
                 else
                 {
-                    GameLoop.Instance.AddStoryCash(200, $"{ActiveEpisode.code} CLEAR — REACH EXTRACTION BEACON!");
+                    GameLoop.Instance.AddBonusPoints(250, $"{ActiveEpisode.code} CLEAR — REACH EXTRACTION BEACON!");
                 }
                 AudioManager.Instance?.PlayMilestone(true);
             }
@@ -515,7 +541,7 @@ namespace StrikeZone
             MissionCompleted = true;
             ObjectiveText = $"{ActiveEpisode.code} COMPLETE!";
             int bonus = ActiveEpisode.completionBonusCash;
-            GameLoop.Instance.AddStoryCash(bonus, $"{ActiveEpisode.code} COMPLETE +${bonus}!");
+            GameLoop.Instance.AddBonusPoints(bonus, $"{ActiveEpisode.code} COMPLETE +{bonus} PTS!");
             GameLoop.Instance.EndMatch(true);
         }
 
@@ -532,11 +558,11 @@ namespace StrikeZone
             int bonus = CurrentSector == 1 ? 180 : (CurrentSector == 2 ? 220 : 250);
             string label = CurrentSector switch
             {
-                1 => $"GATE 1 OPEN +${bonus} — PRESS [B] OR SHOP FOR WEAPONS!",
-                2 => $"GATE 2 OPEN +${bonus} — ZOMBIES RISING FROM THE GROUND!",
-                _ => $"FINAL GATE OPEN +${bonus} — DEFEAT LAB BOSS & EXTRACT!"
+                1 => $"GATE 1 OPEN +{bonus} PTS — ADVANCE TO SECTOR 2!",
+                2 => $"GATE 2 OPEN +{bonus} PTS — ZOMBIES RISING FROM THE GROUND!",
+                _ => $"FINAL GATE OPEN +{bonus} PTS — DEFEAT LAB BOSS & EXTRACT!"
             };
-            GameLoop.Instance?.AddStoryCash(bonus, label);
+            GameLoop.Instance?.AddBonusPoints(bonus, label);
             AudioManager.Instance?.PlayBuyConfirm();
 
             if (GameLoop.Instance?.Player != null && CurrentSector < _checkpoints.Length)

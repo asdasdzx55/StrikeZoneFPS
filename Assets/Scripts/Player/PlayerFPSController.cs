@@ -64,6 +64,7 @@ namespace StrikeZone
         private bool _wasGrounded = true;
         private bool _isScoped;
         private float _scopeBlend;
+        private bool _noRevivesDefeatPending;
 
         private Vector2 _injectedMove;
         private bool _hasInjectedMove;
@@ -187,7 +188,17 @@ namespace StrikeZone
                     eyeAnchor.localRotation = Quaternion.Euler(_pitch, 0f, _deathRoll);
                 }
                 if (_respawnTimer <= 0f)
-                    Respawn();
+                {
+                    if (_noRevivesDefeatPending)
+                    {
+                        _noRevivesDefeatPending = false;
+                        GameLoop.Instance?.EndMatch(false);
+                    }
+                    else
+                    {
+                        Respawn();
+                    }
+                }
                 return;
             }
 
@@ -423,7 +434,9 @@ namespace StrikeZone
             {
                 IsDead = true;
                 _isScoped = false;
-                _respawnTimer = 2.6f;
+                bool canRevive = GameLoop.Instance.TryConsumeRevive();
+                _noRevivesDefeatPending = !canRevive;
+                _respawnTimer = canRevive ? 2.6f : 1.35f;
                 _deathRoll = 0f;
                 if (weaponMount != null) weaponMount.gameObject.SetActive(false);
                 arsenal?.SetHandsVisible(false);
@@ -436,6 +449,11 @@ namespace StrikeZone
         public void ActivateSpawnProtection(float duration = 3.0f)
         {
             SpawnProtectionRemaining = Mathf.Max(SpawnProtectionRemaining, duration);
+        }
+
+        public void ClearSpawnProtectionForTest()
+        {
+            SpawnProtectionRemaining = 0f;
         }
 
         public void ConfigureForMatch(TeamSide team)
@@ -496,6 +514,7 @@ namespace StrikeZone
         public void ReviveInPlace()
         {
             IsDead = false;
+            _noRevivesDefeatPending = false;
             _deathRoll = 0f;
             _respawnTimer = 0f;
             Health = maxHealth;
@@ -518,6 +537,7 @@ namespace StrikeZone
         public void Respawn()
         {
             IsDead = false;
+            _noRevivesDefeatPending = false;
             _deathRoll = 0f;
             Health = maxHealth;
             Armor = Mathf.Max(Armor, 25);
