@@ -30,6 +30,8 @@ namespace StrikeZone
         private bool _isReloading;
         private float _moveNorm;
         private float _bobTime;
+        private float _triggerPull01;
+        private float _pumpOffset01;
         private bool _initialized;
 
         private float _lenUpperL, _lenLowerL;
@@ -97,6 +99,12 @@ namespace StrikeZone
             _bobTime = bobTime;
         }
 
+        public void SetWeaponActions(float triggerPull01, float pumpOffset01)
+        {
+            _triggerPull01 = Mathf.Clamp01(triggerPull01);
+            _pumpOffset01 = Mathf.Clamp01(pumpOffset01);
+        }
+
         private void LateUpdate()
         {
             if (!_initialized) InitializeRig();
@@ -106,16 +114,22 @@ namespace StrikeZone
 
             if (_targetRightGrip != null)
             {
-                Vector3 rPole = transform.TransformPoint(new Vector3(0.48f, 0.88f + elbowSwing, -0.12f));
+                Vector3 rPole = transform.TransformPoint(new Vector3(0.46f, 0.88f + elbowSwing, -0.10f));
                 SolveTwoBoneIK(_upperR, _lowerR, _handR, _lenUpperR, _lenLowerR, _targetRightGrip.position, rPole);
                 OrientRightHand(_targetRightGrip.rotation);
-                ApplyFingerCurl(_rightFingers, _rightCurl, true);
+                ApplyFingerCurl(_rightFingers, _rightCurl, true, _triggerPull01);
             }
 
             if (_targetLeftGrip != null)
             {
                 Vector3 lPos = _targetLeftGrip.position;
                 Quaternion lRot = _targetLeftGrip.rotation;
+
+                if (_pumpOffset01 > 0.001f && !_isReloading && _leftHandWeight >= 0.5f)
+                {
+                    // Rack hand straight back along camera/barrel forward axis during shotgun pump
+                    lPos -= transform.forward * (0.092f * _pumpOffset01);
+                }
 
                 if (_leftHandWeight < 0.5f)
                 {
@@ -125,20 +139,41 @@ namespace StrikeZone
                 }
                 else if (_isReloading)
                 {
-                    Vector3 pouchPos = transform.TransformPoint(new Vector3(-0.20f, 1.18f, 0.14f));
-                    Vector3 magPos = _reloadMagSocket != null ? _reloadMagSocket.position : (lPos + Vector3.down * 0.10f - transform.forward * 0.08f);
-                    if (_reloadProgress < 0.38f)
-                        lPos = Vector3.Lerp(lPos, pouchPos, Ease.OutCubic(_reloadProgress / 0.38f));
+                    Vector3 pouchPos = transform.TransformPoint(new Vector3(-0.18f, 1.14f, 0.12f));
+                    Vector3 magPos = _reloadMagSocket != null ? _reloadMagSocket.position : (lPos + Vector3.down * 0.12f - transform.forward * 0.08f);
+                    Quaternion magRot = _reloadMagSocket != null ? _reloadMagSocket.rotation : (lRot * Quaternion.Euler(22f, -24f, -15f));
+
+                    if (_reloadProgress < 0.24f)
+                    {
+                        float k = Ease.OutCubic(_reloadProgress / 0.24f);
+                        lPos = Vector3.Lerp(lPos, magPos, k);
+                        lRot = Quaternion.Slerp(lRot, magRot, k);
+                    }
+                    else if (_reloadProgress < 0.52f)
+                    {
+                        float k = Ease.OutCubic((_reloadProgress - 0.24f) / 0.28f);
+                        lPos = Vector3.Lerp(magPos, pouchPos, k);
+                        lRot = Quaternion.Slerp(magRot, lRot * Quaternion.Euler(35f, -12f, -25f), k);
+                    }
                     else if (_reloadProgress < 0.78f)
-                        lPos = Vector3.Lerp(pouchPos, magPos, Ease.OutCubic((_reloadProgress - 0.38f) / 0.40f));
+                    {
+                        float k = Ease.OutCubic((_reloadProgress - 0.52f) / 0.26f);
+                        lPos = Vector3.Lerp(pouchPos, magPos, k);
+                        lRot = Quaternion.Slerp(lRot * Quaternion.Euler(35f, -12f, -25f), magRot, k);
+                    }
                     else
-                        lPos = Vector3.Lerp(magPos, _targetLeftGrip.position, Ease.OutCubic((_reloadProgress - 0.78f) / 0.22f));
+                    {
+                        float k = Ease.OutCubic((_reloadProgress - 0.78f) / 0.22f);
+                        lPos = Vector3.Lerp(magPos, _targetLeftGrip.position, k);
+                        lRot = Quaternion.Slerp(magRot, _targetLeftGrip.rotation, k);
+                    }
                 }
 
-                Vector3 lPole = transform.TransformPoint(new Vector3(-0.48f, 0.88f - elbowSwing, -0.12f));
+                Vector3 lPole = transform.TransformPoint(new Vector3(-0.46f, 0.88f - elbowSwing, -0.10f));
                 SolveTwoBoneIK(_upperL, _lowerL, _handL, _lenUpperL, _lenLowerL, lPos, lPole);
                 OrientLeftHand(lRot);
-                ApplyFingerCurl(_leftFingers, _leftCurl, false);
+                float dynLeftCurl = _isReloading ? Mathf.Lerp(_leftCurl, 1.05f, Mathf.Sin(_reloadProgress * Mathf.PI)) : _leftCurl;
+                ApplyFingerCurl(_leftFingers, dynLeftCurl, false, 0f);
             }
         }
 
@@ -211,16 +246,16 @@ namespace StrikeZone
             }
         }
 
-        private static void ApplyFingerCurl(List<FingerChain> list, float curlWeight, bool isRight)
+        private static void ApplyFingerCurl(List<FingerChain> list, float curlWeight, bool isRight, float triggerPull01)
         {
-            float sign = isRight ? 1f : 1f;
-            float angle1 = 36f * curlWeight * sign;
-            float angle2 = 52f * curlWeight * sign;
-            float angle3 = 38f * curlWeight * sign;
+            float angle1 = 36f * curlWeight;
+            float angle2 = 52f * curlWeight;
+            float angle3 = 38f * curlWeight;
 
             for (int i = 0; i < list.Count; i++)
             {
                 FingerChain fc = list[i];
+                bool isIndex = i == 0;
                 bool isThumb = i == list.Count - 1;
                 if (isThumb)
                 {
@@ -230,9 +265,10 @@ namespace StrikeZone
                 }
                 else
                 {
-                    if (fc.j1 != null) fc.j1.localRotation = fc.b1 * Quaternion.Euler(0f, 0f, -angle1);
-                    if (fc.j2 != null) fc.j2.localRotation = fc.b2 * Quaternion.Euler(0f, 0f, -angle2);
-                    if (fc.j3 != null) fc.j3.localRotation = fc.b3 * Quaternion.Euler(0f, 0f, -angle3);
+                    float pullExtra = (isRight && isIndex) ? (triggerPull01 * 24f) : 0f;
+                    if (fc.j1 != null) fc.j1.localRotation = fc.b1 * Quaternion.Euler(0f, 0f, -angle1 - pullExtra * 0.45f);
+                    if (fc.j2 != null) fc.j2.localRotation = fc.b2 * Quaternion.Euler(0f, 0f, -angle2 - pullExtra * 0.75f);
+                    if (fc.j3 != null) fc.j3.localRotation = fc.b3 * Quaternion.Euler(0f, 0f, -angle3 - pullExtra * 0.45f);
                 }
             }
         }

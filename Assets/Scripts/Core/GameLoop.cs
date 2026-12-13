@@ -89,6 +89,7 @@ namespace StrikeZone
         public int BonusPoints { get; private set; }
         public int LastMatchPoints { get; private set; }
         public int LastCashConverted { get; private set; }
+        private int _onlineAssignedSlot;
 
         public int PlayerKills { get; private set; }
         public int PlayerHeadshots { get; private set; }
@@ -364,6 +365,7 @@ namespace StrikeZone
             {
                 ConfigureSceneForOnlineMatch(NetworkMatchSync.Instance != null ? NetworkMatchSync.Instance.NetBotCount.Value : 0);
                 NetworkPlayerAvatar.LocalAvatar?.SyncPositionAndLoadoutImmediate();
+                NetworkPlayerAvatar.RefreshAllRemoteIndicators();
             }
             PlayerRegistered?.Invoke(player);
         }
@@ -396,40 +398,86 @@ namespace StrikeZone
             }
         }
 
-        public void ApplyOnlineAssignedTeam(TeamSide assigned)
+        public void GetDeterministicTeamSpawn(TeamSide team, int slotIndex, out Vector3 spawnPos, out Quaternion spawnRot)
+        {
+            var swatAnchors = new List<Vector3>();
+            var hostileAnchors = new List<Vector3>();
+            Vector3 playerInitial = Player != null ? Player.InitialSceneSpawnPos : new Vector3(0f, 0.1f, -38f);
+
+            var allBots = FindObjectsByType<SoldierBot>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allBots.Length; i++)
+            {
+                SoldierBot b = allBots[i];
+                if (b == null) continue;
+                Vector3 anchorPos = b.InitialSceneSpawnPos != Vector3.zero ? b.InitialSceneSpawnPos : b.transform.position;
+                if (b.OriginalTeam == TeamSide.Hostile)
+                    hostileAnchors.Add(anchorPos);
+                else
+                    swatAnchors.Add(anchorPos);
+            }
+
+            // Include scene's default Player start inside SWAT anchors (sorted so Team Slot 0 gets dedicated HQ point)
+            swatAnchors.Sort((a, b) => a.z.CompareTo(b.z));
+            swatAnchors.Insert(0, playerInitial);
+
+            hostileAnchors.Sort((a, b) => b.z.CompareTo(a.z));
+            if (hostileAnchors.Count == 0)
+            {
+                Vector3 opposite = new Vector3(-playerInitial.x, playerInitial.y, -playerInitial.z);
+                hostileAnchors.Add(opposite);
+            }
+
+            List<Vector3> pool = team == TeamSide.Hostile ? hostileAnchors : swatAnchors;
+            int idx = Mathf.Abs(slotIndex) % pool.Count;
+            int wrapTier = Mathf.Abs(slotIndex) / pool.Count;
+            Vector3 anchor = pool[idx];
+
+            // Look from own base toward enemy base center
+            Vector3 enemyRef = team == TeamSide.Hostile ? swatAnchors[0] : hostileAnchors[0];
+            Vector3 lookFlat = enemyRef - anchor;
+            lookFlat.y = 0f;
+            spawnRot = lookFlat.sqrMagnitude > 0.25f ? Quaternion.LookRotation(lookFlat.normalized) : Quaternion.Euler(0f, team == TeamSide.Hostile ? 180f : 0f, 0f);
+
+            float[] latOffsets = { 0f, 2.8f, -2.8f, 5.2f, -5.2f };
+            float lateral = wrapTier > 0 ? latOffsets[wrapTier % latOffsets.Length] : 0f;
+            Vector3 rightDir = spawnRot * Vector3.right;
+            Vector3 candidate = anchor + rightDir * lateral;
+
+            if (UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit nh, 8f, UnityEngine.AI.NavMesh.AllAreas))
+                spawnPos = new Vector3(nh.position.x, Mathf.Max(0.08f, nh.position.y + 0.05f), nh.position.z);
+            else
+                spawnPos = new Vector3(candidate.x, Mathf.Max(0.08f, candidate.y), candidate.z);
+        }
+
+        public void ApplyOnlineAssignedTeam(TeamSide assigned, int slotIndex = -1)
         {
             if (SelectedMode == GameModeType.ZombieSurvival) assigned = TeamSide.Swat;
             PlayerTeam = assigned;
+            if (slotIndex >= 0) _onlineAssignedSlot = slotIndex;
+
             if (State == GameState.Playing && Player != null)
             {
-                Player.ConfigureForMatch(PlayerTeam);
-                if (PlayerTeam == TeamSide.Hostile)
-                {
-                    var orderedBots = NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.SceneBots.Count > 0
-                        ? NetworkMatchSync.Instance.SceneBots
-                        : SoldierBot.ActiveBots;
-                    for (int i = 0; i < orderedBots.Count; i++)
-                    {
-                        if (orderedBots[i] != null && orderedBots[i].OriginalTeam == TeamSide.Hostile)
-                        {
-                            Player.SwapSpawnWithBot(orderedBots[i]);
-                            break;
-                        }
-                    }
-                }
+                GetDeterministicTeamSpawn(PlayerTeam, _onlineAssignedSlot, out Vector3 spPos, out Quaternion spRot);
+                Player.ConfigureForMatch(PlayerTeam, 2.5f);
+                Player.SetRespawnPoint(spPos, spRot);
+                Player.TeleportTo(spPos, spRot);
                 NetworkPlayerAvatar.LocalAvatar?.SyncPositionAndLoadoutImmediate();
                 NetworkPlayerAvatar.RefreshAllRemoteIndicators();
                 ScoresChanged?.Invoke();
             }
         }
 
-        public void BeginOnlineMatchFromNetwork(GameModeType mode, int mapIndex, float durationSeconds, int onlineBotCount = -1)
+        public void BeginOnlineMatchFromNetwork(GameModeType mode, int mapIndex, float durationSeconds, int onlineBotCount = -1, TeamSide? authoritativeTeam = null, int authoritativeSlot = -1)
         {
             SelectedMode = mode == GameModeType.ZombieSurvival ? GameModeType.ZombieSurvival : GameModeType.TeamDeathmatch;
             SelectedMapIndex = Mathf.Clamp(mapIndex, 0, MapSceneNames.Length - 1);
             if (SelectedMode == GameModeType.ZombieSurvival)
             {
                 PlayerTeam = TeamSide.Swat;
+            }
+            else if (authoritativeTeam.HasValue)
+            {
+                PlayerTeam = authoritativeTeam.Value;
             }
             else if (NetworkPlayerAvatar.LocalAvatar != null)
             {
@@ -439,6 +487,11 @@ namespace StrikeZone
             {
                 PlayerTeam = NetworkSessionService.Instance.OnlinePreferredSide;
             }
+
+            if (authoritativeSlot >= 0)
+                _onlineAssignedSlot = authoritativeSlot;
+            else if (NetworkPlayerAvatar.LocalAvatar != null)
+                _onlineAssignedSlot = NetworkPlayerAvatar.LocalAvatar.NetTeamSlot.Value;
 
             int botCount = onlineBotCount >= 0
                 ? Mathf.Clamp(onlineBotCount, 0, 10)
@@ -469,25 +522,15 @@ namespace StrikeZone
             ScoresChanged?.Invoke();
 
             string botTag = botCount == 0 ? "PLAYERS ONLY (0 BOTS)" : $"{botCount} BOTS";
+            string sideTag = PlayerTeam == TeamSide.Hostile ? "HOSTILE RED" : "SWAT BLUE";
             string banner = SelectedMode == GameModeType.ZombieSurvival
                 ? $"ONLINE CO-OP ZOMBIE SURVIVAL ({botCount} ZOMBIES) — SURVIVE TOGETHER!"
-                : $"ONLINE TEAM MATCH ({botTag}) — ENGAGE ENEMY SQUAD!";
-            FloatingBannerRequested?.Invoke(banner, SelectedMode == GameModeType.ZombieSurvival ? Palette.BossCrimson : Palette.Accent);
+                : $"ONLINE TEAM MATCH ({botTag}) — YOUR SIDE: {sideTag}!";
+            FloatingBannerRequested?.Invoke(banner, SelectedMode == GameModeType.ZombieSurvival ? Palette.BossCrimson : (PlayerTeam == TeamSide.Hostile ? Palette.DangerRed : Palette.ArmorBlue));
         }
 
         private void ConfigureSceneForOnlineMatch(int botCount)
         {
-            WeaponConfig unlockedPrimary = ResolveUnlockedPrimary();
-            WeaponConfig unlockedSecondary = ResolveUnlockedSecondary();
-            if (Player != null)
-            {
-                Player.ConfigureForMatch(PlayerTeam);
-                if (unlockedPrimary != null)
-                    Player.Arsenal?.ApplyLoadout(unlockedPrimary, unlockedSecondary);
-                else
-                    Player.Arsenal?.ApplyPistolOnlyLoadout(unlockedSecondary);
-            }
-
             if (NetworkMatchSync.Instance != null)
                 NetworkMatchSync.Instance.EnsureDeterministicOnlineBotPool(botCount);
 
@@ -495,17 +538,19 @@ namespace StrikeZone
                 ? NetworkMatchSync.Instance.SceneBots
                 : SoldierBot.ActiveBots;
 
-            // Ensure opposing player still spawns cleanly on Hostile side even when botCount == 0
-            if (SelectedMode != GameModeType.ZombieSurvival && PlayerTeam == TeamSide.Hostile && Player != null)
+            WeaponConfig unlockedPrimary = ResolveUnlockedPrimary();
+            WeaponConfig unlockedSecondary = ResolveUnlockedSecondary();
+            if (Player != null)
             {
-                for (int i = 0; i < orderedBots.Count; i++)
-                {
-                    if (orderedBots[i] != null && orderedBots[i].OriginalTeam == TeamSide.Hostile)
-                    {
-                        Player.SwapSpawnWithBot(orderedBots[i]);
-                        break;
-                    }
-                }
+                GetDeterministicTeamSpawn(PlayerTeam, _onlineAssignedSlot, out Vector3 spPos, out Quaternion spRot);
+                Player.ConfigureForMatch(PlayerTeam, SelectedMode == GameModeType.ZombieSurvival ? 3.0f : 2.5f);
+                Player.SetRespawnPoint(spPos, spRot);
+                Player.TeleportTo(spPos, spRot);
+
+                if (unlockedPrimary != null)
+                    Player.Arsenal?.ApplyLoadout(unlockedPrimary, unlockedSecondary);
+                else
+                    Player.Arsenal?.ApplyPistolOnlyLoadout(unlockedSecondary);
             }
 
             if (NetworkSessionService.IsPureClient)
@@ -516,7 +561,7 @@ namespace StrikeZone
                     if (b == null) continue;
                     bool keep = i < botCount;
                     b.DisableRespawn = true;
-                    b.HoldInStandby = !keep;
+                    b.SetStandby(!keep);
                     b.gameObject.SetActive(keep);
                 }
                 return;
@@ -532,14 +577,14 @@ namespace StrikeZone
                 if (i >= botCount)
                 {
                     b.DisableRespawn = true;
-                    b.HoldInStandby = true;
+                    b.SetStandby(true);
                     b.gameObject.SetActive(false);
                     continue;
                 }
 
                 b.gameObject.SetActive(true);
                 b.DisableRespawn = false;
-                b.HoldInStandby = false;
+                b.SetStandby(false);
 
                 if (SelectedMode == GameModeType.ZombieSurvival)
                 {

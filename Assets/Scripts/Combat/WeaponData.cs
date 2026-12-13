@@ -35,6 +35,11 @@ namespace StrikeZone
         public float zoomFov = 0f;
         public int pellets = 1;
         public float pelletSpread = 0f;
+        public float adsSpeed = 14f;
+        public float swayWeight = 1.0f;
+        public float sprintCant = 7.5f;
+        public float eyeReliefZ = 0.24f;
+        public float sustainRecoilMult = 1.10f;
 
         public static WeaponConfig CreateHK416() => new WeaponConfig
         {
@@ -56,7 +61,11 @@ namespace StrikeZone
             range = 125f,
             automatic = true,
             moveSpeedMult = 0.95f,
-            zoomFov = 46f
+            zoomFov = 46f,
+            adsSpeed = 15f,
+            swayWeight = 0.95f,
+            sprintCant = 7.5f,
+            eyeReliefZ = 0.24f
         };
 
         public static WeaponConfig CreateHeavyRifle() => new WeaponConfig
@@ -81,7 +90,12 @@ namespace StrikeZone
             moveSpeedMult = 0.93f,
             audioPitch = 0.84f,
             audioVolume = 1.08f,
-            zoomFov = 48f
+            zoomFov = 48f,
+            adsSpeed = 13f,
+            swayWeight = 1.15f,
+            sprintCant = 8.5f,
+            eyeReliefZ = 0.25f,
+            sustainRecoilMult = 1.18f
         };
 
         public static WeaponConfig CreateCompactSmg() => new WeaponConfig
@@ -106,7 +120,12 @@ namespace StrikeZone
             moveSpeedMult = 1.05f,
             audioPitch = 1.32f,
             audioVolume = 0.65f,
-            zoomFov = 50f
+            zoomFov = 50f,
+            adsSpeed = 19f,
+            swayWeight = 0.68f,
+            sprintCant = 6.0f,
+            eyeReliefZ = 0.22f,
+            sustainRecoilMult = 1.05f
         };
 
         public static WeaponConfig CreateSniperAwp() => new WeaponConfig
@@ -131,7 +150,11 @@ namespace StrikeZone
             moveSpeedMult = 0.88f,
             audioPitch = 0.65f,
             audioVolume = 1.25f,
-            zoomFov = 20f
+            zoomFov = 20f,
+            adsSpeed = 10f,
+            swayWeight = 1.45f,
+            sprintCant = 10.0f,
+            eyeReliefZ = 0.28f
         };
 
         public static WeaponConfig CreateShotgunM870() => new WeaponConfig
@@ -158,7 +181,11 @@ namespace StrikeZone
             audioVolume = 1.30f,
             zoomFov = 54f,
             pellets = 8,
-            pelletSpread = 0.048f
+            pelletSpread = 0.048f,
+            adsSpeed = 13.5f,
+            swayWeight = 1.22f,
+            sprintCant = 8.0f,
+            eyeReliefZ = 0.25f
         };
 
         public static WeaponConfig CreateDesertEagle() => new WeaponConfig
@@ -183,7 +210,11 @@ namespace StrikeZone
             moveSpeedMult = 1.0f,
             audioPitch = 0.78f,
             audioVolume = 1.15f,
-            zoomFov = 54f
+            zoomFov = 54f,
+            adsSpeed = 17f,
+            swayWeight = 0.75f,
+            sprintCant = 5.5f,
+            eyeReliefZ = 0.30f
         };
 
         public static WeaponConfig CreateM1911() => new WeaponConfig
@@ -206,7 +237,11 @@ namespace StrikeZone
             range = 90f,
             automatic = false,
             moveSpeedMult = 1.02f,
-            zoomFov = 54f
+            zoomFov = 54f,
+            adsSpeed = 19f,
+            swayWeight = 0.62f,
+            sprintCant = 5.0f,
+            eyeReliefZ = 0.30f
         };
 
         public static WeaponConfig CreateKnife() => new WeaponConfig

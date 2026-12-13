@@ -11,9 +11,14 @@ namespace StrikeZone
         private Canvas _canvas;
         private Camera _cam;
         private float _targetFill = 1f;
+        private SoldierBot _ownerBot;
+        private NetworkPlayerAvatar _ownerAvatar;
+        private bool _aliveFlag = true;
 
         public void Initialize(TeamSide team)
         {
+            _ownerBot = GetComponent<SoldierBot>();
+            _ownerAvatar = GetComponent<NetworkPlayerAvatar>();
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 if (transform.GetChild(i).name == "BotHpCanvas")
@@ -83,14 +88,29 @@ namespace StrikeZone
         public void SetHealthRatio(float ratio01, bool alive)
         {
             _targetFill = Mathf.Clamp01(ratio01);
+            _aliveFlag = alive;
             if (_canvas != null)
                 _canvas.gameObject.SetActive(alive && _targetFill > 0f);
         }
 
         private void LateUpdate()
         {
-            if (_canvas == null || !_canvas.gameObject.activeSelf) return;
-            if (_cam == null) _cam = Camera.main;
+            if (_canvas == null) return;
+            bool shouldShow = _aliveFlag && _targetFill > 0f;
+            if (shouldShow && _ownerBot != null && _ownerBot.HoldInStandby)
+                shouldShow = false;
+            if (shouldShow && _ownerAvatar != null && _ownerAvatar.IsOwner)
+                shouldShow = false;
+            if (shouldShow && _cam == null) _cam = Camera.main;
+            if (shouldShow && _cam != null)
+            {
+                float dist = Vector3.Distance(_cam.transform.position, transform.position);
+                float maxVisDist = (_ownerBot != null && (_ownerBot.IsBossZombie || _ownerBot.IsHorrorTitan)) ? 120f : 56f;
+                if (dist > maxVisDist) shouldShow = false;
+            }
+            if (_canvas.gameObject.activeSelf != shouldShow)
+                _canvas.gameObject.SetActive(shouldShow);
+            if (!shouldShow) return;
             if (_cam != null)
                 _canvas.transform.rotation = _cam.transform.rotation;
             if (_fillImg != null)

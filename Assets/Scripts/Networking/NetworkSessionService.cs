@@ -318,8 +318,8 @@ namespace StrikeZone
         {
             if (IsHostOrServer && _pendingMatchStartOnSceneLoad == false && NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.NetMatchPhase.Value == 1)
             {
-                // Late joiner already in-game: sync start immediately on that client once ready
-                NetworkMatchSync.Instance.NotifyClientStartMatchRpc(NetworkMatchSync.Instance.NetMode.Value, NetworkMatchSync.Instance.NetMapIndex.Value, NetworkMatchSync.Instance.NetBotCount.Value);
+                // Late joiner already in-game: sync assignments and match state cleanly
+                NetworkMatchSync.Instance.SyncLateJoinerFromServer();
             }
             RoomStateChanged?.Invoke();
         }

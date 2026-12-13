@@ -23,7 +23,7 @@ namespace StrikeZone
             return false;
         }
 
-        public bool ApplyHit(int baseDamage, float headshotMult, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, Vector3 hitDirection, bool attackerIsPlayer, string weaponNameOverride = null)
+        public bool ApplyHit(int baseDamage, float headshotMult, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 hitNormal, Vector3 hitDirection, bool attackerIsPlayer, string weaponNameOverride = null, Vector3 attackerWorldPos = default)
         {
             int finalDmg = Mathf.RoundToInt(baseDamage * (isHeadshot ? headshotMult : multiplier));
 
@@ -32,18 +32,28 @@ namespace StrikeZone
                 if (ownerAvatar.IsOwner || ownerAvatar.NetIsDead.Value) return false;
                 if (SoldierBot.AreAllied((TeamSide)ownerAvatar.NetTeam.Value, attackerTeam)) return false;
 
+                if (ownerAvatar.NetSpawnProtected.Value)
+                {
+                    if (attackerIsPlayer)
+                    {
+                        VfxPool.Instance?.SpawnShieldDeflect(hitPoint, hitNormal);
+                        GameLoop.Instance?.NotifyPickup("ENEMY SPAWN SHIELD ACTIVE", Palette.ArmorBlue);
+                    }
+                    return false;
+                }
+
                 if (attackerIsPlayer && NetworkPlayerAvatar.LocalAvatar != null)
                 {
                     string wName = !string.IsNullOrEmpty(weaponNameOverride)
                         ? weaponNameOverride
                         : (GameLoop.Instance?.Player?.Arsenal?.ActiveWeapon?.displayName ?? "HK416");
                     NetworkPlayerAvatar.LocalAvatar.RequestHitPlayerServerRpc(
-                        ownerAvatar.OwnerClientId, finalDmg, isHeadshot, hitPoint, hitNormal, new Unity.Collections.FixedString32Bytes(wName));
+                        ownerAvatar.OwnerClientId, finalDmg, isHeadshot, hitPoint, hitNormal, attackerWorldPos, new Unity.Collections.FixedString32Bytes(wName));
                     return true;
                 }
                 if (NetworkSessionService.IsHostOrServer)
                 {
-                    ownerAvatar.ApplyExternalDamageOnServer(finalDmg, attackerName, attackerTeam, hitPoint, hitNormal, weaponNameOverride ?? "RIFLE");
+                    ownerAvatar.ApplyExternalDamageOnServer(finalDmg, attackerName, attackerTeam, hitPoint, hitNormal, attackerWorldPos, weaponNameOverride ?? "RIFLE");
                     return true;
                 }
                 return false;
@@ -64,7 +74,7 @@ namespace StrikeZone
             }
 
             if (ownerPlayer != null)
-                return ownerPlayer.TakeDamage(finalDmg, isHeadshot, attackerName, attackerTeam, hitPoint);
+                return ownerPlayer.TakeDamage(finalDmg, isHeadshot, attackerName, attackerTeam, hitPoint, attackerWorldPos);
             return false;
         }
     }

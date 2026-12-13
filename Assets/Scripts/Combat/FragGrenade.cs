@@ -164,7 +164,7 @@ namespace StrikeZone
                     float falloff = Mathf.Clamp01(1f - (dist / _blastRadius));
                     int dmg = Mathf.Max(28, Mathf.RoundToInt(_maxDamage * Mathf.Pow(falloff, 0.65f)));
                     Vector3 dir = toAv.sqrMagnitude > 0.001f ? toAv.normalized : Vector3.up;
-                    av.ApplyExternalDamageOnServer(dmg, _ownerName, _ownerTeam, av.transform.position + Vector3.up, -dir, "HE GRENADE");
+                    av.ApplyExternalDamageOnServer(dmg, _ownerName, _ownerTeam, av.transform.position + Vector3.up, -dir, pos, "HE GRENADE");
                     anyHit = true;
                 }
             }

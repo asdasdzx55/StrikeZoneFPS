@@ -75,7 +75,10 @@ namespace StrikeZone
             {
                 if (player.Health < player.MaxHealth)
                 {
-                    player.HealFull();
+                    if (NetworkSessionService.IsOnlineActive && NetworkPlayerAvatar.LocalAvatar != null)
+                        NetworkPlayerAvatar.LocalAvatar.RequestMedkitHealServerRpc(player.MaxHealth);
+                    else
+                        player.HealFull();
                     consumed = true;
                     ShowFeedback("+FULL HP", Palette.HealthGreen);
                 }

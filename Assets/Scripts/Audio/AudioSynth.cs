@@ -350,6 +350,106 @@ namespace StrikeZone
             return BuildClip("SynthShotgunBlast", data);
         }
 
+        public static AudioClip CreateWeaponProfileShot(string weaponId)
+        {
+            float duration;
+            float basePitch;
+            float crackStrength;
+            float subDecay;
+            int seed;
+
+            switch (weaponId)
+            {
+                case "ak_heavy":
+                    duration = 0.24f; basePitch = 148f; crackStrength = 0.72f; subDecay = 16f; seed = 762;
+                    break;
+                case "smg_mp":
+                    duration = 0.11f; basePitch = 210f; crackStrength = 0.34f; subDecay = 34f; seed = 919;
+                    break;
+                case "awp_sniper":
+                    duration = 0.68f; basePitch = 135f; crackStrength = 0.92f; subDecay = 5.5f; seed = 338;
+                    break;
+                case "deagle_gold":
+                    duration = 0.32f; basePitch = 175f; crackStrength = 0.85f; subDecay = 11f; seed = 500;
+                    break;
+                case "m1911":
+                    duration = 0.16f; basePitch = 225f; crackStrength = 0.65f; subDecay = 24f; seed = 450;
+                    break;
+                default: // hk416 tactical
+                    duration = 0.20f; basePitch = 185f; crackStrength = 0.78f; subDecay = 19f; seed = 556;
+                    break;
+            }
+
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(seed);
+            float lp = 0f, pSub = 0f;
+            float cutoff = weaponId == "smg_mp" ? 0.14f : (weaponId == "awp_sniper" ? 0.48f : 0.38f);
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                float sec = t * duration;
+                float subFreq = Mathf.Lerp(basePitch, basePitch * 0.28f, Mathf.Min(1f, t * 2.8f));
+                pSub += (2f * Mathf.PI * subFreq) / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + cutoff * (white - lp);
+
+                float snap = sec < 0.018f ? white * crackStrength * Mathf.Exp(-140f * sec) : 0f;
+                float body = (Mathf.Sin(pSub) * 0.58f + lp * 0.72f) * Mathf.Exp(-subDecay * sec);
+                float tail = weaponId == "awp_sniper" ? lp * 0.38f * Mathf.Exp(-3.4f * sec) : lp * 0.18f * Mathf.Exp(-8f * sec);
+
+                // Subtle bolt clack on suppressed SMG
+                float mech = (weaponId == "smg_mp" && sec > 0.03f && sec < 0.06f)
+                    ? white * 0.25f * Mathf.Exp(-95f * (sec - 0.03f))
+                    : 0f;
+
+                data[i] = Mathf.Clamp((snap + body + tail + mech) * Envelope(i, count) * 0.92f, -0.95f, 0.95f);
+            }
+            return BuildClip($"SynthShot_{weaponId}", data);
+        }
+
+        public static AudioClip CreateReloadRack()
+        {
+            float duration = 0.22f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(808);
+            float p1 = 0f, p2 = 0f, lp = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float sec = (float)i / SampleRate;
+                p1 += (2f * Mathf.PI * 1650f) / SampleRate;
+                p2 += (2f * Mathf.PI * 2450f) / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + 0.38f * (white - lp);
+                float clackA = sec < 0.06f ? Mathf.Exp(-58f * sec) * 0.55f : 0f;
+                float clackB = sec >= 0.09f ? Mathf.Exp(-50f * (sec - 0.09f)) * 0.65f : 0f;
+                float tone = Mathf.Sin(p1) * 0.45f + Mathf.Sin(p2) * 0.30f + lp * 0.35f;
+                data[i] = Mathf.Clamp(tone * (clackA + clackB) * Envelope(i, count), -0.9f, 0.9f);
+            }
+            return BuildClip("SynthReloadRack", data);
+        }
+
+        public static AudioClip CreateFootstepClip()
+        {
+            float duration = 0.09f;
+            int count = Mathf.CeilToInt(SampleRate * duration);
+            float[] data = new float[count];
+            System.Random rng = new System.Random(303);
+            float lp = 0f, p = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / count;
+                p += (2f * Mathf.PI * Mathf.Lerp(115f, 52f, t)) / SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp + 0.12f * (white - lp);
+                float env = Envelope(i, count) * Mathf.Exp(-24f * t);
+                data[i] = (Mathf.Sin(p) * 0.42f + lp * 0.58f) * env * 0.32f;
+            }
+            return BuildClip("SynthFootstep", data);
+        }
+
         private static float Envelope(int i, int total)
         {
             int fadeSamples = Mathf.Min(Mathf.CeilToInt(SampleRate * 0.005f), total / 4);

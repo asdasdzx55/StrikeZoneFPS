@@ -37,6 +37,9 @@ namespace StrikeZone
         private AudioClip _grenadeThrowClip;
         private AudioClip _explosionClip;
         private AudioClip _shotgunClip;
+        private AudioClip _reloadRackClip;
+        private AudioClip _footstepClip;
+        private readonly Dictionary<string, AudioClip> _weaponShots = new Dictionary<string, AudioClip>();
         private AudioClip _winStingClip;
         private AudioClip _loseStingClip;
         private AudioClip _ambientClip;
@@ -70,6 +73,11 @@ namespace StrikeZone
             _grenadeThrowClip = AudioSynth.CreateGrenadeThrow();
             _explosionClip = AudioSynth.CreateExplosionBoom();
             _shotgunClip = AudioSynth.CreateShotgunBlast();
+            _reloadRackClip = AudioSynth.CreateReloadRack();
+            _footstepClip = AudioSynth.CreateFootstepClip();
+            string[] ids = { "hk416", "ak_heavy", "smg_mp", "awp_sniper", "m1911", "deagle_gold" };
+            for (int i = 0; i < ids.Length; i++)
+                _weaponShots[ids[i]] = AudioSynth.CreateWeaponProfileShot(ids[i]);
             _winStingClip = AudioSynth.CreateMilestoneSting(true);
             _loseStingClip = AudioSynth.CreateMilestoneSting(false);
             _ambientClip = AudioSynth.CreateAmbientDepotLoop();
@@ -116,6 +124,8 @@ namespace StrikeZone
         public void PlayBuyConfirm() => Play2D(_blipClip, 0.75f, Random.Range(0.95f, 1.06f));
         public void PlayHitmarker(bool headshot) => Play2D(headshot ? _headshotClip : _hitmarkerClip, headshot ? 0.9f : 0.7f, Random.Range(0.96f, 1.04f));
         public void PlayReload() => Play2D(_reloadClip, 0.72f, Random.Range(0.95f, 1.05f));
+        public void PlayReloadRack() => Play2D(_reloadRackClip, 0.76f, Random.Range(0.96f, 1.04f));
+        public void PlayFootstep(float speedNorm) => Play2D(_footstepClip, Mathf.Lerp(0.18f, 0.34f, speedNorm), Random.Range(0.90f, 1.12f));
         public void PlayDryFire() => Play2D(_dryFireClip, 0.78f, Random.Range(0.96f, 1.04f));
         public void PlayBodyHit() => Play2D(_bodyHitClip, 0.85f, Random.Range(0.92f, 1.08f));
         public void PlayZombieGroan(Vector3 pos, bool boss) => Play3D(boss ? _bossRoarClip : (Random.value > 0.5f ? _zombieGrowlClip : _zombieGrowlAltClip), pos, boss ? 0.92f : 0.68f, boss ? Random.Range(0.86f, 0.98f) : Random.Range(0.85f, 1.12f));
@@ -133,6 +143,14 @@ namespace StrikeZone
                 float sPitch = Random.Range(0.95f, 1.05f);
                 if (isPlayer) Play2D(_shotgunClip, sVol, sPitch);
                 else Play3D(_shotgunClip, pos, sVol * 0.72f, sPitch);
+                return;
+            }
+            if (!string.IsNullOrEmpty(weaponId) && _weaponShots.TryGetValue(weaponId, out AudioClip profileClip) && profileClip != null)
+            {
+                float pVol = (weaponId == "smg_mp" ? 0.56f : (weaponId == "awp_sniper" ? 0.90f : 0.74f)) * volMult;
+                float pPitch = Random.Range(0.96f, 1.04f);
+                if (isPlayer) Play2D(profileClip, pVol, pPitch);
+                else Play3D(profileClip, pos, pVol * 0.74f, pPitch);
                 return;
             }
             AudioClip clip = kind switch

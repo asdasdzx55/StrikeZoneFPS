@@ -107,18 +107,68 @@ namespace StrikeZone
             NetworkPlayerAvatar.RebalanceAllAvatarsForModeOnServer((GameModeType)modeInt);
             NetMatchPhase.Value = 1;
 
+            BuildAvatarAssignmentArrays(out ulong[] clientIds, out int[] teams, out int[] slots);
+            TeamSide hostTeam = ResolveAssignmentForClient(NetworkManager.ServerClientId, clientIds, teams, slots, out int hostSlot);
+
             EnsureDeterministicOnlineBotPool(clampedBots);
-            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec, clampedBots);
-            NotifyClientStartMatchRpc(modeInt, mapIdx, clampedBots);
+            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec, clampedBots, hostTeam, hostSlot);
+            NotifyClientStartMatchRpc(modeInt, mapIdx, durationSec, clampedBots, clientIds, teams, slots);
+        }
+
+        public void SyncLateJoinerFromServer()
+        {
+            if (!IsServer) return;
+            BuildAvatarAssignmentArrays(out ulong[] clientIds, out int[] teams, out int[] slots);
+            NotifyClientStartMatchRpc(NetMode.Value, NetMapIndex.Value, NetMatchTime.Value, NetBotCount.Value, clientIds, teams, slots);
         }
 
         [Rpc(SendTo.ClientsAndHost)]
-        public void NotifyClientStartMatchRpc(int modeInt, int mapIdx, int botCount)
+        public void NotifyClientStartMatchRpc(int modeInt, int mapIdx, float durationSec, int botCount, ulong[] clientIds, int[] teams, int[] slots)
         {
             if (IsServer) return; // Host already started match locally
             int clampedBots = Mathf.Clamp(botCount, 0, 10);
+            ulong localId = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : ulong.MaxValue;
+            TeamSide assignedTeam = ResolveAssignmentForClient(localId, clientIds, teams, slots, out int assignedSlot);
             EnsureDeterministicOnlineBotPool(clampedBots);
-            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, NetMatchTime.Value, clampedBots);
+            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec, clampedBots, assignedTeam, assignedSlot);
+        }
+
+        private static void BuildAvatarAssignmentArrays(out ulong[] clientIds, out int[] teams, out int[] slots)
+        {
+            var avs = NetworkPlayerAvatar.ActiveAvatars;
+            int n = avs.Count;
+            clientIds = new ulong[n];
+            teams = new int[n];
+            slots = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (avs[i] == null) continue;
+                clientIds[i] = avs[i].OwnerClientId;
+                teams[i] = avs[i].NetTeam.Value;
+                slots[i] = avs[i].NetTeamSlot.Value;
+            }
+        }
+
+        private static TeamSide ResolveAssignmentForClient(ulong clientId, ulong[] clientIds, int[] teams, int[] slots, out int slot)
+        {
+            if (clientIds != null && teams != null && slots != null)
+            {
+                for (int i = 0; i < clientIds.Length; i++)
+                {
+                    if (clientIds[i] == clientId)
+                    {
+                        slot = i < slots.Length ? slots[i] : 0;
+                        return (TeamSide)(i < teams.Length ? teams[i] : (int)TeamSide.Swat);
+                    }
+                }
+            }
+            if (NetworkPlayerAvatar.TryGetByClientId(clientId, out var av) && av != null)
+            {
+                slot = av.NetTeamSlot.Value;
+                return (TeamSide)av.NetTeam.Value;
+            }
+            slot = 0;
+            return NetworkSessionService.Instance != null ? NetworkSessionService.Instance.OnlinePreferredSide : TeamSide.Swat;
         }
 
         public void EnsureDeterministicOnlineBotPool(int requiredCount)

@@ -33,6 +33,8 @@ namespace StrikeZone
         [SerializeField] private CinemachineImpulseSource impulseSource;
         [SerializeField] private WeaponArsenal arsenal;
 
+        public Vector3 InitialSceneSpawnPos { get; private set; }
+        public Quaternion InitialSceneSpawnRot { get; private set; }
         public int Health { get; private set; }
         public int Armor { get; private set; }
         public int MaxHealth => maxHealth;
@@ -40,6 +42,8 @@ namespace StrikeZone
         public TeamSide Team { get; private set; } = TeamSide.Swat;
         public string PlayerLabel => Team == TeamSide.Hostile ? "YOU (HOSTILE)" : "YOU (SWAT)";
         public bool IsDead { get; private set; }
+        public bool IsCrouching { get; private set; }
+        public float LookPitch => _pitch;
         public float SpeedNorm { get; private set; }
         public float RespawnTimeRemaining => Mathf.Max(0f, _respawnTimer);
         public WeaponArsenal Arsenal => arsenal;
@@ -47,7 +51,9 @@ namespace StrikeZone
         public bool IsSniperScope => _isScoped && arsenal != null && arsenal.ActiveWeapon != null && arsenal.ActiveWeapon.id == "awp_sniper";
         public float ScopeBlend => _scopeBlend;
         public float SpawnProtectionRemaining { get; private set; }
-        public bool HasSpawnProtection => SpawnProtectionRemaining > 0f;
+        public bool HasSpawnProtection => (NetworkSessionService.IsOnlineActive && NetworkPlayerAvatar.LocalAvatar != null && NetworkPlayerAvatar.LocalAvatar.IsSpawned)
+            ? NetworkPlayerAvatar.LocalAvatar.NetSpawnProtected.Value
+            : (SpawnProtectionRemaining > 0f);
 
         private CharacterController _cc;
         private float _yaw;
@@ -68,14 +74,18 @@ namespace StrikeZone
 
         private Vector2 _injectedMove;
         private bool _hasInjectedMove;
+        private int _lastStepHalfCycle;
 
         public event Action VitalsChanged;
         public event Action DamageTaken;
+        public event Action<Vector3> DirectionalHitReceived;
         public event Action DeathStateChanged;
 
         private void Awake()
         {
             _cc = GetComponent<CharacterController>();
+            InitialSceneSpawnPos = transform.position;
+            InitialSceneSpawnRot = transform.rotation;
             _spawnPos = transform.position;
             _spawnRot = transform.rotation;
             _yaw = transform.eulerAngles.y;
@@ -112,6 +122,7 @@ namespace StrikeZone
         private void OnGameStateChanged(GameState state)
         {
             bool playing = state == GameState.Playing;
+            MobileTouchInput.Instance?.ResetTransientInputs();
             if (fpsCamera != null) fpsCamera.Priority = playing ? 20 : 5;
             if (titleOrbitCamera != null) titleOrbitCamera.Priority = playing ? 5 : 20;
             bool showViewmodel = playing && !IsDead;
@@ -147,7 +158,7 @@ namespace StrikeZone
                     titleOrbitCamera.transform.RotateAround(Vector3.zero, Vector3.up, 5.2f * Time.unscaledDeltaTime);
                     titleOrbitCamera.transform.LookAt(new Vector3(0f, 1.5f, 0f));
                 }
-                if (kb != null && !TacticalHUD.IsAnyInputFieldFocused && !TacticalHUD.IsOnOnlineTab && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+                if (kb != null && !TacticalHUD.IsAnyInputFieldFocused && !TacticalHUD.IsModalOverlayOpen && !TacticalHUD.IsOnOnlineTab && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
                 {
                     AudioManager.Instance?.PlayUiClick();
                     GameLoop.Instance.StartRun();
@@ -194,8 +205,13 @@ namespace StrikeZone
                         _noRevivesDefeatPending = false;
                         GameLoop.Instance?.EndMatch(false);
                     }
-                    else
+                    else if (!NetworkSessionService.IsOnlineActive)
                     {
+                        Respawn();
+                    }
+                    else if (_respawnTimer <= -2.2f)
+                    {
+                        // Emergency lag-safety fallback if Server RPC hasn't arrived after 4.7s
                         Respawn();
                     }
                 }
@@ -209,11 +225,13 @@ namespace StrikeZone
             float curFov = fpsCamera != null ? fpsCamera.Lens.FieldOfView : 68f;
             float fovSensScale = Mathf.Clamp(curFov / 68f, 0.30f, 1f);
             float assistFriction = EvaluateAimAssist(out float assistYawStep, out float assistPitchStep);
+            Vector2 lookStep = Vector2.zero;
 
             if (!touchMode && mouse != null)
             {
                 Vector2 delta = mouse.delta.ReadValue();
                 float s = mouseSensitivity * fovSensScale * assistFriction;
+                lookStep += delta * s;
                 _yaw += delta.x * s;
                 _pitch = Mathf.Clamp(_pitch - delta.y * s, -82f, 82f);
             }
@@ -223,6 +241,7 @@ namespace StrikeZone
                 if (tDelta.sqrMagnitude > 0.0001f)
                 {
                     float s = touchLookSensitivity * fovSensScale * assistFriction;
+                    lookStep += tDelta * s;
                     _yaw += tDelta.x * s;
                     _pitch = Mathf.Clamp(_pitch - tDelta.y * s, -82f, 82f);
                 }
@@ -243,7 +262,9 @@ namespace StrikeZone
 
             bool crouchKb = kb != null && (kb.leftCtrlKey.isPressed || kb.cKey.isPressed);
             bool crouchTouch = touch != null && touch.CrouchToggled;
-            bool isCrouch = crouchKb || crouchTouch;
+            bool wantsCrouch = crouchKb || crouchTouch;
+            bool isCrouch = wantsCrouch || !CanStandUp();
+            IsCrouching = isCrouch;
 
             // Movement (Keyboard + Touch Joystick)
             Vector2 moveInput = Vector2.zero;
@@ -292,6 +313,16 @@ namespace StrikeZone
             _landDip = Mathf.Lerp(_landDip, 0f, Time.deltaTime * 11f);
             _strafeRoll = Mathf.Lerp(_strafeRoll, -moveInput.x * 1.4f, Time.deltaTime * 10f);
 
+            if (_cc.isGrounded && SpeedNorm > 0.28f && !isCrouch)
+            {
+                int halfCycle = Mathf.FloorToInt(_bobTime / Mathf.PI);
+                if (halfCycle != _lastStepHalfCycle)
+                {
+                    _lastStepHalfCycle = halfCycle;
+                    AudioManager.Instance?.PlayFootstep(SpeedNorm);
+                }
+            }
+
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             if (eyeAnchor != null)
             {
@@ -313,9 +344,9 @@ namespace StrikeZone
             {
                 if (kb != null)
                 {
-                    if (kb.digit1Key.wasPressedThisFrame) arsenal.SelectSlot(0);
-                    else if (kb.digit2Key.wasPressedThisFrame) arsenal.SelectSlot(1);
-                    else if (kb.digit3Key.wasPressedThisFrame) arsenal.SelectSlot(2);
+                    if (kb.digit1Key.wasPressedThisFrame) { _isScoped = false; arsenal.SelectSlot(0); }
+                    else if (kb.digit2Key.wasPressedThisFrame) { _isScoped = false; arsenal.SelectSlot(1); }
+                    else if (kb.digit3Key.wasPressedThisFrame) { _isScoped = false; arsenal.SelectSlot(2); }
                     else if (kb.gKey.wasPressedThisFrame || kb.digit4Key.wasPressedThisFrame) arsenal.TryThrowGrenade();
                 }
 
@@ -328,12 +359,13 @@ namespace StrikeZone
                 else if (!hasZoom)
                     _isScoped = false;
 
-                _scopeBlend = Mathf.Lerp(_scopeBlend, (_isScoped && hasZoom) ? 1f : 0f, Time.deltaTime * 14f);
+                float adsLerpSpd = arsenal.ActiveWeapon != null ? arsenal.ActiveWeapon.adsSpeed : 14f;
+                _scopeBlend = Mathf.Lerp(_scopeBlend, (_isScoped && hasZoom) ? 1f : 0f, Time.deltaTime * adsLerpSpd);
 
                 if (fpsCamera != null)
                 {
                     float targetFov = (_isScoped && hasZoom) ? arsenal.ActiveWeapon.zoomFov : 68f;
-                    fpsCamera.Lens.FieldOfView = Mathf.Lerp(fpsCamera.Lens.FieldOfView, targetFov, Time.deltaTime * 15f);
+                    fpsCamera.Lens.FieldOfView = Mathf.Lerp(fpsCamera.Lens.FieldOfView, targetFov, Time.deltaTime * adsLerpSpd);
                 }
 
                 bool fireHeld = (!touchMode && mouse != null && mouse.leftButton.isPressed) || (touch != null && touch.FireHeld);
@@ -341,8 +373,20 @@ namespace StrikeZone
                 bool altPressed = !touchMode && mouse != null && mouse.rightButton.wasPressedThisFrame;
                 bool reloadPressed = (kb != null && kb.rKey.wasPressedThisFrame) || (touch != null && touch.ConsumeReloadPressed());
                 bool hideForSniper = IsSniperScope && _scopeBlend > 0.68f;
-                arsenal.TickWeapon(SpeedNorm, _cc.isGrounded, isCrouch, fireHeld, firePressed, altPressed, reloadPressed, moveInput.x, _landDip, _scopeBlend, hideForSniper);
+                arsenal.TickWeapon(SpeedNorm, _cc.isGrounded, isCrouch, fireHeld, firePressed, altPressed, reloadPressed, moveInput.x, _landDip, _scopeBlend, hideForSniper, lookStep);
             }
+        }
+
+        private bool CanStandUp()
+        {
+            if (_cc == null || _cc.height >= 1.75f) return true;
+            Vector3 origin = transform.position + Vector3.up * 0.9f;
+            RaycastHit[] hits = Physics.SphereCastAll(origin, 0.28f, Vector3.up, 0.85f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (!hits[i].transform.IsChildOf(transform)) return false;
+            }
+            return true;
         }
 
         private float EvaluateAimAssist(out float yawStep, out float pitchStep)
@@ -438,7 +482,7 @@ namespace StrikeZone
                 impulseSource.GenerateImpulse(new Vector3(0.18f, 0.32f, -0.25f) * Mathf.Clamp01(intensity01) * 2.2f);
         }
 
-        public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint)
+        public bool TakeDamage(int amount, bool headshot, string attackerName, TeamSide attackerTeam, Vector3 hitPoint, Vector3 attackerWorldPos = default)
         {
             if (NetworkSessionService.IsPureClient) return false;
             if (IsDead || HasSpawnProtection || SoldierBot.AreAllied(attackerTeam, Team)) return false;
@@ -460,19 +504,22 @@ namespace StrikeZone
                 impulseSource.GenerateImpulse(new Vector3(0.22f, 0.16f, -0.22f));
 
             DamageTaken?.Invoke();
+            if (attackerWorldPos != default)
+                DirectionalHitReceived?.Invoke(attackerWorldPos);
             VitalsChanged?.Invoke();
 
             if (Health <= 0)
             {
                 IsDead = true;
                 _isScoped = false;
+                MobileTouchInput.Instance?.ResetTransientInputs();
                 bool online = NetworkSessionService.IsOnlineActive;
                 bool canRevive = online || GameLoop.Instance.TryConsumeRevive();
                 _noRevivesDefeatPending = !canRevive;
-                _respawnTimer = canRevive ? 2.6f : 1.35f;
+                _respawnTimer = canRevive ? 2.5f : 1.35f;
                 _deathRoll = 0f;
                 if (online && NetworkSessionService.IsHostOrServer && NetworkPlayerAvatar.LocalAvatar != null)
-                    NetworkPlayerAvatar.LocalAvatar.NetIsDead.Value = true;
+                    NetworkPlayerAvatar.LocalAvatar.ScheduleHostDeathOnServer();
                 if (weaponMount != null) weaponMount.gameObject.SetActive(false);
                 arsenal?.SetHandsVisible(false);
                 DeathStateChanged?.Invoke();
@@ -481,7 +528,7 @@ namespace StrikeZone
             return true;
         }
 
-        public void ApplyNetworkVitals(int nextHp, int nextArmor, bool killed, string attackerName)
+        public void ApplyNetworkVitals(int nextHp, int nextArmor, bool killed, string attackerName, Vector3 attackerWorldPos = default)
         {
             if (IsDead && !killed) return;
             Health = Mathf.Clamp(nextHp, 0, maxHealth);
@@ -492,19 +539,36 @@ namespace StrikeZone
                 impulseSource.GenerateImpulse(new Vector3(0.22f, 0.16f, -0.22f));
 
             DamageTaken?.Invoke();
+            if (attackerWorldPos != default)
+                DirectionalHitReceived?.Invoke(attackerWorldPos);
             VitalsChanged?.Invoke();
 
             if (killed && !IsDead)
             {
                 IsDead = true;
                 _isScoped = false;
+                MobileTouchInput.Instance?.ResetTransientInputs();
                 _noRevivesDefeatPending = false;
-                _respawnTimer = 2.6f;
+                _respawnTimer = 2.5f;
                 _deathRoll = 0f;
                 if (weaponMount != null) weaponMount.gameObject.SetActive(false);
                 arsenal?.SetHandsVisible(false);
                 DeathStateChanged?.Invoke();
             }
+        }
+
+        public void ApplyNetworkHeal(int nextHp)
+        {
+            Health = Mathf.Clamp(nextHp, 0, maxHealth);
+            VitalsChanged?.Invoke();
+        }
+
+        public void ClearSpawnProtectionOnAttack()
+        {
+            if (SpawnProtectionRemaining > 0f)
+                SpawnProtectionRemaining = 0f;
+            if (NetworkSessionService.IsOnlineActive && NetworkPlayerAvatar.LocalAvatar != null && NetworkPlayerAvatar.LocalAvatar.NetSpawnProtected.Value)
+                NetworkPlayerAvatar.LocalAvatar.ClearSpawnProtectionServerRpc();
         }
 
         public void ActivateSpawnProtection(float duration = 3.0f)
@@ -517,10 +581,27 @@ namespace StrikeZone
             SpawnProtectionRemaining = 0f;
         }
 
-        public void ConfigureForMatch(TeamSide team)
+        public void ConfigureForMatch(TeamSide team, float shieldDuration = 3.0f)
         {
             Team = team;
-            ActivateSpawnProtection(3.0f);
+            ActivateSpawnProtection(shieldDuration);
+        }
+
+        public void TeleportTo(Vector3 pos, Quaternion rot)
+        {
+            if (_cc != null) _cc.enabled = false;
+            transform.position = pos;
+            transform.rotation = rot;
+            _yaw = rot.eulerAngles.y;
+            _pitch = 0f;
+            _verticalVel = 0f;
+            if (_cc != null) _cc.enabled = true;
+        }
+
+        public void RespawnAt(Vector3 pos, Quaternion rot)
+        {
+            SetRespawnPoint(pos, rot);
+            Respawn();
         }
 
         public void SwapSpawnWithBot(SoldierBot bot)
@@ -615,12 +696,13 @@ namespace StrikeZone
             }
             _cc.enabled = true;
             arsenal?.RefillAllAmmo();
-            ActivateSpawnProtection(3.0f);
+            ActivateSpawnProtection(NetworkSessionService.IsOnlineActive ? 2.5f : 3.0f);
             if (NetworkSessionService.IsHostOrServer && NetworkPlayerAvatar.LocalAvatar != null)
             {
                 NetworkPlayerAvatar.LocalAvatar.NetHealth.Value = Health;
                 NetworkPlayerAvatar.LocalAvatar.NetArmor.Value = Armor;
                 NetworkPlayerAvatar.LocalAvatar.NetIsDead.Value = false;
+                NetworkPlayerAvatar.LocalAvatar.NetSpawnProtected.Value = true;
             }
             bool showViewmodel = GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing;
             if (weaponMount != null) weaponMount.gameObject.SetActive(showViewmodel);

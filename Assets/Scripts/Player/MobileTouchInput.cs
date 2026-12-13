@@ -123,5 +123,18 @@ namespace StrikeZone
             LookDelta = d;
             return d;
         }
+
+        public void ResetTransientInputs()
+        {
+            MoveAxis = Vector2.zero;
+            FireHeld = false;
+            _fireDownQueued = false;
+            _reloadQueued = false;
+            _jumpQueued = false;
+            _scopeQueued = false;
+            _grenadeQueued = false;
+            _pendingLookDelta = Vector2.zero;
+            LookDelta = Vector2.zero;
+        }
     }
 }

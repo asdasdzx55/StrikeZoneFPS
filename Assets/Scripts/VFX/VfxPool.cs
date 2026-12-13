@@ -121,6 +121,17 @@ namespace StrikeZone
             StartCoroutine(ReleaseAfter(ps, 0.55f));
         }
 
+        public void SpawnShieldDeflect(Vector3 pos, Vector3 normal)
+        {
+            ParticleSystem ps = _sparkPool.Get();
+            ps.transform.position = pos;
+            ps.transform.rotation = Quaternion.LookRotation(normal.sqrMagnitude > 0.01f ? normal : Vector3.up);
+            var main = ps.main;
+            main.startColor = Palette.ArmorBlue;
+            ps.Emit(14);
+            StartCoroutine(ReleaseAfter(ps, 0.45f));
+        }
+
         public void SpawnMuzzleBurst(Vector3 pos, Vector3 forward)
         {
             ParticleSystem ps = _sparkPool.Get();
@@ -378,8 +389,14 @@ namespace StrikeZone
             const float life = 0.85f;
             Vector3 pos = sc.root.transform.position;
             float floorY = pos.y - 1.35f;
-            if (Physics.Raycast(pos, Vector3.down, out RaycastHit floorHit, 4f, ~0, QueryTriggerInteraction.Ignore))
-                floorY = floorHit.point.y + 0.015f;
+            RaycastHit[] floorHits = Physics.RaycastAll(pos, Vector3.down, 4.5f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            System.Array.Sort(floorHits, (a, b) => a.distance.CompareTo(b.distance));
+            for (int i = 0; i < floorHits.Length; i++)
+            {
+                if (floorHits[i].collider is CharacterController || floorHits[i].collider.GetComponent<Hitbox>() != null) continue;
+                floorY = floorHits[i].point.y + 0.015f;
+                break;
+            }
 
             while (elapsed < life)
             {

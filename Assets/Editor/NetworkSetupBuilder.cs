@@ -80,9 +80,9 @@ namespace StrikeZone
             GameObject bodyHbObj = new GameObject("AvatarBodyHitbox");
             bodyHbObj.transform.SetParent(avatarTemp.transform, false);
             var bodyCol = bodyHbObj.AddComponent<CapsuleCollider>();
-            bodyCol.center = new Vector3(0f, 0.85f, 0f);
-            bodyCol.radius = 0.34f;
-            bodyCol.height = 1.25f;
+            bodyCol.center = new Vector3(0f, 0.88f, 0f);
+            bodyCol.radius = 0.38f;
+            bodyCol.height = 1.32f;
             var bodyHb = bodyHbObj.AddComponent<Hitbox>();
             bodyHb.isHeadshot = false;
             bodyHb.multiplier = 1f;
@@ -92,8 +92,8 @@ namespace StrikeZone
             GameObject headHbObj = new GameObject("AvatarHeadHitbox");
             headHbObj.transform.SetParent(avatarTemp.transform, false);
             var headCol = headHbObj.AddComponent<SphereCollider>();
-            headCol.center = new Vector3(0f, 1.65f, 0f);
-            headCol.radius = 0.22f;
+            headCol.center = new Vector3(0f, 1.62f, 0f);
+            headCol.radius = 0.24f;
             var headHb = headHbObj.AddComponent<Hitbox>();
             headHb.isHeadshot = true;
             headHb.multiplier = 2.5f;

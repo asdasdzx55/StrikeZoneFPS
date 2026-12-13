@@ -34,6 +34,8 @@ namespace StrikeZone
 
         public TeamSide Team => team;
         public TeamSide OriginalTeam { get; private set; }
+        public Vector3 InitialSceneSpawnPos { get; private set; }
+        public Quaternion InitialSceneSpawnRot { get; private set; }
         public bool IsZombie => _isZombie;
         public bool IsBossZombie => _isBossZombie;
         public bool IsHorrorTitan => _isHorrorTitan;
@@ -120,6 +122,8 @@ namespace StrikeZone
             _animator = GetComponentInChildren<Animator>(true);
             OriginalTeam = team;
             _originalName = botName;
+            InitialSceneSpawnPos = transform.position;
+            InitialSceneSpawnRot = transform.rotation;
             _spawnPos = transform.position;
             _spawnRot = transform.rotation;
             Health = maxHealth;
@@ -327,7 +331,7 @@ namespace StrikeZone
             }
 
             _healthBar?.SetTeamColor(team, _isBossZombie);
-            _healthBar?.SetHealthRatio(1f, true);
+            _healthBar?.SetHealthRatio(1f, !HoldInStandby);
         }
 
         private bool EnsureZombieVisual(bool boss, bool horrorTitan)
@@ -521,6 +525,7 @@ namespace StrikeZone
             if (GameLoop.Instance.State != GameState.Playing || HoldInStandby || _isEmerging)
             {
                 if (_agent.isOnNavMesh && !_agent.isStopped) _agent.isStopped = true;
+                if (HoldInStandby && _healthBar != null) _healthBar.SetHealthRatio((float)Health / Mathf.Max(1, maxHealth), false);
                 return;
             }
 
@@ -688,7 +693,7 @@ namespace StrikeZone
             PlayerFPSController player = target.GetComponent<PlayerFPSController>();
             if (player != null)
             {
-                player.TakeDamage(botDamage, false, botName, team, player.transform.position + Vector3.up);
+                player.TakeDamage(botDamage, false, botName, team, player.transform.position + Vector3.up, transform.position);
                 if (_isHorrorTitan) player.ApplyExplosionShake(0.45f);
                 VfxPool.Instance?.SpawnImpact(player.transform.position + Vector3.up * 1.2f, -dir, true);
                 return;
@@ -697,7 +702,7 @@ namespace StrikeZone
             NetworkPlayerAvatar netAvatar = target.GetComponent<NetworkPlayerAvatar>();
             if (netAvatar != null && NetworkSessionService.IsHostOrServer)
             {
-                netAvatar.ApplyExternalDamageOnServer(botDamage, botName, team, netAvatar.transform.position + Vector3.up * 1.2f, -dir, _isZombie ? "CLAWS" : "RIFLE");
+                netAvatar.ApplyExternalDamageOnServer(botDamage, botName, team, netAvatar.transform.position + Vector3.up * 1.2f, -dir, transform.position, _isZombie ? "CLAWS" : "RIFLE");
                 VfxPool.Instance?.SpawnImpact(netAvatar.transform.position + Vector3.up * 1.2f, -dir, true);
                 return;
             }
@@ -710,13 +715,26 @@ namespace StrikeZone
             }
         }
 
+        public void SetStandby(bool standby)
+        {
+            HoldInStandby = standby;
+            if (_hitboxColliders != null)
+            {
+                for (int i = 0; i < _hitboxColliders.Length; i++)
+                    if (_hitboxColliders[i] != null) _hitboxColliders[i].enabled = !standby && !IsDead;
+            }
+            if (_healthBar != null)
+                _healthBar.SetHealthRatio((float)Health / Mathf.Max(1, maxHealth), !standby && !IsDead && Health > 0);
+        }
+
         private bool HasLineOfSight(Vector3 from, Vector3 to, Transform targetRoot)
         {
             Vector3 dir = to - from;
             float len = dir.magnitude;
             if (len < 0.6f) return true;
             Vector3 rayDir = dir / len;
-            RaycastHit[] hits = Physics.RaycastAll(from + rayDir * 0.45f, rayDir, len - 0.45f, sightMask, QueryTriggerInteraction.Ignore);
+            int mask = sightMask & ~(1 << 2);
+            RaycastHit[] hits = Physics.RaycastAll(from + rayDir * 0.45f, rayDir, len - 0.45f, mask, QueryTriggerInteraction.Ignore);
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
             for (int i = 0; i < hits.Length; i++)
@@ -743,7 +761,8 @@ namespace StrikeZone
             VfxPool.Instance?.SpawnMuzzleBurst(origin, dir);
             _weaponIk?.RecordShotRecoil();
 
-            RaycastHit[] hits = Physics.RaycastAll(origin, dir, 45f, sightMask, QueryTriggerInteraction.Ignore);
+            int mask = sightMask & ~(1 << 2);
+            RaycastHit[] hits = Physics.RaycastAll(origin, dir, 45f, mask, QueryTriggerInteraction.Ignore);
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
             for (int i = 0; i < hits.Length; i++)
@@ -755,10 +774,12 @@ namespace StrikeZone
                 Hitbox hb = hit.collider.GetComponent<Hitbox>();
                 if (hb != null)
                 {
-                    if ((hb.ownerBot != null && AreAllied(team, hb.ownerBot.team)) || (hb.ownerPlayer != null && AreAllied(team, hb.ownerPlayer.Team)))
+                    if ((hb.ownerBot != null && AreAllied(team, hb.ownerBot.team)) ||
+                        (hb.ownerPlayer != null && AreAllied(team, hb.ownerPlayer.Team)) ||
+                        (hb.ownerAvatar != null && (hb.ownerAvatar.NetIsDead.Value || AreAllied(team, (TeamSide)hb.ownerAvatar.NetTeam.Value))))
                         continue;
 
-                    hb.ApplyHit(botDamage, 1.5f, botName, team, hit.point, hit.normal, dir, false);
+                    hb.ApplyHit(botDamage, 1.5f, botName, team, hit.point, hit.normal, dir, false, null, transform.position);
                     VfxPool.Instance?.SpawnImpact(hit.point, hit.normal, true);
                 }
                 else
@@ -885,11 +906,12 @@ namespace StrikeZone
         public void Respawn()
         {
             IsDead = false;
+            _titanEnraged = false;
             if (_isZombie && GameLoop.Instance != null)
             {
                 int w = GameLoop.Instance.ZombieWave;
-                maxHealth = Mathf.RoundToInt((_isBossZombie ? (420 + (w - 1) * 140) : (100 + (w - 1) * 25)) * GameLoop.Instance.DifficultyHealthMult);
-                if (_agent != null) _agent.speed = ((_isBossZombie ? 4.6f : 5.2f) + (w - 1) * 0.22f) * GameLoop.Instance.DifficultySpeedMult;
+                maxHealth = Mathf.RoundToInt((_isHorrorTitan ? (2600 + (w - 1) * 450) : (_isBossZombie ? (420 + (w - 1) * 140) : (100 + (w - 1) * 25))) * GameLoop.Instance.DifficultyHealthMult);
+                if (_agent != null) _agent.speed = ((_isHorrorTitan ? 5.5f : (_isBossZombie ? 4.6f : 5.2f)) + (w - 1) * 0.22f) * GameLoop.Instance.DifficultySpeedMult;
             }
             Health = maxHealth;
             if (_activeZombieAnim != null && _activeZombieAnim.enabled)

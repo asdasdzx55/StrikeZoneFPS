@@ -135,4 +135,16 @@ Verified across **two independent Win64 standalone processes** (`StrikeZoneFPS.e
   [client] AFTER_MOVE  localPlayerPos=(-4.59, 0.08, 5.68)  | HostAvatar   pos=(5.19, 0.08, -6.67)  team=Swat    visActive=True
   ```
   - Visual inspection (`host_sync.png` & `client_sync.png`) confirmed both peers visible, positioned within `0.01m`, facing properly, with relative **RED** enemy health bars (`BotHealthBar.SetTeamColor` relative to `GameLoop.PlayerTeam`).
+- **Follow-up v21.5 PvP Damage Parity, Deterministic Base Spawns & Weapon Realism (`VerifyPvpSyncAndHits` `HOST_EXIT=0 CLIENT_EXIT=0` in `23.8s`, Join Code `GBQGD6`, `0` bots):**
+  ```text
+  [host]   HOST_INITIAL_SPAWN   team=Swat    pos=(0.81, 0.10, -15.50) | remoteTeam=Hostile remotePos=(-9.00, 0.08, 14.50) sep=31.56m
+  [host]   HOST_AFTER_CLIENT_SHOTS hurt=True hp=77 armor=13
+  [host]   HOST_SHOT_CLIENT shots=4 hitsSent=4 clientHp=0 clientDead=True
+  [host]   CLIENT_POST_RESPAWN dead=False pos=(9.00, 0.08, 14.50) distFromHost=20.57m
+  [client] CLIENT_INITIAL_SPAWN team=Hostile pos=(-9.00, 0.08, 14.50) | remoteHostTeam=Swat remotePos=(0.81, 0.11, -15.50) sep=31.56m
+  [client] CLIENT_SHOT_HOST clientHits=3 remoteHostHp=20
+  [client] CLIENT_RESPAWNED pos=(9.00, 0.13, 14.50) team=Hostile
+  ```
+  - Replaced toggle `SwapSpawnWithBot` in online mode with immutable `InitialSceneSpawnPos` team anchors + `BeginOnlineMatchOnServer` deterministic Host-first rebalance + RPC-carried team/slot assignments (`NotifyClientStartMatchRpc`).
+  - Upgraded player firing (`WeaponArsenal.CastBulletRay`) to sorted `Physics.RaycastAll` + `SphereCastAll` excluding Layer 2 (`Ignore Raycast` dead ragdolls), shooter self colliders, and allied hitboxes; synced `NetSpawnProtected` (`2.5s`, cleared on fire/throw) + Server-authoritative `TriggerOwnerRespawnAtRpc`.
 - *(All temporary verification harnesses and logs deleted cleanly after verification.)*

@@ -211,6 +211,10 @@ namespace StrikeZone
         private TMP_Text _floatingPopupText;
         private RectTransform _floatingPopupRect;
         private UnityEngine.UI.Image _damageVignette;
+        private RectTransform _dirDamageRoot;
+        private UnityEngine.UI.Image _dirDamageImg;
+        private float _dirDamageTimer;
+        private Vector3 _dirDamageWorldPos;
         private GameObject _sniperScopeOverlay;
         private GameObject _adsCenterDot;
 
@@ -391,6 +395,7 @@ namespace StrikeZone
             _boundPlayer = player;
             _boundPlayer.VitalsChanged += RefreshVitals;
             _boundPlayer.DamageTaken += TriggerDamageFlash;
+            _boundPlayer.DirectionalHitReceived += TriggerDirectionalDamage;
             _boundPlayer.DeathStateChanged += RefreshDeathOverlay;
             if (_boundPlayer.Arsenal != null)
             {
@@ -408,6 +413,7 @@ namespace StrikeZone
             if (_boundPlayer == null) return;
             _boundPlayer.VitalsChanged -= RefreshVitals;
             _boundPlayer.DamageTaken -= TriggerDamageFlash;
+            _boundPlayer.DirectionalHitReceived -= TriggerDirectionalDamage;
             _boundPlayer.DeathStateChanged -= RefreshDeathOverlay;
             if (_boundPlayer.Arsenal != null)
             {
@@ -477,10 +483,17 @@ namespace StrikeZone
             {
                 if (player.IsDead && _deathTimerText != null)
                 {
-                    int revives = GameLoop.Instance.RevivesRemaining;
-                    _deathTimerText.text = revives > 0
-                        ? $"ELIMINATED — RESPAWNING IN {player.RespawnTimeRemaining:F1}s\nREVIVES LEFT: {revives} / {GameLoop.MaxRevivesPerMatch}"
-                        : "NO REVIVES REMAINING!\nRESTARTING MISSION...";
+                    if (NetworkSessionService.IsOnlineActive)
+                    {
+                        _deathTimerText.text = $"ELIMINATED — RESPAWNING AT TEAM BASE ({player.RespawnTimeRemaining:F1}s)";
+                    }
+                    else
+                    {
+                        int revives = GameLoop.Instance.RevivesRemaining;
+                        _deathTimerText.text = revives > 0
+                            ? $"ELIMINATED — RESPAWNING IN {player.RespawnTimeRemaining:F1}s\nREVIVES LEFT: {revives} / {GameLoop.MaxRevivesPerMatch}"
+                            : "NO REVIVES REMAINING!\nRESTARTING MISSION...";
+                    }
                 }
 
                 if (_spawnShieldObj != null)
@@ -488,13 +501,17 @@ namespace StrikeZone
                     bool shielded = !player.IsDead && player.HasSpawnProtection;
                     if (_spawnShieldObj.activeSelf != shielded) _spawnShieldObj.SetActive(shielded);
                     if (shielded && _spawnShieldText != null)
-                        _spawnShieldText.text = $"SPAWN SHIELD  {player.SpawnProtectionRemaining:F1}s";
+                        _spawnShieldText.text = player.SpawnProtectionRemaining > 0.05f
+                            ? $"SPAWN SHIELD  {player.SpawnProtectionRemaining:F1}s"
+                            : "SPAWN SHIELD ACTIVE";
                 }
+
+                UpdateDirectionalDamageArc(player);
 
                 if (player.Arsenal != null)
                 {
                     float spread = player.Arsenal.DynamicSpread;
-                    float offset = (9f + spread * 460f) * Mathf.Lerp(1f, 0.55f, player.ScopeBlend);
+                    float offset = (9f + spread * 460f) * Mathf.Lerp(1f, 0.45f, player.ScopeBlend);
                     _crosshairProngs[0].anchoredPosition = new Vector2(0f, offset);
                     _crosshairProngs[1].anchoredPosition = new Vector2(0f, -offset);
                     _crosshairProngs[2].anchoredPosition = new Vector2(-offset, 0f);
@@ -504,14 +521,12 @@ namespace StrikeZone
                     Camera mainCam = Camera.main;
                     if (mainCam != null && player.Arsenal.ActiveWeapon != null && player.Arsenal.ActiveWeapon.kind != WeaponKind.Knife)
                     {
-                        if (Physics.SphereCast(mainCam.transform.position, 0.12f, mainCam.transform.forward, out RaycastHit aimHit, 120f, ~0, QueryTriggerInteraction.Ignore))
-                        {
-                            Hitbox ahb = aimHit.collider.GetComponent<Hitbox>();
-                            if (ahb != null && ahb.IsValidEnemyTarget(player.Team))
-                                targetLocked = true;
-                        }
+                        if (WeaponArsenal.CastBulletRay(mainCam.transform.position, mainCam.transform.forward, 120f, player.Team, player.transform, true, 0.12f, out _, out Hitbox ahb) && ahb != null)
+                            targetLocked = true;
                     }
+                    float prongAlpha = Mathf.Lerp(1f, 0.12f, player.ScopeBlend);
                     Color xCol = targetLocked ? Palette.DangerRed : Palette.HealthGreen;
+                    xCol.a = prongAlpha;
                     for (int c = 0; c < _crosshairImgs.Length; c++)
                         if (_crosshairImgs[c] != null) _crosshairImgs[c].color = xCol;
 
@@ -906,7 +921,7 @@ namespace StrikeZone
             bool dead = GameLoop.Instance.Player.IsDead;
             _deathOverlayRoot.SetActive(dead);
             if (dead && _deathAdReviveBtn != null)
-                _deathAdReviveBtn.gameObject.SetActive(GameLoop.Instance.RevivesRemaining > 0);
+                _deathAdReviveBtn.gameObject.SetActive(!NetworkSessionService.IsOnlineActive && GameLoop.Instance.RevivesRemaining > 0);
         }
 
         private void RefreshWeaponHud()
@@ -982,12 +997,41 @@ namespace StrikeZone
         {
             if (_damageVignette == null) return;
             if (_damageFlashRoutine != null) StopCoroutine(_damageFlashRoutine);
-            _damageFlashRoutine = StartCoroutine(Ease.Tween(0.32f, t =>
+            _damageFlashRoutine = StartCoroutine(Ease.Tween(0.30f, t =>
             {
                 Color c = Palette.DangerRed;
-                c.a = Mathf.Lerp(0.55f, 0f, t);
+                c.a = Mathf.Lerp(0.26f, 0f, t);
                 _damageVignette.color = c;
             }, Ease.OutCubic, false));
+        }
+
+        private void TriggerDirectionalDamage(Vector3 sourceWorldPos)
+        {
+            if (sourceWorldPos == default) return;
+            _dirDamageWorldPos = sourceWorldPos;
+            _dirDamageTimer = 1.05f;
+        }
+
+        private void UpdateDirectionalDamageArc(PlayerFPSController player)
+        {
+            if (_dirDamageRoot == null || _dirDamageImg == null) return;
+            if (_dirDamageTimer <= 0f || player == null || player.IsDead)
+            {
+                if (_dirDamageRoot.gameObject.activeSelf) _dirDamageRoot.gameObject.SetActive(false);
+                return;
+            }
+            _dirDamageTimer = Mathf.Max(0f, _dirDamageTimer - Time.deltaTime);
+            if (!_dirDamageRoot.gameObject.activeSelf) _dirDamageRoot.gameObject.SetActive(true);
+
+            Vector3 flatToSrc = _dirDamageWorldPos - player.transform.position;
+            flatToSrc.y = 0f;
+            float angleDeg = flatToSrc.sqrMagnitude > 0.01f
+                ? Vector3.SignedAngle(player.transform.forward, flatToSrc.normalized, Vector3.up)
+                : 0f;
+            _dirDamageRoot.localRotation = Quaternion.Euler(0f, 0f, -angleDeg);
+            Color c = Palette.DangerRed;
+            c.a = Mathf.Clamp01(_dirDamageTimer) * 0.85f;
+            _dirDamageImg.color = c;
         }
 
         private void ShowFloatingPopup(string msg, Color col)
@@ -2332,6 +2376,15 @@ namespace StrikeZone
             _adsCenterDot = adsDot.gameObject;
             _adsCenterDot.SetActive(false);
 
+            // Directional incoming damage arc around crosshair
+            GameObject dirArc = new GameObject("DirectionalDamageArc");
+            _dirDamageRoot = dirArc.AddComponent<RectTransform>();
+            _dirDamageRoot.SetParent(xrt, false);
+            _dirDamageRoot.sizeDelta = new Vector2(236f, 236f);
+            _dirDamageImg = CreatePanel(_dirDamageRoot, "ArcWedge", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(72f, 12f), Palette.DangerRed);
+            _dirDamageImg.raycastTarget = false;
+            _dirDamageRoot.gameObject.SetActive(false);
+
             Vector2[] sizes = { new Vector2(2f, 10f), new Vector2(2f, 10f), new Vector2(10f, 2f), new Vector2(10f, 2f) };
             for (int i = 0; i < 4; i++)
             {
@@ -2576,7 +2629,24 @@ namespace StrikeZone
             _touchModeLabel = touchBtn.GetComponentInChildren<TMP_Text>();
 
             CreateButton(card.rectTransform, "ResumeBtn", "RESUME MATCH", new Vector2(0f, -88f), new Vector2(360f, 48f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.Resume(); });
-            CreateButton(card.rectTransform, "RestartBtn", "RESTART MATCH", new Vector2(0f, -148f), new Vector2(360f, 48f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.RestartMatch(); });
+            CreateButton(card.rectTransform, "RestartBtn", "RESTART MATCH", new Vector2(0f, -148f), new Vector2(360f, 48f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                if (NetworkSessionService.IsOnlineActive)
+                {
+                    if (NetworkSessionService.IsHostOrServer)
+                    {
+                        GameLoop.Instance?.Resume();
+                        NetworkSessionService.Instance?.LaunchOnlineMatch();
+                    }
+                    else
+                    {
+                        ShowFloatingPopup("ONLY HOST CAN RESTART ONLINE MATCH", Palette.Accent);
+                    }
+                    return;
+                }
+                GameLoop.Instance?.RestartMatch();
+            });
             CreateButton(card.rectTransform, "QuitTitleBtn", "QUIT TO TITLE", new Vector2(0f, -208f), new Vector2(360f, 48f), () => { AudioManager.Instance?.PlayUiClick(); GameLoop.Instance?.ReturnToTitle(); });
 
             _pausePanel.SetActive(false);

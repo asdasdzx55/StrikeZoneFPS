@@ -275,13 +275,13 @@ namespace StrikeZone
                 else soldiersLeft--;
 
                 bot.DisableRespawn = true;
-                bot.HoldInStandby = sec > 0;
                 bot.ApplyMatchRole(
                     makeZombie ? TeamSide.Zombie : TeamSide.Hostile,
                     makeZombie,
                     ActiveEpisode.index >= 7 ? 2 : 1,
                     makeBoss,
                     makeBoss && ActiveEpisode.useHorrorTitanBoss);
+                bot.SetStandby(sec > 0);
                 _sectorEnemies[sec].Add(bot);
             }
         }
@@ -355,13 +355,13 @@ namespace StrikeZone
 
                 bool isWave2 = i >= wave1Limit;
                 bot.DisableRespawn = true;
-                bot.HoldInStandby = isWave2;
                 bot.ApplyMatchRole(
                     makeZombie ? TeamSide.Zombie : TeamSide.Hostile,
                     makeZombie,
                     ActiveEpisode.index >= 6 ? 2 : 1,
                     makeBoss,
                     makeBoss && ActiveEpisode.useHorrorTitanBoss);
+                bot.SetStandby(isWave2);
                 if (isWave2)
                 {
                     bot.gameObject.SetActive(false);
@@ -478,7 +478,7 @@ namespace StrikeZone
                         SoldierBot rb = _reinforcementWave[i];
                         if (rb == null) continue;
                         rb.gameObject.SetActive(true);
-                        rb.HoldInStandby = false;
+                        rb.SetStandby(false);
                         if (rb.IsZombie) rb.TriggerEmergeFromGround();
                     }
                     string warn = ActiveEpisode.useHorrorTitanBoss
@@ -504,7 +504,7 @@ namespace StrikeZone
                 if (ActiveEpisode.isAntidoteFinale && !_antidoteSpawned)
                 {
                     _antidoteSpawned = true;
-                    PickupItem.SpawnRuntimeDrop(PickupType.Antidote, _extractionPos);
+                    PickupItem.SpawnRuntimeDrop(PickupType.Antidote, _extractionPos + new Vector3(0f, 0.92f, 0f));
                     GameLoop.Instance.AddBonusPoints(500, "TITAN DEFEATED! PICK UP THE ANTIDOTE AT THE LAB CORE!");
                 }
                 else
@@ -571,7 +571,7 @@ namespace StrikeZone
             foreach (SoldierBot bot in _sectorEnemies[CurrentSector])
             {
                 if (bot == null) continue;
-                bot.HoldInStandby = false;
+                bot.SetStandby(false);
                 if (bot.IsZombie) bot.TriggerEmergeFromGround();
             }
         }
