@@ -104,6 +104,7 @@ namespace StrikeZone
             NetWonFlag.Value = -1;
             NetMatchTime.Value = durationSec;
             NetBotCount.Value = clampedBots;
+            NetworkPlayerAvatar.RebalanceAllAvatarsForModeOnServer((GameModeType)modeInt);
             NetMatchPhase.Value = 1;
 
             EnsureDeterministicOnlineBotPool(clampedBots);

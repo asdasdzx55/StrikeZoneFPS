@@ -139,12 +139,7 @@ namespace StrikeZone
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void RequestInitAvatarServerRpc(int preferredTeamInt, FixedString32Bytes pName, FixedString32Bytes weaponId)
         {
-            TeamSide assigned = TeamSide.Swat;
-            if (NetworkMatchSync.Instance == null || NetworkMatchSync.Instance.NetMode.Value == (int)GameModeType.TeamDeathmatch)
-            {
-                // Auto-balance or honor preferred team on Server (Authority!)
-                assigned = preferredTeamInt == (int)TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
-            }
+            TeamSide assigned = ResolveBalancedTeamOnServer(OwnerClientId, (TeamSide)preferredTeamInt);
             NetTeam.Value = (int)assigned;
             NetPlayerName.Value = pName;
             NetWeaponId.Value = weaponId;
@@ -155,11 +150,75 @@ namespace StrikeZone
             ApplyAssignedTeamOwnerRpc((int)assigned);
         }
 
+        public TeamSide ResolveBalancedTeamOnServer(ulong requesterClientId, TeamSide hostPreferred)
+        {
+            bool isZombie = NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.NetMode.Value == (int)GameModeType.ZombieSurvival;
+            if (isZombie) return TeamSide.Swat;
+
+            if (requesterClientId == NetworkManager.ServerClientId)
+                return hostPreferred == TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
+
+            int swatCount = 0;
+            int hostileCount = 0;
+            for (int i = 0; i < AllAvatars.Count; i++)
+            {
+                NetworkPlayerAvatar av = AllAvatars[i];
+                if (av == null || av.OwnerClientId == requesterClientId) continue;
+                if ((TeamSide)av.NetTeam.Value == TeamSide.Hostile) hostileCount++;
+                else swatCount++;
+            }
+            return swatCount <= hostileCount ? TeamSide.Swat : TeamSide.Hostile;
+        }
+
+        public static void RebalanceAllAvatarsForModeOnServer(GameModeType mode)
+        {
+            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
+            TeamSide hostSide = NetworkSessionService.Instance != null && NetworkSessionService.Instance.OnlinePreferredSide == TeamSide.Hostile
+                ? TeamSide.Hostile
+                : TeamSide.Swat;
+
+            if (mode == GameModeType.ZombieSurvival)
+            {
+                for (int i = 0; i < AllAvatars.Count; i++)
+                {
+                    if (AllAvatars[i] == null) continue;
+                    AllAvatars[i].NetTeam.Value = (int)TeamSide.Swat;
+                    AllAvatars[i].ApplyAssignedTeamOwnerRpc((int)TeamSide.Swat);
+                }
+                return;
+            }
+
+            // PvP: Host keeps preferred side, remote clients strictly balance into opposing teams (1v1 = Swat vs Hostile!)
+            int swatCount = 0;
+            int hostileCount = 0;
+            for (int i = 0; i < AllAvatars.Count; i++)
+            {
+                NetworkPlayerAvatar av = AllAvatars[i];
+                if (av == null) continue;
+                TeamSide t;
+                if (av.OwnerClientId == NetworkManager.ServerClientId)
+                {
+                    t = hostSide;
+                }
+                else
+                {
+                    t = swatCount <= hostileCount ? TeamSide.Swat : TeamSide.Hostile;
+                }
+                if (t == TeamSide.Hostile) hostileCount++;
+                else swatCount++;
+                av.NetTeam.Value = (int)t;
+                av.ApplyAssignedTeamOwnerRpc((int)t);
+            }
+        }
+
         [Rpc(SendTo.Owner)]
         private void ApplyAssignedTeamOwnerRpc(int teamInt)
         {
-            if (GameLoop.Instance != null && GameLoop.Instance.Player != null)
-                GameLoop.Instance.Player.ConfigureForMatch((TeamSide)teamInt);
+            TeamSide assigned = (TeamSide)teamInt;
+            if (NetworkSessionService.Instance != null)
+                NetworkSessionService.Instance.OnlinePreferredSide = assigned;
+            if (GameLoop.Instance != null)
+                GameLoop.Instance.ApplyOnlineAssignedTeam(assigned);
         }
 
         private void Update()

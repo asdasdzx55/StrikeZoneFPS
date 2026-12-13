@@ -396,12 +396,47 @@ namespace StrikeZone
             }
         }
 
+        public void ApplyOnlineAssignedTeam(TeamSide assigned)
+        {
+            if (SelectedMode == GameModeType.ZombieSurvival) assigned = TeamSide.Swat;
+            PlayerTeam = assigned;
+            if (State == GameState.Playing && Player != null)
+            {
+                Player.ConfigureForMatch(PlayerTeam);
+                if (PlayerTeam == TeamSide.Hostile)
+                {
+                    var orderedBots = NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.SceneBots.Count > 0
+                        ? NetworkMatchSync.Instance.SceneBots
+                        : SoldierBot.ActiveBots;
+                    for (int i = 0; i < orderedBots.Count; i++)
+                    {
+                        if (orderedBots[i] != null && orderedBots[i].OriginalTeam == TeamSide.Hostile)
+                        {
+                            Player.SwapSpawnWithBot(orderedBots[i]);
+                            break;
+                        }
+                    }
+                }
+                ScoresChanged?.Invoke();
+            }
+        }
+
         public void BeginOnlineMatchFromNetwork(GameModeType mode, int mapIndex, float durationSeconds, int onlineBotCount = -1)
         {
             SelectedMode = mode == GameModeType.ZombieSurvival ? GameModeType.ZombieSurvival : GameModeType.TeamDeathmatch;
             SelectedMapIndex = Mathf.Clamp(mapIndex, 0, MapSceneNames.Length - 1);
-            if (NetworkSessionService.Instance != null)
-                PlayerTeam = SelectedMode == GameModeType.ZombieSurvival ? TeamSide.Swat : NetworkSessionService.Instance.OnlinePreferredSide;
+            if (SelectedMode == GameModeType.ZombieSurvival)
+            {
+                PlayerTeam = TeamSide.Swat;
+            }
+            else if (NetworkPlayerAvatar.LocalAvatar != null)
+            {
+                PlayerTeam = (TeamSide)NetworkPlayerAvatar.LocalAvatar.NetTeam.Value;
+            }
+            else if (NetworkSessionService.Instance != null)
+            {
+                PlayerTeam = NetworkSessionService.Instance.OnlinePreferredSide;
+            }
 
             int botCount = onlineBotCount >= 0
                 ? Mathf.Clamp(onlineBotCount, 0, 10)

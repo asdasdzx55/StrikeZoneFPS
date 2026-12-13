@@ -1714,7 +1714,15 @@ namespace StrikeZone
             if (_onlineJoinCodeDisplayText != null)
                 _onlineJoinCodeDisplayText.text = string.IsNullOrEmpty(code) ? "CODE: ------" : $"CODE: {code}";
             if (_onlineStatusText != null && svc != null)
-                _onlineStatusText.text = svc.StatusMessage;
+            {
+                GameModeType activeMode = svc.IsInRoom && NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.IsSpawned
+                    ? (GameModeType)NetworkMatchSync.Instance.NetMode.Value
+                    : _onlineMode;
+                string ruleHint = activeMode == GameModeType.ZombieSurvival
+                    ? "CO-OP: ALL PLAYERS TOGETHER vs ZOMBIES"
+                    : "PvP: PLAYERS AUTO-SPLIT (SWAT vs HOSTILE)";
+                _onlineStatusText.text = svc.IsInRoom ? $"{svc.StatusMessage}  |  {ruleHint}" : ruleHint;
+            }
 
             if (_onlineCreateBtn != null) _onlineCreateBtn.interactable = !busy && !inRoom;
             if (_onlineJoinBtn != null) _onlineJoinBtn.interactable = !busy && !inRoom;
