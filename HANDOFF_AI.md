@@ -161,14 +161,14 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v22)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v23)
 
-- **التحقق البصري وتشغيل الكمبيوتر (`v22 Realism Upgrade`):** تم تصوير وفحص جميع الأسلحة والمراحل (`MegaOutpost`, `DesertOutpost`) داخل نسخة `Win64` حية مع `NearClip=0.020` و`EnvRealism=True` و`Vol=True` وبدون أي استثناءات (`PLAYER_EXIT=0`):
-  - **إصلاح URP للكمبيوتر (`UniversalRenderPipelineGlobalSettings.asset`, `PC_RPAsset.asset`):** تفعيل وضع التوافق `m_EnableRenderCompatibilityMode: 1` وإغلاق ظلال الإضافات الإضافية `m_AdditionalLightShadowsSupported: 0` مما قضى تماماً على أخطاء `PostProcessPass.RenderPostProcessingRenderGraph` و`AdditionalLightsShadowCasterPass`.
-  - **تعديلات واقعية الأسلحة (`WeaponArsenal.cs`, `WeaponData.cs`, `ProceduralPbrTextures.cs`, `ProceduralMeshFactory.cs`):** إكساء PBR مولّد إجرائياً (`WalnutWood`, `GunMetal`, `PolymerGrip`, `BrushedGold`) مع مجسمات مشطوفة/منحنية (مخزن موزة منحني، قوس هولو، خرزة ليلية وحلقة شبح)، فتح شق التصويب الخلفي لـ `AK-47` (`AK_RearEarL/R`)، تثبيت جميع الإضافات على محور `Rifle_HK416` (`Z = -0.0028f`)، وضبط `eyeReliefZ` لمنع تداخل الأخمص مع الكاميرا أثناء `ADS`.
-  - **بيئة حية بدون مكعبات (`EnvironmentRealismEnhancer.cs`, `SceneVisualEnhancer.cs`, `VfxPool.cs`):** إكساء الأسفلت والخرسانة والرمال الناعمة، أسقف هناجر مقوسة (`Quonset`)، جبال أفق 360°، صهاريج وقود، أبراج رادار دوّارة بإشارات نبضية، سحب متحركة، ودخان خفيف عند إطلاق النار.
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=542862008`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1707180329`, حجم ملف الـ APK: `236,516,569` bytes).
+- **تحديث التصويب المفتوح وتفريق أشكال الأسلحة (`v23 Optics & Weapon Identity`):** تم التحقق بصرياً من جميع الأسلحة (`AK-47`, `HK416`, `Spectre SMG`, `M870 Shotgun`, `Phantom AWP`, `M1911`, `Golden Desert Eagle`) في وضعي Hipfire وADS أمام أعداء أحياء داخل نسخة `Win64` مع `PLAYER_EXIT=0` وبدون أي استثناءات:
+  - **تصويب غير السنايبر (`WeaponArsenal.cs`, `WeaponData.cs`, `TacticalHUD.cs`):** استبدال تقريب الكاميرا داخل جسم السلاح بوضعية كتف نظيفة أسفل يمين الشاشة (`ComputeExactAdsOffset`) مع تكبير أوضح للأهداف (`zoomFov` `34°/36°/40°/46°` + دقة `adsSpreadMult`) وشبكة تصويب ريفليكس مفتوحة بزوايا كهرمانية ونقطة مركز واضحة (`_adsCenterDot`) دون حجب العدو، مع الإبقاء على منظار القنص الدائري الكامل للـ `AWP` كما هو.
+  - **مجسمات وتأطير أسلحة متميزة (`WeaponArsenal.cs`):** ضبط تأطير اليد الأولى للسلاح الأساسي، إخفاء جسم `Rifle_HK416` عن `AK-47 Vanguard` و`Phantom AWP` ليظهر كل سلاح بهيكله المخصص (خشب الجوز والترباس المتحرك لـ `AK-47`، وهيكل الأخضر العسكري والمنظار لـ `AWP`، ولون التيتانيوم لـ `Spectre SMG`، وبندقية الخرطوش بالخشب المضلع وخرزة النحاس، وتثبيت سكة `Desert Eagle` ونقطة `M1911` دون أي قطع عائمة).
+  - **إصلاح URP لتبديل المنصة (`BatchApkBuilder.cs`, `PC_Renderer.asset`):** فرض `EditorUserBuildSettings.SwitchActiveBuildTarget` قبل `BuildPipeline.BuildPlayer` في `BuildWin64()` و`BuildApk()` لضمان تضمين `PC_RPAsset` بعد بناء أندرويد، وتعطيل `m_UseNativeRenderPass: 0` لمنع أخطاء Native Render Pass.
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=542863544`, مع `1 URP assets included in build - PC_RPAsset`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1713198040`, مع `1 URP assets included in build - Mobile_RPAsset`, حجم ملف الـ APK: `239,216,335` bytes).
 - **Google Drive Sync:** يتم التحديث في مكانه بنفس الرابط لـ ID `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q`.
 
 ---
@@ -181,6 +181,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v22 — تطوير الواقعية، الإكساء والمجسمات الإجرائية، وإصلاح URP + اللعب أونلاين) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v23 — تحسين التصويب المفتوح غير السنايبر، تمييز مجسمات الأسلحة، وإصلاح تبديل هدف URP + اللعب أونلاين) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

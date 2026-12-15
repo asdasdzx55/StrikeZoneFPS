@@ -11,6 +11,8 @@ namespace StrikeZone
     {
         public static void BuildApk()
         {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
             ApplyGameIcons();
             Environment.SetEnvironmentVariable("JAVA_TOOL_OPTIONS", "-Dfile.encoding=UTF-8 -Duser.language=en -Duser.country=US");
             string userSdk = Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\Android\Sdk");
@@ -56,6 +58,8 @@ namespace StrikeZone
 
         public static void BuildWin64()
         {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64)
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
             ApplyGameIcons();
             string outPath = "Build/StrikeZoneFPS.exe";
             Directory.CreateDirectory("Build");

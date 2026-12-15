@@ -524,7 +524,7 @@ namespace StrikeZone
                         if (WeaponArsenal.CastBulletRay(mainCam.transform.position, mainCam.transform.forward, 120f, player.Team, player.transform, true, 0.12f, out _, out Hitbox ahb) && ahb != null)
                             targetLocked = true;
                     }
-                    float prongAlpha = Mathf.Lerp(1f, 0.12f, player.ScopeBlend);
+                    float prongAlpha = Mathf.Lerp(1f, 0.65f, player.ScopeBlend);
                     Color xCol = targetLocked ? Palette.DangerRed : Palette.HealthGreen;
                     xCol.a = prongAlpha;
                     for (int c = 0; c < _crosshairImgs.Length; c++)
@@ -2373,6 +2373,18 @@ namespace StrikeZone
 
             var adsDot = CreateSpriteImg(xrt, "AdsRedDot", LoadTouchSprite("KnobCircle"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f), Palette.DangerRed);
             adsDot.raycastTarget = false;
+            Color reflexCol = new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0.72f);
+            float brDist = 46f;
+            float brLen = 14f;
+            Vector2[] brSigns = { new Vector2(-1f, 1f), new Vector2(1f, 1f), new Vector2(-1f, -1f), new Vector2(1f, -1f) };
+            for (int b = 0; b < brSigns.Length; b++)
+            {
+                Vector2 s = brSigns[b];
+                var h = CreatePanel(adsDot.rectTransform, $"ReflexH_{b}", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(s.x * (brDist - brLen * 0.5f), s.y * brDist), new Vector2(brLen, 2f), reflexCol);
+                var v = CreatePanel(adsDot.rectTransform, $"ReflexV_{b}", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(s.x * brDist, s.y * (brDist - brLen * 0.5f)), new Vector2(2f, brLen), reflexCol);
+                h.raycastTarget = false;
+                v.raycastTarget = false;
+            }
             _adsCenterDot = adsDot.gameObject;
             _adsCenterDot.SetActive(false);
 
