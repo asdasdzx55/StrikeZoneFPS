@@ -161,14 +161,17 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v24)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v25)
 
-- **إصلاح مزامنة الخروج والفصل في الأونلاين (`v24 Online Disconnect Sync`):** تم فحص وحل أسباب بقاء اللاعب على الهاتف الآخر بعد خروجه، مع التحقق في اختبار حي بين عمليتين (`Host` + `Client`, `HOST_EXIT=0`, `CLIENT_EXIT=0`, `waitSec=0.14`):
-  - **تقليص مهلة الانقطاع وتزامن الخروج الفوري (`NetworkSessionService.cs`, `StrikeZoneNetworkRoot.prefab`):** خفض `DisconnectTimeoutMS` من `45000` مللي ثانية إلى `5000` (`HeartbeatTimeoutMS = 1000`)؛ تقديم `NetworkManager.Singleton.Shutdown()` متزامناً قبل أي `await` في `LeaveRoomAsync()` وقبل إعادة تحميل المشهد في `ReturnToTitle()`؛ إضافة `OnApplicationQuit()` للإغلاق الفوري؛ وإصلاح فحص `sess.IsHost` حتى يستدعي العميل `LeaveAsync()` بدلاً من `DeleteAsync()`.
-  - **مزامنة الـ Session والـ Lobby ومنع الشبح (`NetworkSessionService.cs`, `NetworkPlayerAvatar.cs`, `NetworkMatchSync.cs`, `GameLoop.cs`):** ربط `OwnerClientId` بمعرّف `PlayerId` لإزالة اللاعب المنفصل فوراً عبر `HostSession.RemovePlayerAsync` وطرد المنفصل من `OnSessionPlayerLeft` عبر `DisconnectClient`؛ إضافة `OnTransportFailure` و`OnSessionDeleted` لإرجاع العميل للواجهة الرئيسية فور خروج الهوست؛ تنظيف فوري للأفاتار (`ForceDespawnClientOnServer`, `CleanupAllOnLocalShutdown`, `OnDestroy`) وبث إشعار خروج اللاعب في المباراة (`NotifyPlayerLeftRpc`).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=542867640`, مع `1 URP assets included in build - PC_RPAsset`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1713469446`, مع `1 URP assets included in build - Mobile_RPAsset`, حجم ملف الـ APK: `239,223,582` bytes).
-- **Google Drive Sync:** معرّف الملف `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q`.
+- **تحديث `v25` — نظام عدد اللاعبين والمهمات الحركية (`BombDefusal` + `TacticalStronghold` + `3 Stances` + `Rally`):**
+  - **تحديد عدد اللاعبين والبوتات خارج القصة (`GameLoop.cs`, `TacticalHUD.cs`, `NetworkSessionService.cs`):** إضافة أزرار اختيار حجم الفريق (`1v1` إلى `5v5`) في القتال الفريقي وزرع القنبلة، واختيار عدد الحلفاء (`0..3` بوتات SWAT) وعدد الزومبي (`4..12`) في وضع الزومبي (أوفلاين وأونلاين)، مع توزيع تكتيكي مدروس في الممرات ومحيط الساحة.
+  - **طور القنبلة التفاعلي (`BombObjectiveController.cs`, `SoldierBot.cs`, `NetworkMatchSync.cs`):** منطقة زرع C4 مركزية (`[E]` أو زر لمس) تُمكّن فريق Hostile من الزرع (`3.0s` للاعب / `3.4s` للبوت، مؤقت تفجير `40s`) وفريق الشرطة (`SWAT`) من الفك (`3.5s` للاعب / `4.2s` للبوت)، مع قدرة بوتات الشرطة على التوجه للمنتصف وفك القنبلة فعلياً، وتوحيد أسماء البوتات (`ResolveTeamCallsign`) حسب فريقها.
+  - **زر النداء التكتيكي (`TriggerTeamRally` / `[Q]` / زر `HELP! ALLY`):** تنبيه فوري لكل الزملاء عبر الرادار والشبكة والصوت، وتحفيز البوتات الحليفة للتحرك فوراً لمساندة موقعك في الأوضاع غير القصصية شاملةً وضع الزومبي.
+  - **خريطة المعقل التكتيكي الجديدة (`TacticalStronghold.unity` / `TacticalStrongholdBuilder.cs`, `PlayerFPSController.cs`, `MobileTouchInput.cs`):** برجا قناصة قابلان للتسلق عبر منحدرات بزاوية `21.25°` إلى ارتفاع `4.2m`، و6 مركبات SUV مدرعة، و8 دروع باليستية ثقيلة، ونفقا زحف إلزامي (`1.02m`) ومخبآ انحناء (`1.48m`) مع نظام حركة ثلاثي الوضعيات (`Stand 1.85m / Crouch 1.08m / Crawl 0.58m`) وزر `[Z]` على الكمبيوتر ودورة الوضعية على الهاتف.
+- **نتائج الفحص التلقائي (`VerifyGameplayV25`, Win64 Standalone):** `PASS=22 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, شاملاً تسلق البرج `y=4.16`, منع الوقوف أمام نفق الزحف ونجاح العبور زحفاً `z=5.82`, منع الوقوف ودخول مخبأ الانحناء، تطابق فرق `3v3`, استجابة البوت للنداء، زرع القنبلة في `3.00s` وفكها فعلياً بواسطة بوت `SWAT-DELTA` في `6.33s`, وضبط حلفاء الزومبي `2` مقابل `6` زومبي).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=544068636`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1717175223`, حجم ملف الـ APK: `239,989,200` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v25`.
 
 ---
 
@@ -180,6 +183,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v24 — علاج مزامنة الخروج والفصل في الأونلاين + تحسين التصويب المفتوح غير السنايبر وتمييز الأسلحة) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v25 — نظام تحديد عدد اللاعبين/الحلفاء، طور زرع/فك القنبلة مع ذكاء بوتات الشرطة، زر النداء `[Q]`/اللمس، نظام الزحف الثلاثي، وخريطة `TacticalStronghold` + نشر GitHub Releases) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

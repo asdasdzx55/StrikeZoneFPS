@@ -44,6 +44,11 @@ namespace StrikeZone
         public readonly NetworkVariable<int> NetWonFlag = new NetworkVariable<int>(-1);      // 0=SwatWin, 1=HostileWin, 2=CoopWin
         public readonly NetworkVariable<float> NetMatchTime = new NetworkVariable<float>(180f);
         public readonly NetworkVariable<int> NetBotCount = new NetworkVariable<int>(0);
+        public readonly NetworkVariable<int> NetZombieAllies = new NetworkVariable<int>(0);
+        public readonly NetworkVariable<int> NetBombState = new NetworkVariable<int>(0);
+        public readonly NetworkVariable<float> NetBombTimer = new NetworkVariable<float>(40f);
+        public readonly NetworkVariable<float> NetBombProgress = new NetworkVariable<float>(0f);
+        public readonly NetworkVariable<int> NetBombActionType = new NetworkVariable<int>(0);
         public readonly NetworkVariable<int> NetProbeCounter = new NetworkVariable<int>(0);
 
         public IReadOnlyList<SoldierBot> SceneBots => _sceneBotsOrdered;
@@ -67,7 +72,7 @@ namespace StrikeZone
             NetMatchPhase.OnValueChanged += OnPhaseChanged;
 
             if (!IsServer && NetMatchPhase.Value == 1 && GameLoop.Instance != null && GameLoop.Instance.State == GameState.Title)
-                GameLoop.Instance.BeginOnlineMatchFromNetwork((GameModeType)NetMode.Value, NetMapIndex.Value, NetMatchTime.Value, NetBotCount.Value);
+                GameLoop.Instance.BeginOnlineMatchFromNetwork((GameModeType)NetMode.Value, NetMapIndex.Value, NetMatchTime.Value, NetBotCount.Value, null, -1, NetZombieAllies.Value);
         }
 
         public override void OnNetworkDespawn()
@@ -81,20 +86,22 @@ namespace StrikeZone
             if (Instance == this) Instance = null;
         }
 
-        public void ConfigureRoomOnServer(int modeInt, int mapIdx, float durationSec, int botCount = 0)
+        public void ConfigureRoomOnServer(int modeInt, int mapIdx, float durationSec, int botCount = 0, int zombieAllies = 0)
         {
             if (!IsServer) return;
             NetMode.Value = modeInt;
             NetMapIndex.Value = mapIdx;
             NetMatchTime.Value = durationSec;
-            NetBotCount.Value = Mathf.Clamp(botCount, 0, 10);
+            NetBotCount.Value = Mathf.Clamp(botCount, 0, 12);
+            NetZombieAllies.Value = Mathf.Clamp(zombieAllies, 0, 3);
             NetMatchPhase.Value = 0;
         }
 
-        public void BeginOnlineMatchOnServer(int modeInt, int mapIdx, float durationSec, int botCount = 0)
+        public void BeginOnlineMatchOnServer(int modeInt, int mapIdx, float durationSec, int botCount = 0, int zombieAllies = 0)
         {
             if (!IsServer) return;
-            int clampedBots = Mathf.Clamp(botCount, 0, 10);
+            int clampedBots = Mathf.Clamp(botCount, 0, 12);
+            int clampedAllies = Mathf.Clamp(zombieAllies, 0, 3);
             NetMode.Value = modeInt;
             NetMapIndex.Value = mapIdx;
             NetSwatScore.Value = 0;
@@ -102,35 +109,43 @@ namespace StrikeZone
             NetZombieKills.Value = 0;
             NetZombieWave.Value = 1;
             NetWonFlag.Value = -1;
+            NetBombState.Value = 0;
+            NetBombTimer.Value = BombObjectiveController.FuseDuration;
+            NetBombProgress.Value = 0f;
+            NetBombActionType.Value = 0;
             NetMatchTime.Value = durationSec;
             NetBotCount.Value = clampedBots;
+            NetZombieAllies.Value = clampedAllies;
             NetworkPlayerAvatar.RebalanceAllAvatarsForModeOnServer((GameModeType)modeInt);
             NetMatchPhase.Value = 1;
 
             BuildAvatarAssignmentArrays(out ulong[] clientIds, out int[] teams, out int[] slots);
             TeamSide hostTeam = ResolveAssignmentForClient(NetworkManager.ServerClientId, clientIds, teams, slots, out int hostSlot);
 
-            EnsureDeterministicOnlineBotPool(clampedBots);
-            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec, clampedBots, hostTeam, hostSlot);
-            NotifyClientStartMatchRpc(modeInt, mapIdx, durationSec, clampedBots, clientIds, teams, slots);
+            int totalNeed = modeInt == (int)GameModeType.ZombieSurvival ? (clampedBots + clampedAllies) : clampedBots;
+            EnsureDeterministicOnlineBotPool(totalNeed);
+            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec, clampedBots, hostTeam, hostSlot, clampedAllies);
+            NotifyClientStartMatchRpc(modeInt, mapIdx, durationSec, clampedBots, clampedAllies, clientIds, teams, slots);
         }
 
         public void SyncLateJoinerFromServer()
         {
             if (!IsServer) return;
             BuildAvatarAssignmentArrays(out ulong[] clientIds, out int[] teams, out int[] slots);
-            NotifyClientStartMatchRpc(NetMode.Value, NetMapIndex.Value, NetMatchTime.Value, NetBotCount.Value, clientIds, teams, slots);
+            NotifyClientStartMatchRpc(NetMode.Value, NetMapIndex.Value, NetMatchTime.Value, NetBotCount.Value, NetZombieAllies.Value, clientIds, teams, slots);
         }
 
         [Rpc(SendTo.ClientsAndHost)]
-        public void NotifyClientStartMatchRpc(int modeInt, int mapIdx, float durationSec, int botCount, ulong[] clientIds, int[] teams, int[] slots)
+        public void NotifyClientStartMatchRpc(int modeInt, int mapIdx, float durationSec, int botCount, int zombieAllies, ulong[] clientIds, int[] teams, int[] slots)
         {
             if (IsServer) return; // Host already started match locally
-            int clampedBots = Mathf.Clamp(botCount, 0, 10);
+            int clampedBots = Mathf.Clamp(botCount, 0, 12);
+            int clampedAllies = Mathf.Clamp(zombieAllies, 0, 3);
             ulong localId = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : ulong.MaxValue;
             TeamSide assignedTeam = ResolveAssignmentForClient(localId, clientIds, teams, slots, out int assignedSlot);
-            EnsureDeterministicOnlineBotPool(clampedBots);
-            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec, clampedBots, assignedTeam, assignedSlot);
+            int totalNeed = modeInt == (int)GameModeType.ZombieSurvival ? (clampedBots + clampedAllies) : clampedBots;
+            EnsureDeterministicOnlineBotPool(totalNeed);
+            GameLoop.Instance?.BeginOnlineMatchFromNetwork((GameModeType)modeInt, mapIdx, durationSec, clampedBots, assignedTeam, assignedSlot, clampedAllies);
         }
 
         private static void BuildAvatarAssignmentArrays(out ulong[] clientIds, out int[] teams, out int[] slots)
@@ -174,7 +189,7 @@ namespace StrikeZone
         public void EnsureDeterministicOnlineBotPool(int requiredCount)
         {
             RebuildDeterministicBotIndex();
-            int target = Mathf.Clamp(requiredCount, 0, 10);
+            int target = Mathf.Clamp(requiredCount, 0, 16);
             int baseCount = _sceneBotsOrdered.Count;
             if (target <= baseCount || baseCount == 0) return;
 
@@ -189,7 +204,7 @@ namespace StrikeZone
                 if (cloneBot != null)
                 {
                     int tier = i - baseCount + 1;
-                    Vector3 offset = template.transform.right * ((tier % 2 == 0 ? 1f : -1f) * (1.6f + tier * 0.45f));
+                    Vector3 offset = template.transform.right * ((tier % 2 == 0 ? 1f : -1f) * (1.8f + tier * 0.55f));
                     Vector3 targetPos = template.SpawnPos + offset;
                     if (NavMesh.SamplePosition(targetPos, out NavMeshHit hit, 5f, NavMesh.AllAreas))
                         cloneBot.SetSpawnPoint(hit.position, template.SpawnRot);
@@ -237,7 +252,7 @@ namespace StrikeZone
 
         private void BroadcastActiveBotsSnapshot()
         {
-            if (NetBotCount.Value <= 0) return;
+            if (NetBotCount.Value <= 0 && NetZombieAllies.Value <= 0) return;
             if (_sceneBotsOrdered.Count == 0) RebuildDeterministicBotIndex();
             int count = Mathf.Min(_sceneBotsOrdered.Count, 16);
             if (count <= 0) return;
@@ -354,6 +369,55 @@ namespace StrikeZone
             GameLoop.Instance?.ReceiveNetworkPlayerLeft(playerName.ToString());
         }
 
+        public bool HasActiveOnlinePlanterInRange(Vector3 sitePos, float radius)
+        {
+            return HasOnlineAvatarHoldingObjective(TeamSide.Hostile, sitePos, radius);
+        }
+
+        public bool HasActiveOnlineDefuserInRange(Vector3 sitePos, float radius)
+        {
+            return HasOnlineAvatarHoldingObjective(TeamSide.Swat, sitePos, radius);
+        }
+
+        private static bool HasOnlineAvatarHoldingObjective(TeamSide reqTeam, Vector3 sitePos, float radius)
+        {
+            var avatars = NetworkPlayerAvatar.ActiveAvatars;
+            for (int i = 0; i < avatars.Count; i++)
+            {
+                NetworkPlayerAvatar av = avatars[i];
+                if (av == null || av.IsOwner || av.NetIsDead.Value) continue;
+                if ((TeamSide)av.NetTeam.Value != reqTeam || !av.NetHoldingObjective.Value) continue;
+                float d = Vector3.Distance(new Vector3(av.transform.position.x, 0f, av.transform.position.z), new Vector3(sitePos.x, 0f, sitePos.z));
+                if (d <= radius) return true;
+            }
+            return false;
+        }
+
+        public void NotifyBombEventOnServer(int evtCode)
+        {
+            if (!IsServer) return;
+            BroadcastBombEventRpc(evtCode);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void BroadcastBombEventRpc(int evtCode)
+        {
+            if (evtCode == 1)
+                GameLoop.Instance?.NotifyPickup("BOMB HAS BEEN PLANTED! (40s TO DETONATION)", Palette.DangerRed);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void SendTeamAlertServerRpc(Vector3 worldPos, int senderTeamInt, FixedString32Bytes callerName)
+        {
+            ReceiveTeamAlertClientRpc(worldPos, senderTeamInt, callerName);
+        }
+
+        [Rpc(SendTo.ClientsAndHost)]
+        private void ReceiveTeamAlertClientRpc(Vector3 worldPos, int senderTeamInt, FixedString32Bytes callerName)
+        {
+            GameLoop.Instance?.ReceiveNetworkTeamAlert((TeamSide)senderTeamInt, worldPos, callerName.ToString());
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         public void IncrementProbeCounterRpc(int delta)
         {
@@ -375,7 +439,7 @@ namespace StrikeZone
             if (GameLoop.Instance == null) return;
             if (!IsServer && nextPhase == 1 && GameLoop.Instance.State == GameState.Title)
             {
-                GameLoop.Instance.BeginOnlineMatchFromNetwork((GameModeType)NetMode.Value, NetMapIndex.Value, NetMatchTime.Value, NetBotCount.Value);
+                GameLoop.Instance.BeginOnlineMatchFromNetwork((GameModeType)NetMode.Value, NetMapIndex.Value, NetMatchTime.Value, NetBotCount.Value, null, -1, NetZombieAllies.Value);
             }
             else if (nextPhase == 2 && GameLoop.Instance.State == GameState.Playing)
             {

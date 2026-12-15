@@ -86,6 +86,8 @@ namespace StrikeZone
         private Transform _botRifleMount;
         private SoldierWeaponIK _weaponIk;
         private float _nextZombieGroanTime;
+        private Vector3 _rallyDestination;
+        private float _rallyUntil;
         private static readonly int AttackParam = Animator.StringToHash("Attack");
         private static readonly int DeadParam = Animator.StringToHash("Dead");
         private readonly Dictionary<Renderer, Material[]> _origMats = new Dictionary<Renderer, Material[]>();
@@ -193,6 +195,7 @@ namespace StrikeZone
         public void ApplyMatchRole(TeamSide assignedTeam, bool zombie, int wave, bool isBoss = false, bool isHorrorTitan = false)
         {
             team = assignedTeam;
+            _rallyUntil = 0f;
             _isZombie = zombie;
             _isBossZombie = zombie && (isBoss || isHorrorTitan);
             _isHorrorTitan = zombie && isHorrorTitan;
@@ -315,7 +318,7 @@ namespace StrikeZone
             }
             else
             {
-                botName = string.IsNullOrEmpty(_originalName) ? "BOT" : _originalName;
+                botName = ResolveTeamCallsign(assignedTeam);
                 maxHealth = Mathf.RoundToInt(100 * hpMult);
                 Health = maxHealth;
                 detectRange = 45f * detMult;
@@ -332,6 +335,22 @@ namespace StrikeZone
 
             _healthBar?.SetTeamColor(team, _isBossZombie);
             _healthBar?.SetHealthRatio(1f, !HoldInStandby);
+        }
+
+        private string ResolveTeamCallsign(TeamSide assignedTeam)
+        {
+            string raw = _originalName ?? "";
+            if (assignedTeam == TeamSide.Swat)
+            {
+                if (raw.StartsWith("SWAT", StringComparison.OrdinalIgnoreCase))
+                    return raw;
+                string[] swatPool = { "SWAT-RECON", "SWAT-DELTA", "SWAT-ECHO", "SWAT-FALCON", "SWAT-SHIELD" };
+                return swatPool[Mathf.Abs(GetInstanceID()) % swatPool.Length];
+            }
+            if (raw.StartsWith("HOSTILE", StringComparison.OrdinalIgnoreCase))
+                return raw;
+            string[] hostPool = { "HOSTILE-ALPHA", "HOSTILE-VIPER", "HOSTILE-RAIDER", "HOSTILE-COBRA", "HOSTILE-GHOST" };
+            return hostPool[Mathf.Abs(GetInstanceID()) % hostPool.Length];
         }
 
         private bool EnsureZombieVisual(bool boss, bool horrorTitan)
@@ -572,6 +591,13 @@ namespace StrikeZone
                 AudioManager.Instance?.PlayZombieGroan(transform.position, _isBossZombie);
             }
 
+            if (HandleBombAndRallyMovement())
+            {
+                if (_animator != null && _animator.enabled && _agent.isOnNavMesh)
+                    _animator.SetFloat(SpeedParam, _agent.velocity.magnitude, 0.12f, Time.deltaTime);
+                return;
+            }
+
             if (_currentTarget != null)
             {
                 Vector3 toTarget = _currentTarget.position - transform.position;
@@ -626,8 +652,100 @@ namespace StrikeZone
                 _activeZombieAnim.SetFloat(SpeedParam, _agent.velocity.magnitude, 0.10f, Time.deltaTime);
         }
 
+        public void ReceiveAllySupportCall(Vector3 rallyPos, int allySlotIndex)
+        {
+            if (IsDead || _isZombie || HoldInStandby) return;
+            float angle = (allySlotIndex * 110f + 25f) * Mathf.Deg2Rad;
+            float radius = 2.9f + (allySlotIndex % 3) * 0.9f;
+            Vector3 desired = rallyPos + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+            if (NavMesh.SamplePosition(desired, out NavMeshHit hit, 6f, NavMesh.AllAreas))
+                _rallyDestination = hit.position;
+            else if (NavMesh.SamplePosition(rallyPos, out NavMeshHit fb, 6f, NavMesh.AllAreas))
+                _rallyDestination = fb.position;
+            else
+                _rallyDestination = rallyPos;
+
+            _rallyUntil = Time.time + 12f;
+        }
+
+        private bool HandleBombAndRallyMovement()
+        {
+            if (_isZombie || _agent == null || !_agent.isOnNavMesh) return false;
+
+            // 1. Bomb Defusal Priority AI (Planting / Defusing / Center Defense)
+            if (GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.BombDefusal && BombObjectiveController.Instance != null)
+            {
+                BombObjectiveController bomb = BombObjectiveController.Instance;
+                bool defuser = bomb.IsBotAssignedDefuser(this);
+                bool carrier = bomb.IsPlayerAssignedObjectiveCarrier(this);
+                if (defuser || carrier)
+                {
+                    Vector3 site = bomb.SitePosition;
+                    float distSite = Vector3.Distance(new Vector3(transform.position.x, 0f, transform.position.z), new Vector3(site.x, 0f, site.z));
+                    if (distSite <= 3.1f)
+                    {
+                        _agent.ResetPath();
+                        _agent.isStopped = true;
+                        Vector3 look = site - transform.position;
+                        look.y = 0f;
+                        if (look.sqrMagnitude > 0.05f)
+                            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), Time.deltaTime * 8f);
+
+                        // Report bomb plant or defuse channel to BombObjectiveController!
+                        bomb.ReportBotChanneling(this, isDefuse: defuser);
+                        // Defending self only if enemy is right in melee range (< 6.5m)
+                        if (_currentTarget != null && Vector3.Distance(transform.position, _currentTarget.position) < 6.5f && Time.time >= _nextFireTime && Time.time >= _reactionWaitUntil)
+                            FireBurst(_currentTarget);
+                        return true;
+                    }
+
+                    _agent.speed = _baseSpeed * (defuser ? 1.18f : 1.08f);
+                    if (NavMesh.SamplePosition(site, out NavMeshHit nh, 4f, NavMesh.AllAreas))
+                        _agent.SetDestination(nh.position);
+                    else
+                        _agent.SetDestination(site);
+
+                    if (_currentTarget != null && Time.time >= _nextFireTime && Time.time >= _reactionWaitUntil && Vector3.Distance(transform.position, _currentTarget.position) <= engageRange)
+                        FireBurst(_currentTarget);
+                    return true;
+                }
+            }
+
+            // 2. Allied Support Rally Call ("Follow / Help Me" button)
+            if (Time.time < _rallyUntil)
+            {
+                float distToRally = Vector3.Distance(transform.position, _rallyDestination);
+                if (distToRally > 3.0f)
+                {
+                    _agent.speed = _baseSpeed * 1.18f;
+                    _agent.SetDestination(_rallyDestination);
+                    if (_currentTarget != null && Time.time >= _nextFireTime && Time.time >= _reactionWaitUntil && Vector3.Distance(transform.position, _currentTarget.position) <= engageRange)
+                    {
+                        Vector3 flatDir = _currentTarget.position - transform.position;
+                        flatDir.y = 0f;
+                        if (flatDir.sqrMagnitude > 0.01f)
+                            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(flatDir), Time.deltaTime * 8f);
+                        FireBurst(_currentTarget);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private void MoveToNextWaypoint()
         {
+            if (GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.BombDefusal && BombObjectiveController.Instance != null && _agent.isOnNavMesh)
+            {
+                Vector3 center = BombObjectiveController.Instance.SitePosition;
+                Vector2 ring = UnityEngine.Random.insideUnitCircle.normalized * UnityEngine.Random.Range(4.5f, 12.5f);
+                Vector3 tacticalPos = center + new Vector3(ring.x, 0f, ring.y);
+                if (NavMesh.SamplePosition(tacticalPos, out NavMeshHit nh, 6f, NavMesh.AllAreas))
+                {
+                    _agent.SetDestination(nh.position);
+                    return;
+                }
+            }
             if (patrolWaypoints == null || patrolWaypoints.Length == 0 || !_agent.isOnNavMesh) return;
             Transform wp = patrolWaypoints[_waypointIndex % patrolWaypoints.Length];
             _waypointIndex = (_waypointIndex + 1) % patrolWaypoints.Length;
@@ -907,6 +1025,7 @@ namespace StrikeZone
         {
             IsDead = false;
             _titanEnraged = false;
+            _rallyUntil = 0f;
             if (_isZombie && GameLoop.Instance != null)
             {
                 int w = GameLoop.Instance.ZombieWave;

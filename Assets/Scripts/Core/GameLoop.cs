@@ -24,7 +24,8 @@ namespace StrikeZone
     {
         TeamDeathmatch,
         ZombieSurvival,
-        StoryCampaign
+        StoryCampaign,
+        BombDefusal
     }
 
     public enum DifficultyLevel
@@ -67,11 +68,20 @@ namespace StrikeZone
         public int SelectedStoryEpisode { get; private set; }
         public int UnlockedStoryEpisode { get; private set; }
         public bool JustUnlockedNextEpisode { get; private set; }
+        public int SelectedPlayersPerTeam { get; private set; } = 4; // 1..5 per team (1v1 .. 5v5)
+        public int SelectedZombieAllies { get; private set; } = 1;   // 0..3 allied bots in Zombie Survival
+        public int SelectedZombieEnemies { get; private set; } = 7;  // 4..12 zombies in Zombie Survival
         public int ZombieWave { get; private set; } = 1;
         public int ZombieKills { get; private set; }
         public int ZombieScore { get; private set; }
 
-        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore" };
+        public Vector3 ActiveRallyPos { get; private set; }
+        public float ActiveRallyUntil { get; private set; }
+        public bool HasActiveRally => Time.time < ActiveRallyUntil;
+        private float _lastRallyCallTime = -10f;
+        public bool CanTriggerRally => State == GameState.Playing && Player != null && !Player.IsDead && SelectedMode != GameModeType.StoryCampaign && Time.time - _lastRallyCallTime >= 3.5f;
+
+        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold" };
 
         public const int MaxRevivesPerMatch = 3;
         public const int PointsPerKill = 150;
@@ -148,6 +158,9 @@ namespace StrikeZone
             PlayerTeam = savedTeam == (int)TeamSide.Hostile ? TeamSide.Hostile : TeamSide.Swat;
             SelectedDurationSeconds = PlayerPrefs.GetFloat("StrikeZone_Duration", matchDurationSeconds);
             SelectedMapIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Map", 0), 0, MapSceneNames.Length - 1);
+            SelectedPlayersPerTeam = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_TeamSize", 4), 1, 5);
+            SelectedZombieAllies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieAllies", 1), 0, 3);
+            SelectedZombieEnemies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieEnemies", 7), 4, 12);
             SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 4);
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 1);
             UnlockedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryUnlocked", 0), 0, StoryMissionManager.Episodes.Length - 1);
@@ -268,7 +281,9 @@ namespace StrikeZone
                     (GameModeType)NetworkMatchSync.Instance.NetMode.Value,
                     NetworkMatchSync.Instance.NetMapIndex.Value,
                     NetworkMatchSync.Instance.NetMatchTime.Value,
-                    NetworkMatchSync.Instance.NetBotCount.Value);
+                    NetworkMatchSync.Instance.NetBotCount.Value,
+                    null, -1,
+                    NetworkMatchSync.Instance.NetZombieAllies.Value);
             }
         }
 
@@ -334,6 +349,77 @@ namespace StrikeZone
             LobbyOptionsChanged?.Invoke();
         }
 
+        public void SetSkirmishCounts(int playersPerTeam, int zombieAllies, int zombieEnemies)
+        {
+            SelectedPlayersPerTeam = Mathf.Clamp(playersPerTeam, 1, 5);
+            SelectedZombieAllies = Mathf.Clamp(zombieAllies, 0, 3);
+            SelectedZombieEnemies = Mathf.Clamp(zombieEnemies, 4, 12);
+            PlayerPrefs.SetInt("StrikeZone_TeamSize", SelectedPlayersPerTeam);
+            PlayerPrefs.SetInt("StrikeZone_ZombieAllies", SelectedZombieAllies);
+            PlayerPrefs.SetInt("StrikeZone_ZombieEnemies", SelectedZombieEnemies);
+            LobbyOptionsChanged?.Invoke();
+        }
+
+        public void TriggerTeamRally()
+        {
+            if (State != GameState.Playing || Player == null || Player.IsDead) return;
+            if (Time.time - _lastRallyCallTime < 3.5f) return;
+            _lastRallyCallTime = Time.time;
+
+            Vector3 pos = Player.transform.position;
+            AudioManager.Instance?.PlayTeamAlertPing();
+
+            if (NetworkSessionService.IsOnlineActive && NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.IsSpawned)
+            {
+                string myLabel = NetworkManagerIdLabel();
+                NetworkMatchSync.Instance.SendTeamAlertServerRpc(pos, (int)Player.Team, new Unity.Collections.FixedString32Bytes(myLabel));
+            }
+            else
+            {
+                ApplyLocalTacticalRally(pos, Player.Team, "COMMANDER", true);
+            }
+        }
+
+        private static string NetworkManagerIdLabel()
+        {
+            if (Unity.Netcode.NetworkManager.Singleton != null)
+                return $"P-{Unity.Netcode.NetworkManager.Singleton.LocalClientId + 1}";
+            return "ALLY";
+        }
+
+        public void ReceiveNetworkTeamAlert(TeamSide senderTeam, Vector3 worldPos, string callerName)
+        {
+            if (State != GameState.Playing || Player == null) return;
+            if (!SoldierBot.AreAllied(senderTeam, Player.Team)) return;
+            ApplyLocalTacticalRally(worldPos, senderTeam, callerName, false);
+        }
+
+        private void ApplyLocalTacticalRally(Vector3 worldPos, TeamSide senderTeam, string callerName, bool localTriggered)
+        {
+            ActiveRallyPos = worldPos;
+            ActiveRallyUntil = Time.time + 11f;
+            if (!localTriggered)
+                AudioManager.Instance?.PlayTeamAlertPing();
+
+            int summoned = 0;
+            if (!NetworkSessionService.IsPureClient)
+            {
+                var bots = SoldierBot.ActiveBots;
+                for (int i = 0; i < bots.Count; i++)
+                {
+                    SoldierBot b = bots[i];
+                    if (b == null || b.IsDead || b.HoldInStandby || b.IsZombie) continue;
+                    if (!SoldierBot.AreAllied(b.Team, senderTeam)) continue;
+                    b.ReceiveAllySupportCall(worldPos, summoned++);
+                }
+            }
+
+            string msg = NetworkSessionService.IsOnlineActive
+                ? $"[TEAM ALERT] {callerName} CALLING FOR BACKUP!{(summoned > 0 ? $" ({summoned} BOTS)" : "")}"
+                : (summoned > 0 ? $"SUPPORT CALL SENT — {summoned} ALLIES MOVING TO YOU!" : "RALLY SIGNAL SENT — NO LIVING ALLIED BOTS NEARBY");
+            FloatingBannerRequested?.Invoke(msg, Palette.ArmorBlue);
+        }
+
         public bool IsEpisodeUnlocked(int episodeIndex) => episodeIndex >= 0 && episodeIndex <= UnlockedStoryEpisode;
 
         public void BeginMatchFromLobby()
@@ -341,12 +427,17 @@ namespace StrikeZone
             string targetScene = SelectedMode == GameModeType.StoryCampaign
                 ? StoryMissionManager.GetEpisode(SelectedStoryEpisode).sceneName
                 : MapSceneNames[Mathf.Clamp(SelectedMapIndex, 0, MapSceneNames.Length - 1)];
-            if (SceneManager.GetActiveScene().name != targetScene && Application.CanStreamedLevelBeLoaded(targetScene))
+            if (SceneManager.GetActiveScene().name != targetScene || State != GameState.Title)
             {
-                PlayerPrefs.SetInt("StrikeZone_AutoStart", 1);
-                PlayerPrefs.Save();
-                SceneManager.LoadScene(targetScene);
-                return;
+                if (Application.CanStreamedLevelBeLoaded(targetScene))
+                {
+                    Time.timeScale = 1f;
+                    PlayerPrefs.SetInt("StrikeZone_AutoStart", 1);
+                    PlayerPrefs.Save();
+                    SceneManager.LoadScene(targetScene);
+                    return;
+                }
+                SetState(GameState.Title);
             }
             StartRun();
         }
@@ -363,7 +454,9 @@ namespace StrikeZone
             Player = player;
             if (State == GameState.Playing && NetworkSessionService.IsOnlineActive && Player != null)
             {
-                ConfigureSceneForOnlineMatch(NetworkMatchSync.Instance != null ? NetworkMatchSync.Instance.NetBotCount.Value : 0);
+                int bots = NetworkMatchSync.Instance != null ? NetworkMatchSync.Instance.NetBotCount.Value : 0;
+                int allies = NetworkMatchSync.Instance != null ? NetworkMatchSync.Instance.NetZombieAllies.Value : 0;
+                ConfigureSceneForOnlineMatch(bots, allies);
                 NetworkPlayerAvatar.LocalAvatar?.SyncPositionAndLoadoutImmediate();
                 NetworkPlayerAvatar.RefreshAllRemoteIndicators();
             }
@@ -378,11 +471,19 @@ namespace StrikeZone
                     (GameModeType)NetworkMatchSync.Instance.NetMode.Value,
                     NetworkMatchSync.Instance.NetMapIndex.Value,
                     NetworkMatchSync.Instance.NetMatchTime.Value,
-                    NetworkMatchSync.Instance.NetBotCount.Value);
+                    NetworkMatchSync.Instance.NetBotCount.Value,
+                    null, -1,
+                    NetworkMatchSync.Instance.NetZombieAllies.Value);
                 return;
             }
             if (State != GameState.Playing) return;
             if (NetworkSessionService.IsPureClient) return;
+
+            if (SelectedMode == GameModeType.BombDefusal && BombObjectiveController.Instance != null && BombObjectiveController.Instance.State == BombSiteState.Planted)
+            {
+                // Keep match alive while C4 fuse is burning in center site
+                return;
+            }
 
             MatchTimeRemaining -= Time.deltaTime;
             if (MatchTimeRemaining <= 0f)
@@ -392,6 +493,7 @@ namespace StrikeZone
                 {
                     GameModeType.ZombieSurvival => true,
                     GameModeType.StoryCampaign => StoryMissionManager.Instance != null && StoryMissionManager.Instance.MissionCompleted,
+                    GameModeType.BombDefusal => PlayerTeam == TeamSide.Swat, // Defense wins if bomb never planted
                     _ => PlayerTeam == TeamSide.Swat ? SwatScore >= HostileScore : HostileScore >= SwatScore
                 };
                 EndMatch(won);
@@ -428,23 +530,34 @@ namespace StrikeZone
             }
 
             List<Vector3> pool = team == TeamSide.Hostile ? hostileAnchors : swatAnchors;
-            int idx = Mathf.Abs(slotIndex) % pool.Count;
-            int wrapTier = Mathf.Abs(slotIndex) / pool.Count;
-            Vector3 anchor = pool[idx];
-
-            // Look from own base toward enemy base center
             Vector3 enemyRef = team == TeamSide.Hostile ? swatAnchors[0] : hostileAnchors[0];
-            Vector3 lookFlat = enemyRef - anchor;
+            Vector3 primaryAnchor = pool[0];
+            Vector3 lookFlat = enemyRef - primaryAnchor;
             lookFlat.y = 0f;
             spawnRot = lookFlat.sqrMagnitude > 0.25f ? Quaternion.LookRotation(lookFlat.normalized) : Quaternion.Euler(0f, team == TeamSide.Hostile ? 180f : 0f, 0f);
 
-            float[] latOffsets = { 0f, 2.8f, -2.8f, 5.2f, -5.2f };
-            float lateral = wrapTier > 0 ? latOffsets[wrapTier % latOffsets.Length] : 0f;
-            Vector3 rightDir = spawnRot * Vector3.right;
-            Vector3 candidate = anchor + rightDir * lateral;
+            // Intentional Tactical Lane Spread (center pointman, left/right flanks, rear support) so squads never clump!
+            int safeSlot = Mathf.Abs(slotIndex);
+            Vector3 candidate;
+            if (safeSlot < pool.Count && (safeSlot == 0 || Vector3.Distance(pool[safeSlot], primaryAnchor) >= 3.2f))
+            {
+                candidate = pool[safeSlot];
+            }
+            else
+            {
+                float[] laneOffsets = { 0f, -6.5f, 6.5f, -12.5f, 12.5f, -4.0f, 4.0f };
+                float[] depthStagger = { 0f, -2.0f, -2.0f, -4.5f, -4.5f, -6.5f, -6.5f };
+                int lIdx = safeSlot % laneOffsets.Length;
+                int tier = safeSlot / laneOffsets.Length;
+                Vector3 fwdDir = spawnRot * Vector3.forward;
+                Vector3 rightDir = spawnRot * Vector3.right;
+                candidate = primaryAnchor + rightDir * laneOffsets[lIdx] + fwdDir * (depthStagger[lIdx] - tier * 3.5f);
+            }
 
-            if (UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit nh, 8f, UnityEngine.AI.NavMesh.AllAreas))
+            if (UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit nh, 10f, UnityEngine.AI.NavMesh.AllAreas))
                 spawnPos = new Vector3(nh.position.x, Mathf.Max(0.08f, nh.position.y + 0.05f), nh.position.z);
+            else if (UnityEngine.AI.NavMesh.SamplePosition(primaryAnchor, out UnityEngine.AI.NavMeshHit fb, 10f, UnityEngine.AI.NavMesh.AllAreas))
+                spawnPos = new Vector3(fb.position.x, Mathf.Max(0.08f, fb.position.y + 0.05f), fb.position.z);
             else
                 spawnPos = new Vector3(candidate.x, Mathf.Max(0.08f, candidate.y), candidate.z);
         }
@@ -467,9 +580,9 @@ namespace StrikeZone
             }
         }
 
-        public void BeginOnlineMatchFromNetwork(GameModeType mode, int mapIndex, float durationSeconds, int onlineBotCount = -1, TeamSide? authoritativeTeam = null, int authoritativeSlot = -1)
+        public void BeginOnlineMatchFromNetwork(GameModeType mode, int mapIndex, float durationSeconds, int onlineBotCount = -1, TeamSide? authoritativeTeam = null, int authoritativeSlot = -1, int onlineZombieAllies = -1)
         {
-            SelectedMode = mode == GameModeType.ZombieSurvival ? GameModeType.ZombieSurvival : GameModeType.TeamDeathmatch;
+            SelectedMode = (mode == GameModeType.ZombieSurvival || mode == GameModeType.BombDefusal) ? mode : GameModeType.TeamDeathmatch;
             SelectedMapIndex = Mathf.Clamp(mapIndex, 0, MapSceneNames.Length - 1);
             if (SelectedMode == GameModeType.ZombieSurvival)
             {
@@ -494,8 +607,11 @@ namespace StrikeZone
                 _onlineAssignedSlot = NetworkPlayerAvatar.LocalAvatar.NetTeamSlot.Value;
 
             int botCount = onlineBotCount >= 0
-                ? Mathf.Clamp(onlineBotCount, 0, 10)
-                : (NetworkMatchSync.Instance != null ? Mathf.Clamp(NetworkMatchSync.Instance.NetBotCount.Value, 0, 10) : 0);
+                ? Mathf.Clamp(onlineBotCount, 0, 12)
+                : (NetworkMatchSync.Instance != null ? Mathf.Clamp(NetworkMatchSync.Instance.NetBotCount.Value, 0, 12) : 0);
+            int allyCount = onlineZombieAllies >= 0
+                ? Mathf.Clamp(onlineZombieAllies, 0, 3)
+                : (NetworkMatchSync.Instance != null ? Mathf.Clamp(NetworkMatchSync.Instance.NetZombieAllies.Value, 0, 3) : 0);
 
             SwatScore = 0;
             HostileScore = 0;
@@ -510,12 +626,16 @@ namespace StrikeZone
             BonusPoints = 0;
             LastMatchPoints = 0;
             LastCashConverted = 0;
+            ActiveRallyUntil = 0f;
             RevivesRemaining = MaxRevivesPerMatch;
             MatchTimeRemaining = Mathf.Clamp(durationSeconds, 60f, 600f);
             JustUnlockedNextEpisode = false;
             KillFeed.Clear();
 
-            ConfigureSceneForOnlineMatch(botCount);
+            if (SelectedMode == GameModeType.BombDefusal)
+                BombObjectiveController.EnsureInScene().ResetForMatch();
+
+            ConfigureSceneForOnlineMatch(botCount, allyCount);
             NetworkPlayerAvatar.LocalAvatar?.SyncPositionAndLoadoutImmediate();
             NetworkPlayerAvatar.RefreshAllRemoteIndicators();
             SetState(GameState.Playing);
@@ -523,16 +643,22 @@ namespace StrikeZone
 
             string botTag = botCount == 0 ? "PLAYERS ONLY (0 BOTS)" : $"{botCount} BOTS";
             string sideTag = PlayerTeam == TeamSide.Hostile ? "HOSTILE RED" : "SWAT BLUE";
-            string banner = SelectedMode == GameModeType.ZombieSurvival
-                ? $"ONLINE CO-OP ZOMBIE SURVIVAL ({botCount} ZOMBIES) — SURVIVE TOGETHER!"
-                : $"ONLINE TEAM MATCH ({botTag}) — YOUR SIDE: {sideTag}!";
+            string banner = SelectedMode switch
+            {
+                GameModeType.ZombieSurvival => $"ONLINE CO-OP ZOMBIES ({botCount} ZOMBIES + {allyCount} AI ALLIES) — SURVIVE!",
+                GameModeType.BombDefusal => PlayerTeam == TeamSide.Hostile
+                    ? "ONLINE BOMB DEFUSAL — PLANT C4 AT CENTER ZONE!"
+                    : "ONLINE BOMB DEFUSAL — DEFEND CENTER & DEFUSE C4!",
+                _ => $"ONLINE TEAM MATCH ({botTag}) — YOUR SIDE: {sideTag}!"
+            };
             FloatingBannerRequested?.Invoke(banner, SelectedMode == GameModeType.ZombieSurvival ? Palette.BossCrimson : (PlayerTeam == TeamSide.Hostile ? Palette.DangerRed : Palette.ArmorBlue));
         }
 
-        private void ConfigureSceneForOnlineMatch(int botCount)
+        private void ConfigureSceneForOnlineMatch(int botCount, int onlineZombieAllies = 0)
         {
+            int totalNeeded = SelectedMode == GameModeType.ZombieSurvival ? (botCount + onlineZombieAllies) : botCount;
             if (NetworkMatchSync.Instance != null)
-                NetworkMatchSync.Instance.EnsureDeterministicOnlineBotPool(botCount);
+                NetworkMatchSync.Instance.EnsureDeterministicOnlineBotPool(totalNeeded);
 
             var orderedBots = NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.SceneBots.Count > 0
                 ? NetworkMatchSync.Instance.SceneBots
@@ -559,7 +685,7 @@ namespace StrikeZone
                 {
                     SoldierBot b = orderedBots[i];
                     if (b == null) continue;
-                    bool keep = i < botCount;
+                    bool keep = i < totalNeeded;
                     b.DisableRespawn = true;
                     b.SetStandby(!keep);
                     b.gameObject.SetActive(keep);
@@ -569,12 +695,15 @@ namespace StrikeZone
 
             TeamSide opposingTeam = PlayerTeam == TeamSide.Swat ? TeamSide.Hostile : TeamSide.Swat;
             bool bossAssigned = false;
+            int alliesLeft = SelectedMode == GameModeType.ZombieSurvival ? onlineZombieAllies : 0;
+            int swatSlot = 2, hostileSlot = 2, zombieSlot = 0;
+
             for (int i = 0; i < orderedBots.Count; i++)
             {
                 SoldierBot b = orderedBots[i];
                 if (b == null) continue;
 
-                if (i >= botCount)
+                if (i >= totalNeeded)
                 {
                     b.DisableRespawn = true;
                     b.SetStandby(true);
@@ -588,14 +717,28 @@ namespace StrikeZone
 
                 if (SelectedMode == GameModeType.ZombieSurvival)
                 {
-                    bool makeBoss = !bossAssigned && botCount >= 4 && i == 0;
-                    if (makeBoss) bossAssigned = true;
-                    b.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss);
+                    if (alliesLeft > 0)
+                    {
+                        alliesLeft--;
+                        GetDeterministicTeamSpawn(TeamSide.Swat, swatSlot++, out Vector3 aPos, out Quaternion aRot);
+                        b.SetSpawnPoint(aPos, aRot);
+                        b.ApplyMatchRole(TeamSide.Swat, false, 1, false);
+                    }
+                    else
+                    {
+                        bool makeBoss = !bossAssigned && botCount >= 4;
+                        if (makeBoss) bossAssigned = true;
+                        GetDistributedZombiePerimeterSpawn(zombieSlot++, Mathf.Max(1, botCount), out Vector3 zPos, out Quaternion zRot);
+                        b.SetSpawnPoint(zPos, zRot);
+                        b.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss);
+                    }
                 }
                 else
                 {
-                    // Even indices favor opposing team first so 1 bot = 1 enemy, even counts = balanced squads
                     TeamSide botSide = (i % 2 == 0) ? opposingTeam : PlayerTeam;
+                    int bSlot = botSide == TeamSide.Swat ? swatSlot++ : hostileSlot++;
+                    GetDeterministicTeamSpawn(botSide, bSlot, out Vector3 bPos, out Quaternion bRot);
+                    b.SetSpawnPoint(bPos, bRot);
                     b.ApplyMatchRole(botSide, false, 1, false);
                 }
             }
@@ -672,6 +815,7 @@ namespace StrikeZone
             BonusPoints = 0;
             LastMatchPoints = 0;
             LastCashConverted = 0;
+            ActiveRallyUntil = 0f;
             RevivesRemaining = MaxRevivesPerMatch;
             MatchTimeRemaining = SelectedMode == GameModeType.StoryCampaign
                 ? Mathf.Max(SelectedDurationSeconds, 360f)
@@ -690,8 +834,13 @@ namespace StrikeZone
                 GameModeType.StoryCampaign => vip
                     ? $"{ep.code}: {ep.title} — VIP ARSENAL ACTIVE!"
                     : (hasPrimary ? $"{ep.code}: {ep.title}" : $"{ep.code}: {ep.title} — EARN POINTS TO UNLOCK RIFLES"),
-                GameModeType.ZombieSurvival => "ZOMBIE SURVIVAL — GIANT MUTANT BOSS DEPLOYED!",
-                _ => PlayerTeam == TeamSide.Hostile ? "PLAYING AS HOSTILE — ELIMINATE SWAT" : "PLAYING AS SWAT — ELIMINATE HOSTILES"
+                GameModeType.ZombieSurvival => $"ZOMBIE SURVIVAL ({SelectedZombieEnemies} ZOMBIES • {SelectedZombieAllies} ALLIES) — SURVIVE!",
+                GameModeType.BombDefusal => PlayerTeam == TeamSide.Hostile
+                    ? $"BOMB DEFUSAL ({SelectedPlayersPerTeam}v{SelectedPlayersPerTeam}) — PLANT C4 AT CENTER ZONE!"
+                    : $"BOMB DEFUSAL ({SelectedPlayersPerTeam}v{SelectedPlayersPerTeam}) — STOP HOSTILES & DEFUSE C4!",
+                _ => PlayerTeam == TeamSide.Hostile
+                    ? $"TEAM MATCH ({SelectedPlayersPerTeam}v{SelectedPlayersPerTeam}) — PLAYING AS HOSTILE"
+                    : $"TEAM MATCH ({SelectedPlayersPerTeam}v{SelectedPlayersPerTeam}) — PLAYING AS SWAT"
             };
             Color bCol = SelectedMode == GameModeType.ZombieSurvival ? Palette.BossCrimson : Palette.Accent;
             FloatingBannerRequested?.Invoke(banner, bCol);
@@ -720,6 +869,49 @@ namespace StrikeZone
             return IsWeaponUnlocked(sel.id) ? sel : WeaponConfig.CreateM1911();
         }
 
+        private void GetDistributedZombiePerimeterSpawn(int index, int totalZombies, out Vector3 pos, out Quaternion rot)
+        {
+            Vector3 playerPos = Player != null ? Player.transform.position : Vector3.zero;
+            float angle = ((index / (float)Mathf.Max(1, totalZombies)) * Mathf.PI * 2f) + 0.45f;
+            float radius = 25f + (index % 3) * 5.5f;
+            Vector3 desired = new Vector3(Mathf.Cos(angle) * radius, 0.1f, Mathf.Sin(angle) * radius);
+            if (Vector3.Distance(desired, playerPos) < 18f)
+                desired = -desired;
+
+            if (UnityEngine.AI.NavMesh.SamplePosition(desired, out UnityEngine.AI.NavMeshHit hit, 10f, UnityEngine.AI.NavMesh.AllAreas))
+                pos = new Vector3(hit.position.x, Mathf.Max(0.08f, hit.position.y + 0.05f), hit.position.z);
+            else
+                pos = desired;
+
+            Vector3 look = playerPos - pos;
+            look.y = 0f;
+            rot = look.sqrMagnitude > 0.25f ? Quaternion.LookRotation(look.normalized) : Quaternion.identity;
+        }
+
+        private List<SoldierBot> EnsureTotalBotPoolForMatch(int requiredBots)
+        {
+            var pool = new List<SoldierBot>();
+            foreach (SoldierBot b in SoldierBot.ActiveBots)
+                if (b != null) pool.Add(b);
+            pool.Sort((a, b) => string.CompareOrdinal(a.gameObject.name, b.gameObject.name));
+
+            int baseCount = pool.Count;
+            if (baseCount > 0 && pool.Count < requiredBots)
+            {
+                for (int i = baseCount; i < requiredBots; i++)
+                {
+                    SoldierBot template = pool[i % baseCount];
+                    if (template == null) continue;
+                    GameObject cloneGo = Instantiate(template.gameObject);
+                    cloneGo.name = $"ZZ_SquadBot_{i:D2}";
+                    cloneGo.SetActive(true);
+                    SoldierBot cloneBot = cloneGo.GetComponent<SoldierBot>();
+                    if (cloneBot != null) pool.Add(cloneBot);
+                }
+            }
+            return pool;
+        }
+
         private void ConfigureSceneForMatch()
         {
             WeaponConfig unlockedPrimary = ResolveUnlockedPrimary();
@@ -739,62 +931,111 @@ namespace StrikeZone
                 return;
             }
 
+            if (SelectedMode == GameModeType.BombDefusal)
+                BombObjectiveController.EnsureInScene().ResetForMatch();
+
+            if (SelectedMode == GameModeType.ZombieSurvival)
+            {
+                PlayerTeam = TeamSide.Swat;
+                if (Player != null)
+                {
+                    GetDeterministicTeamSpawn(TeamSide.Swat, 0, out Vector3 pPos, out Quaternion pRot);
+                    Player.ConfigureForMatch(TeamSide.Swat);
+                    Player.SetRespawnPoint(pPos, pRot);
+                    Player.TeleportTo(pPos, pRot);
+                    if (unlockedPrimary != null)
+                        Player.Arsenal?.ApplyLoadout(unlockedPrimary, unlockedSecondary);
+                    else
+                        Player.Arsenal?.ApplyPistolOnlyLoadout(unlockedSecondary);
+                }
+
+                int alliesNeeded = Mathf.Clamp(SelectedZombieAllies, 0, 3);
+                int zombiesNeeded = Mathf.Clamp(SelectedZombieEnemies, 4, 12);
+                int totalNeeded = alliesNeeded + zombiesNeeded;
+                List<SoldierBot> pool = EnsureTotalBotPoolForMatch(totalNeeded);
+
+                bool bossAssigned = false;
+                for (int i = 0; i < pool.Count; i++)
+                {
+                    SoldierBot bot = pool[i];
+                    if (bot == null) continue;
+                    if (i >= totalNeeded)
+                    {
+                        bot.DisableRespawn = true;
+                        bot.SetStandby(true);
+                        bot.gameObject.SetActive(false);
+                        continue;
+                    }
+
+                    bot.gameObject.SetActive(true);
+                    bot.DisableRespawn = false;
+                    bot.SetStandby(false);
+
+                    if (i < alliesNeeded)
+                    {
+                        GetDeterministicTeamSpawn(TeamSide.Swat, i + 1, out Vector3 aPos, out Quaternion aRot);
+                        bot.SetSpawnPoint(aPos, aRot);
+                        bot.ApplyMatchRole(TeamSide.Swat, false, 1, false);
+                    }
+                    else
+                    {
+                        int zIdx = i - alliesNeeded;
+                        bool makeBoss = !bossAssigned;
+                        bossAssigned = true;
+                        GetDistributedZombiePerimeterSpawn(zIdx, zombiesNeeded, out Vector3 zPos, out Quaternion zRot);
+                        bot.SetSpawnPoint(zPos, zRot);
+                        bot.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss);
+                    }
+                }
+                return;
+            }
+
+            // TeamDeathmatch or BombDefusal: Thoughtful balanced tactical lane distribution for SelectedPlayersPerTeam vs SelectedPlayersPerTeam!
+            int perTeam = Mathf.Clamp(SelectedPlayersPerTeam, 1, 5);
+            TeamSide allySide = PlayerTeam;
+            TeamSide enemySide = allySide == TeamSide.Swat ? TeamSide.Hostile : TeamSide.Swat;
+
             if (Player != null)
             {
-                Player.ConfigureForMatch(PlayerTeam);
+                GetDeterministicTeamSpawn(allySide, 0, out Vector3 spPos, out Quaternion spRot);
+                Player.ConfigureForMatch(allySide);
+                Player.SetRespawnPoint(spPos, spRot);
+                Player.TeleportTo(spPos, spRot);
                 if (unlockedPrimary != null)
                     Player.Arsenal?.ApplyLoadout(unlockedPrimary, unlockedSecondary);
                 else
                     Player.Arsenal?.ApplyPistolOnlyLoadout(unlockedSecondary);
             }
 
-            var bots = SoldierBot.ActiveBots;
-            if (SelectedMode == GameModeType.ZombieSurvival)
+            int alliesToSpawn = perTeam - 1;
+            int enemiesToSpawn = perTeam;
+            int totalBotsNeeded = alliesToSpawn + enemiesToSpawn;
+            List<SoldierBot> sqPool = EnsureTotalBotPoolForMatch(totalBotsNeeded);
+
+            int allySlot = 1;
+            int enemySlot = 0;
+            for (int i = 0; i < sqPool.Count; i++)
             {
-                int allyRemaining = 1;
-                bool bossAssigned = false;
-                for (int i = 0; i < bots.Count; i++)
+                SoldierBot bot = sqPool[i];
+                if (bot == null) continue;
+                if (i >= totalBotsNeeded)
                 {
-                    SoldierBot bot = bots[i];
-                    if (bot == null) continue;
-                    bot.DisableRespawn = false;
-                    bot.HoldInStandby = false;
-                    if (bot.OriginalTeam == PlayerTeam && allyRemaining > 0)
-                    {
-                        allyRemaining--;
-                        bot.ApplyMatchRole(PlayerTeam, false, 1, false);
-                    }
-                    else
-                    {
-                        bool makeBoss = !bossAssigned;
-                        bossAssigned = true;
-                        bot.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss);
-                    }
+                    bot.DisableRespawn = true;
+                    bot.SetStandby(true);
+                    bot.gameObject.SetActive(false);
+                    continue;
                 }
-            }
-            else
-            {
-                // Swap player with first Hostile bot if user chose Hostile side
-                if (PlayerTeam == TeamSide.Hostile && Player != null)
-                {
-                    for (int i = 0; i < bots.Count; i++)
-                    {
-                        if (bots[i] != null && bots[i].OriginalTeam == TeamSide.Hostile)
-                        {
-                            Player.SwapSpawnWithBot(bots[i]);
-                            break;
-                        }
-                    }
-                }
-                for (int i = 0; i < bots.Count; i++)
-                {
-                    if (bots[i] != null)
-                    {
-                        bots[i].DisableRespawn = false;
-                        bots[i].HoldInStandby = false;
-                        bots[i].ApplyMatchRole(bots[i].OriginalTeam, false, 1, false);
-                    }
-                }
+
+                bot.gameObject.SetActive(true);
+                bot.DisableRespawn = false;
+                bot.SetStandby(false);
+
+                bool makeEnemy = i < enemiesToSpawn;
+                TeamSide bTeam = makeEnemy ? enemySide : allySide;
+                int bSlot = makeEnemy ? enemySlot++ : allySlot++;
+                GetDeterministicTeamSpawn(bTeam, bSlot, out Vector3 bPos, out Quaternion bRot);
+                bot.SetSpawnPoint(bPos, bRot);
+                bot.ApplyMatchRole(bTeam, false, 1, false);
             }
         }
 
@@ -929,7 +1170,7 @@ namespace StrikeZone
                 return;
             }
 
-            if (SelectedMode == GameModeType.StoryCampaign)
+            if (SelectedMode == GameModeType.StoryCampaign || SelectedMode == GameModeType.BombDefusal)
                 return;
 
             if (SelectedMode == GameModeType.ZombieSurvival)

@@ -47,8 +47,9 @@ namespace StrikeZone
             bool isDesert = sName == "DesertOutpost";
             bool isLab = sName == "SecretLabCore";
             bool isStory = sName == "StoryCampaign";
+            bool isStronghold = sName == "TacticalStronghold";
 
-            ApplyPbrSurfaceTextures(isMega, isDesert, isLab, isStory);
+            ApplyPbrSurfaceTextures(isMega, isDesert, isLab, isStory || isStronghold);
 
             if (isMega)
             {
@@ -75,6 +76,17 @@ namespace StrikeZone
                     new Vector3(34f, 3.2f, 0f)
                 });
                 ScatterOuterRocksAndSandbags(root.transform, 42f, 16);
+            }
+            else if (isStronghold)
+            {
+                BuildHorizonMountains(root.transform, 70f, 138f, 225f, 36f, new Color(0.50f, 0.47f, 0.43f));
+                BuildDriftingCloudLayer(root.transform, anim, 62f);
+                AddTowerRadars(root.transform, anim, new[]
+                {
+                    new Vector3(-25f, 7.1f, -12f),
+                    new Vector3(25f, 7.1f, 12f)
+                });
+                ScatterOuterRocksAndSandbags(root.transform, 46f, 18);
             }
             else if (!isLab && !isStory) // ArenaDepot
             {

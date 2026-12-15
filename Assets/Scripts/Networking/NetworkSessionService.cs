@@ -43,6 +43,7 @@ namespace StrikeZone
         public TeamSide OnlinePreferredSide { get; set; } = TeamSide.Swat;
         public int OnlineMaxPlayers { get; set; } = 2;
         public int OnlineBotCount { get; set; } = 0;
+        public int OnlineZombieAllies { get; set; } = 0;
         public float OnlineDurationSeconds { get; set; } = 180f;
 
         public int ConnectedPlayerCount => NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening
@@ -140,15 +141,16 @@ namespace StrikeZone
             _hookedNetworkEvents = false;
         }
 
-        public async Task<bool> HostRoomAsync(GameModeType mode, int mapIndex, TeamSide hostSide, int maxPlayers, float durationSeconds = 180f, int botCount = 0)
+        public async Task<bool> HostRoomAsync(GameModeType mode, int mapIndex, TeamSide hostSide, int maxPlayers, float durationSeconds = 180f, int botCount = 0, int zombieAllies = 0)
         {
             if (IsBusy) return false;
             IsBusy = true;
-            OnlineMode = mode == GameModeType.ZombieSurvival ? GameModeType.ZombieSurvival : GameModeType.TeamDeathmatch;
+            OnlineMode = (mode == GameModeType.ZombieSurvival || mode == GameModeType.BombDefusal) ? mode : GameModeType.TeamDeathmatch;
             OnlineMapIndex = Mathf.Clamp(mapIndex, 0, GameLoop.MapSceneNames.Length - 1);
             OnlinePreferredSide = OnlineMode == GameModeType.ZombieSurvival ? TeamSide.Swat : hostSide;
             OnlineMaxPlayers = Mathf.Clamp(maxPlayers, 2, 6);
-            OnlineBotCount = Mathf.Clamp(botCount, 0, 10);
+            OnlineBotCount = Mathf.Clamp(botCount, 0, 12);
+            OnlineZombieAllies = Mathf.Clamp(zombieAllies, 0, 3);
             OnlineDurationSeconds = Mathf.Clamp(durationSeconds, 120f, 480f);
             SetStatus("SIGNING IN & CREATING ONLINE ROOM...");
 
@@ -180,7 +182,7 @@ namespace StrikeZone
 
                 if (NetworkMatchSync.Instance != null)
                 {
-                    NetworkMatchSync.Instance.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount);
+                    NetworkMatchSync.Instance.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount, OnlineZombieAllies);
                 }
 
                 SetStatus($"ROOM READY! SHARE CODE: {JoinCode}");
@@ -330,7 +332,7 @@ namespace StrikeZone
             string targetScene = GameLoop.MapSceneNames[Mathf.Clamp(OnlineMapIndex, 0, GameLoop.MapSceneNames.Length - 1)];
             if (NetworkMatchSync.Instance != null)
             {
-                NetworkMatchSync.Instance.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount);
+                NetworkMatchSync.Instance.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount, OnlineZombieAllies);
                 NetworkMatchSync.Instance.NetMatchPhase.Value = 0;
             }
 
@@ -361,7 +363,7 @@ namespace StrikeZone
                 {
                     no.Spawn(destroyWithScene: false);
                     var sync = syncObj.GetComponent<NetworkMatchSync>();
-                    sync?.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount);
+                    sync?.ConfigureRoomOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount, OnlineZombieAllies);
                 }
             }
             RoomStateChanged?.Invoke();
@@ -373,7 +375,7 @@ namespace StrikeZone
             _pendingMatchStartOnSceneLoad = false;
 
             if (NetworkMatchSync.Instance != null)
-                NetworkMatchSync.Instance.BeginOnlineMatchOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount);
+                NetworkMatchSync.Instance.BeginOnlineMatchOnServer((int)OnlineMode, OnlineMapIndex, OnlineDurationSeconds, OnlineBotCount, OnlineZombieAllies);
         }
 
         private void HandleClientConnected(ulong clientId)

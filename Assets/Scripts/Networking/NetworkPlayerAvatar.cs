@@ -33,6 +33,7 @@ namespace StrikeZone
         public readonly NetworkVariable<bool> NetIsDead = new NetworkVariable<bool>(false);
         public readonly NetworkVariable<bool> NetSpawnProtected = new NetworkVariable<bool>(false);
         public readonly NetworkVariable<bool> NetIsCrouching = new NetworkVariable<bool>(false);
+        public readonly NetworkVariable<bool> NetHoldingObjective = new NetworkVariable<bool>(false);
         public readonly NetworkVariable<float> NetAimPitch = new NetworkVariable<float>(0f);
         public readonly NetworkVariable<int> NetKills = new NetworkVariable<int>(0);
         public readonly NetworkVariable<FixedString32Bytes> NetWeaponId = new NetworkVariable<FixedString32Bytes>("hk416");
@@ -43,6 +44,7 @@ namespace StrikeZone
         private float _smoothedAnimSpeed;
         private string _lastSentWeaponId = "";
         private bool _lastSentCrouch;
+        private bool _lastSentObjHold;
         private float _lastSentPitch;
         private float _nextPoseSyncTime;
         private float _hostRespawnAt;
@@ -472,6 +474,16 @@ namespace StrikeZone
                         UpdatePoseServerRpc(crouch, pitch);
                     }
                 }
+
+                bool wantsObjHold = GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.BombDefusal
+                    && BombObjectiveController.Instance != null && BombObjectiveController.Instance.CanLocalPlayerInteract
+                    && ((UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.eKey.isPressed)
+                        || (MobileTouchInput.Instance != null && MobileTouchInput.Instance.BombActionHeld));
+                if (wantsObjHold != _lastSentObjHold)
+                {
+                    _lastSentObjHold = wantsObjHold;
+                    UpdateObjectiveHoldServerRpc(wantsObjHold);
+                }
             }
         }
 
@@ -486,6 +498,12 @@ namespace StrikeZone
         {
             NetIsCrouching.Value = crouching;
             NetAimPitch.Value = aimPitch;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void UpdateObjectiveHoldServerRpc(bool holding)
+        {
+            NetHoldingObjective.Value = holding;
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

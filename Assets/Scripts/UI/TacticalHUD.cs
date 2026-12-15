@@ -83,7 +83,8 @@ namespace StrikeZone
             "ساحة المستودع المغلق",
             "بؤرة الصحراء المفتوحة",
             "القاعدة العسكرية الكبرى (220×220)",
-            "قلب المعمل السري (أوميجا)"
+            "قلب المعمل السري (أوميجا)",
+            "المعقل التكتيكي (أبراج وسيارات وزحف)"
         };
 
         private static readonly string[] ArenaDescsAr =
@@ -91,7 +92,8 @@ namespace StrikeZone
             "قتال تكتيكي قريب وسط الحاويات وممرات الشحن الفولاذية.",
             "وادي صحراوي شاسع مثالي للقنص والتفاف الفرق.",
             "مطار عسكري ضخم بأبراج مراقبة وهناجر وممرات متعددة.",
-            "مختبر أوميجا السري تحت الأرض بأنابيب الاحتواء ومنصة الترياق."
+            "مختبر أوميجا السري تحت الأرض بأنابيب الاحتواء ومنصة الترياق.",
+            "ساحة تكتيكية متكاملة فيها أبراج قنص عالية، سيارات للاحتماء، دروع ثقيلة، وأنفاق زحف ومنخفضات تحميك — مثالية لوضع زرع وفك القنبلة!"
         };
 
         private Sprite _whiteSprite;
@@ -120,13 +122,17 @@ namespace StrikeZone
         private TeamSide _onlineSide = TeamSide.Swat;
         private int _onlineMaxPlayers = 2;
         private int _onlineBotCount = 0;
+        private int _onlineZombieAllies = 0;
         private UnityEngine.UI.Button _onlineModeTdmBtn;
+        private UnityEngine.UI.Button _onlineModeBombBtn;
         private UnityEngine.UI.Button _onlineModeZomBtn;
-        private readonly UnityEngine.UI.Button[] _onlineMapBtns = new UnityEngine.UI.Button[4];
+        private readonly UnityEngine.UI.Button[] _onlineMapBtns = new UnityEngine.UI.Button[5];
         private readonly UnityEngine.UI.Button[] _onlineMaxBtns = new UnityEngine.UI.Button[3];
         private UnityEngine.UI.Button _onlineBotZeroBtn;
         private UnityEngine.UI.Button _onlineBotTenBtn;
         private TMP_Text _onlineBotCountText;
+        private GameObject _onlineZombieAllyRow;
+        private readonly UnityEngine.UI.Button[] _onlineZombieAllyBtns = new UnityEngine.UI.Button[4];
         private UnityEngine.UI.Button _onlineSideSwatBtn;
         private UnityEngine.UI.Button _onlineSideHostileBtn;
         private GameObject _onlineSideRow;
@@ -148,9 +154,17 @@ namespace StrikeZone
         // Tab 0 (Play) Controls
         private UnityEngine.UI.Button _modeStoryBtn;
         private UnityEngine.UI.Button _modeTdmBtn;
+        private UnityEngine.UI.Button _modeBombBtn;
         private UnityEngine.UI.Button _modeZombieBtn;
         private TMP_Text _modeTdmLbl;
+        private TMP_Text _modeBombLbl;
         private TMP_Text _modeZombieLbl;
+        private GameObject _squadCountRowObj;
+        private GameObject _teamSizeRowObj;
+        private readonly UnityEngine.UI.Image[] _teamSizeBtnImgs = new UnityEngine.UI.Image[5];
+        private GameObject _zombieCountRowObj;
+        private readonly UnityEngine.UI.Image[] _zombieAllyBtnImgs = new UnityEngine.UI.Image[4];
+        private TMP_Text _zombieEnemyValText;
         private UnityEngine.UI.Image _sideSwatBtnImg;
         private UnityEngine.UI.Image _sideHostileBtnImg;
         private GameObject _sideRowObj;
@@ -227,9 +241,20 @@ namespace StrikeZone
         // Live Head-Up Enemy Mini-Map Radar
         private RectTransform _miniMapRoot;
         private RectTransform _miniMapObjDot;
+        private RectTransform _miniMapRallyDot;
         private readonly List<UnityEngine.UI.Image> _radarBlipPool = new List<UnityEngine.UI.Image>();
         private const float RadarSizePx = 172f;
         private const float RadarRangeMeters = 72f;
+
+        private GameObject _bombHudRoot;
+        private TMP_Text _bombStatusText;
+        private GameObject _bombProgressTrack;
+        private UnityEngine.UI.Image _bombProgressFill;
+        private GameObject _desktopRallyBtnObj;
+        private GameObject _touchRallyBtnObj;
+        private GameObject _touchBombBtnObj;
+        private TMP_Text _touchBombLabel;
+        private TMP_Text _stanceIndicatorText;
 
         private GameObject _reloadBarRoot;
         private UnityEngine.UI.Image _reloadBarFill;
@@ -469,6 +494,48 @@ namespace StrikeZone
                     _storyObjectiveText.text = $"OBJECTIVE:  {StoryMissionManager.Instance.ObjectiveText}";
             }
 
+            if (_bombHudRoot != null)
+            {
+                bool isBomb = GameLoop.Instance.SelectedMode == GameModeType.BombDefusal && BombObjectiveController.Instance != null;
+                if (_bombHudRoot.activeSelf != isBomb) _bombHudRoot.SetActive(isBomb);
+                if (isBomb)
+                {
+                    BombObjectiveController b = BombObjectiveController.Instance;
+                    bool channeling = b.IsPlanting || b.IsDefusing;
+                    if (_bombProgressTrack != null && _bombProgressTrack.activeSelf != channeling)
+                        _bombProgressTrack.SetActive(channeling);
+                    if (channeling && _bombProgressFill != null)
+                    {
+                        _bombProgressFill.fillAmount = b.ActionProgress;
+                        _bombProgressFill.color = b.IsDefusing ? Palette.HealthGreen : Palette.DangerRed;
+                    }
+                    if (_bombStatusText != null)
+                    {
+                        if (channeling)
+                            _bombStatusText.text = $"{b.ActiveOperatorLabel}  {Mathf.RoundToInt(b.ActionProgress * 100f)}%";
+                        else
+                            _bombStatusText.text = b.LocalPromptLabel;
+                        _bombStatusText.color = b.State == BombSiteState.Planted ? Palette.DangerRed : (b.CanLocalPlayerInteract ? Palette.HealthGreen : Palette.Accent);
+                    }
+                }
+            }
+
+            if (_touchBombBtnObj != null)
+            {
+                bool showTouchBomb = GameLoop.Instance.SelectedMode == GameModeType.BombDefusal
+                    && BombObjectiveController.Instance != null
+                    && BombObjectiveController.Instance.CanLocalPlayerInteract
+                    && MobileTouchInput.Instance != null && MobileTouchInput.Instance.IsTouchActive;
+                if (_touchBombBtnObj.activeSelf != showTouchBomb)
+                {
+                    _touchBombBtnObj.SetActive(showTouchBomb);
+                    if (!showTouchBomb && MobileTouchInput.Instance != null)
+                        MobileTouchInput.Instance.BombActionHeld = false;
+                }
+                if (showTouchBomb && _touchBombLabel != null && BombObjectiveController.Instance != null)
+                    _touchBombLabel.text = BombObjectiveController.Instance.State == BombSiteState.Planted ? "DEFUSE\nC4" : "PLANT\nC4";
+            }
+
             if (_timerText != null)
             {
                 int secs = Mathf.CeilToInt(GameLoop.Instance.MatchTimeRemaining);
@@ -507,6 +574,10 @@ namespace StrikeZone
                 }
 
                 UpdateDirectionalDamageArc(player);
+                if (_stanceIndicatorText != null)
+                    _stanceIndicatorText.text = player.IsCrawling ? "CRAWL" : (player.IsCrouching ? "CROUCH" : "STAND");
+                if (_crouchBtnLabel != null)
+                    _crouchBtnLabel.color = player.IsCrawling ? Palette.DangerRed : (player.IsCrouching ? Palette.Accent : Palette.TextLight);
 
                 if (player.Arsenal != null)
                 {
@@ -654,19 +725,48 @@ namespace StrikeZone
                     _radarBlipPool[i].gameObject.SetActive(false);
             }
 
-            // Story Extraction / Gate Objective Marker on Radar
+            // Story Extraction / Bomb Site / Team Rally Markers on Radar
             if (_miniMapObjDot != null)
             {
-                bool showObj = GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign && StoryMissionManager.Instance != null;
+                bool isStoryObj = GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign && StoryMissionManager.Instance != null;
+                bool isBombObj = GameLoop.Instance.SelectedMode == GameModeType.BombDefusal && BombObjectiveController.Instance != null;
+                bool showObj = isStoryObj || isBombObj;
                 if (_miniMapObjDot.gameObject.activeSelf != showObj) _miniMapObjDot.gameObject.SetActive(showObj);
                 if (showObj)
                 {
-                    Vector3 delta = StoryMissionManager.Instance.ActiveTargetPos - pPos;
+                    Vector3 targetWorld = isBombObj ? BombObjectiveController.Instance.SitePosition : StoryMissionManager.Instance.ActiveTargetPos;
+                    Vector3 delta = targetWorld - pPos;
                     float rx = delta.x * cosY - delta.z * sinY;
                     float ry = delta.x * sinY + delta.z * cosY;
                     Vector2 radarPt = new Vector2(rx, ry) * (maxR / RadarRangeMeters);
                     if (radarPt.magnitude > maxR) radarPt = radarPt.normalized * maxR;
                     _miniMapObjDot.anchoredPosition = radarPt;
+
+                    var dotImg = _miniMapObjDot.GetComponent<UnityEngine.UI.Image>();
+                    if (dotImg != null)
+                    {
+                        if (isBombObj)
+                            dotImg.color = BombObjectiveController.Instance.State == BombSiteState.Planted
+                                ? (Mathf.Sin(Time.time * 10f) > 0f ? Palette.DangerRed : Palette.Accent)
+                                : Palette.Accent;
+                        else
+                            dotImg.color = new Color(0.18f, 0.95f, 0.90f, 1f);
+                    }
+                }
+            }
+
+            if (_miniMapRallyDot != null)
+            {
+                bool showRally = GameLoop.Instance.HasActiveRally;
+                if (_miniMapRallyDot.gameObject.activeSelf != showRally) _miniMapRallyDot.gameObject.SetActive(showRally);
+                if (showRally)
+                {
+                    Vector3 delta = GameLoop.Instance.ActiveRallyPos - pPos;
+                    float rx = delta.x * cosY - delta.z * sinY;
+                    float ry = delta.x * sinY + delta.z * cosY;
+                    Vector2 radarPt = new Vector2(rx, ry) * (maxR / RadarRangeMeters);
+                    if (radarPt.magnitude > maxR) radarPt = radarPt.normalized * maxR;
+                    _miniMapRallyDot.anchoredPosition = radarPt;
                 }
             }
         }
@@ -803,7 +903,10 @@ namespace StrikeZone
             if (_mobileTouchRoot == null) return;
             bool playing = GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing;
             bool touchOn = MobileTouchInput.Instance != null && MobileTouchInput.Instance.IsTouchActive;
+            bool nonStory = GameLoop.Instance != null && GameLoop.Instance.SelectedMode != GameModeType.StoryCampaign;
             _mobileTouchRoot.SetActive(playing && touchOn);
+            if (_touchRallyBtnObj != null) _touchRallyBtnObj.SetActive(playing && touchOn && nonStory);
+            if (_desktopRallyBtnObj != null) _desktopRallyBtnObj.SetActive(playing && !touchOn && nonStory);
         }
 
         private void RefreshTouchModeLabel()
@@ -865,7 +968,22 @@ namespace StrikeZone
                     _hostileScoreText.color = Palette.ZombieSkin;
                 }
                 if (_goalLabelText != null)
-                    _goalLabelText.text = $"ZOMBIE SURVIVAL  |  PTS: {gl.MatchScore:N0}  •  SURVIVE TIMER";
+                    _goalLabelText.text = $"ZOMBIE SURVIVAL  |  [Q] CALL ALLIES  [Z] CRAWL  •  SURVIVE TIMER";
+            }
+            else if (gl.SelectedMode == GameModeType.BombDefusal)
+            {
+                if (_swatScoreText != null)
+                {
+                    _swatScoreText.text = gl.PlayerTeam == TeamSide.Swat ? "SWAT (YOU • DEF)" : "SWAT • DEFUSE";
+                    _swatScoreText.color = Palette.ArmorBlue;
+                }
+                if (_hostileScoreText != null)
+                {
+                    _hostileScoreText.text = gl.PlayerTeam == TeamSide.Hostile ? "HOSTILE (YOU)" : "HOSTILE • PLANT";
+                    _hostileScoreText.color = Palette.DangerRed;
+                }
+                if (_goalLabelText != null)
+                    _goalLabelText.text = $"CENTER BOMB SITE  |  [E] PLANT/DEFUSE  [Q] CALL ALLIES  [Z] CRAWL  •  PTS: {gl.MatchScore:N0}";
             }
             else
             {
@@ -880,7 +998,7 @@ namespace StrikeZone
                     _hostileScoreText.color = Palette.DangerRed;
                 }
                 if (_goalLabelText != null)
-                    _goalLabelText.text = $"FIRST TO {gl.TargetKills} KILLS  |  PTS: {gl.MatchScore:N0}  [RMB] SCOPE";
+                    _goalLabelText.text = $"FIRST TO {gl.TargetKills} KILLS  |  [Q] CALL ALLIES  [Z] CRAWL  [RMB] SCOPE";
             }
 
             if (_killsBadgeText != null) _killsBadgeText.text = $"KILLS: {gl.PlayerKills}";
@@ -1195,6 +1313,7 @@ namespace StrikeZone
                         NetworkSessionService.Instance.OnlineMapIndex = _onlineMapIdx;
                         NetworkSessionService.Instance.OnlinePreferredSide = _onlineSide;
                         NetworkSessionService.Instance.OnlineBotCount = _onlineBotCount;
+                        NetworkSessionService.Instance.OnlineZombieAllies = _onlineZombieAllies;
                         NetworkSessionService.Instance.OnlineDurationSeconds = _draftDuration;
                         NetworkSessionService.Instance.LaunchOnlineMatch();
                     }
@@ -1225,16 +1344,16 @@ namespace StrikeZone
             CreatePanel(leftCard.rectTransform, "LeftBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 3f), Palette.Accent).raycastTarget = false;
 
             TMP_Text mHdr = CreateText(leftCard.rectTransform, "MHdr", "SELECT OPERATION MODE", 18, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(mHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(650f, 28f));
+            SetRect(mHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(650f, 26f));
 
-            _modeStoryBtn = CreateButton(leftCard.rectTransform, "ModeStoryBtn", "STORY CAMPAIGN (10 EP)", new Vector2(0f, 232f), new Vector2(650f, 62f), () =>
+            _modeStoryBtn = CreateButton(leftCard.rectTransform, "ModeStoryBtn", "STORY CAMPAIGN (10 EP)", new Vector2(0f, 246f), new Vector2(650f, 48f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 _draftMode = GameModeType.StoryCampaign;
                 _mapCarouselIndex = GameLoop.Instance != null ? GameLoop.Instance.SelectedStoryEpisode : 0;
                 GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
             });
-            _modeTdmBtn = CreateButton(leftCard.rectTransform, "ModeTdmBtn", "TEAM MATCH", new Vector2(-166f, 154f), new Vector2(318f, 56f), () =>
+            _modeTdmBtn = CreateButton(leftCard.rectTransform, "ModeTdmBtn", "TEAM MATCH", new Vector2(-220f, 184f), new Vector2(206f, 48f), () =>
             {
                 if (GameLoop.Instance != null && !GameLoop.Instance.AreSkirmishModesUnlocked)
                 {
@@ -1248,8 +1367,25 @@ namespace StrikeZone
                 GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
             });
             _modeTdmLbl = _modeTdmBtn.GetComponentInChildren<TMP_Text>();
+            SetTabFontSize(_modeTdmBtn, 14);
 
-            _modeZombieBtn = CreateButton(leftCard.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(166f, 154f), new Vector2(318f, 56f), () =>
+            _modeBombBtn = CreateButton(leftCard.rectTransform, "ModeBombBtn", "BOMB PLANT", new Vector2(0f, 184f), new Vector2(216f, 48f), () =>
+            {
+                if (GameLoop.Instance != null && !GameLoop.Instance.AreSkirmishModesUnlocked)
+                {
+                    AudioManager.Instance?.PlayDryFire();
+                    FlashPlayLockHint("أنهِ الحلقة الأولى من القصة أولاً لفتح هذا الطور!");
+                    return;
+                }
+                AudioManager.Instance?.PlayUiClick();
+                _draftMode = GameModeType.BombDefusal;
+                _mapCarouselIndex = _draftMap;
+                GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
+            });
+            _modeBombLbl = _modeBombBtn.GetComponentInChildren<TMP_Text>();
+            SetTabFontSize(_modeBombBtn, 14);
+
+            _modeZombieBtn = CreateButton(leftCard.rectTransform, "ModeZombieBtn", "ZOMBIE SURVIVAL", new Vector2(220f, 184f), new Vector2(206f, 48f), () =>
             {
                 if (GameLoop.Instance != null && !GameLoop.Instance.AreSkirmishModesUnlocked)
                 {
@@ -1263,58 +1399,126 @@ namespace StrikeZone
                 GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
             });
             _modeZombieLbl = _modeZombieBtn.GetComponentInChildren<TMP_Text>();
+            SetTabFontSize(_modeZombieBtn, 14);
 
-            _playLockHintAr = CreateArabicText(leftCard.rectTransform, "PlayLockHintAr", 18, Palette.Accent, TextAnchor.MiddleCenter);
-            SetRect(_playLockHintAr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 102f), new Vector2(650f, 34f));
+            _playLockHintAr = CreateArabicText(leftCard.rectTransform, "PlayLockHintAr", 17, Palette.Accent, TextAnchor.MiddleCenter);
+            SetRect(_playLockHintAr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 136f), new Vector2(650f, 28f));
 
             // Difficulty
-            TMP_Text dHdr = CreateText(leftCard.rectTransform, "DHdr", "DIFFICULTY", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(dHdr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 48f), new Vector2(650f, 26f));
+            TMP_Text dHdr = CreateText(leftCard.rectTransform, "DHdr", "DIFFICULTY", 15, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(dHdr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 98f), new Vector2(650f, 22f));
             string[] diffNames = { "EASY", "MEDIUM", "HARD" };
             for (int i = 0; i < 3; i++)
             {
                 int dIdx = i;
-                var db = CreateButton(leftCard.rectTransform, $"DiffBtn_{i}", diffNames[i], new Vector2(-220f + i * 220f, 4f), new Vector2(204f, 48f), () =>
+                var db = CreateButton(leftCard.rectTransform, $"DiffBtn_{i}", diffNames[i], new Vector2(-220f + i * 220f, 64f), new Vector2(204f, 40f), () =>
                 {
                     AudioManager.Instance?.PlayUiClick();
                     _draftDifficulty = dIdx;
                     GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
                 });
                 _diffBtnImgs[i] = db.GetComponent<UnityEngine.UI.Image>();
+                SetTabFontSize(db, 15);
             }
 
             // Timer
-            TMP_Text tHdr = CreateText(leftCard.rectTransform, "THdr", "MATCH TIMER", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(tHdr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -54f), new Vector2(650f, 26f));
+            TMP_Text tHdr = CreateText(leftCard.rectTransform, "THdr", "MATCH TIMER", 15, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(tHdr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 22f), new Vector2(650f, 22f));
             string[] timeNames = { "2 MIN", "3 MIN", "5 MIN", "8 MIN" };
             for (int i = 0; i < 4; i++)
             {
                 float dur = _timerOptions[i];
-                var tb = CreateButton(leftCard.rectTransform, $"TimerBtn_{i}", timeNames[i], new Vector2(-246f + i * 164f, -98f), new Vector2(150f, 46f), () =>
+                var tb = CreateButton(leftCard.rectTransform, $"TimerBtn_{i}", timeNames[i], new Vector2(-246f + i * 164f, -12f), new Vector2(150f, 38f), () =>
                 {
                     AudioManager.Instance?.PlayUiClick();
                     _draftDuration = dur;
                     GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty);
                 });
                 _timerBtnImgs[i] = tb.GetComponent<UnityEngine.UI.Image>();
+                SetTabFontSize(tb, 15);
             }
 
-            // Side Selector (shown for TDM / Zombie)
+            // Squad Size / Zombie Allies & Horde Count Row (shown for all Skirmish modes!)
+            _squadCountRowObj = new GameObject("SquadCountRow");
+            RectTransform sqRt = _squadCountRowObj.AddComponent<RectTransform>();
+            sqRt.SetParent(leftCard.rectTransform, false);
+            sqRt.anchoredPosition = new Vector2(0f, -82f);
+            sqRt.sizeDelta = new Vector2(660f, 76f);
+
+            _teamSizeRowObj = new GameObject("TeamSizeSubRow");
+            RectTransform tsRt = _teamSizeRowObj.AddComponent<RectTransform>();
+            tsRt.SetParent(sqRt, false);
+            tsRt.anchorMin = Vector2.zero; tsRt.anchorMax = Vector2.one;
+            tsRt.offsetMin = Vector2.zero; tsRt.offsetMax = Vector2.zero;
+            TMP_Text sqHdr = CreateText(tsRt, "SqHdr", "PLAYERS PER TEAM (YOU + ALLY BOTS vs ENEMIES)", 14, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(sqHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(650f, 22f));
+            for (int i = 0; i < 5; i++)
+            {
+                int perTeam = i + 1;
+                var sb = CreateButton(tsRt, $"TeamSize_{perTeam}", $"{perTeam}v{perTeam}", new Vector2(-260f + i * 130f, -14f), new Vector2(120f, 38f), () =>
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    if (GameLoop.Instance != null)
+                        GameLoop.Instance.SetSkirmishCounts(perTeam, GameLoop.Instance.SelectedZombieAllies, GameLoop.Instance.SelectedZombieEnemies);
+                });
+                _teamSizeBtnImgs[i] = sb.GetComponent<UnityEngine.UI.Image>();
+                SetTabFontSize(sb, 15);
+            }
+
+            _zombieCountRowObj = new GameObject("ZombieCountSubRow");
+            RectTransform zcRt = _zombieCountRowObj.AddComponent<RectTransform>();
+            zcRt.SetParent(sqRt, false);
+            zcRt.anchorMin = Vector2.zero; zcRt.anchorMax = Vector2.one;
+            zcRt.offsetMin = Vector2.zero; zcRt.offsetMax = Vector2.zero;
+            TMP_Text zAllyHdr = CreateText(zcRt, "ZAllyHdr", "ALLIED BOTS HELPING YOU (0..3)        ZOMBIE HORDE COUNT", 14, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(zAllyHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(650f, 22f));
+            for (int a = 0; a < 4; a++)
+            {
+                int allies = a;
+                var ab = CreateButton(zcRt, $"ZAllyBtn_{a}", $"{a}", new Vector2(-290f + a * 68f, -14f), new Vector2(60f, 38f), () =>
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    if (GameLoop.Instance != null)
+                        GameLoop.Instance.SetSkirmishCounts(GameLoop.Instance.SelectedPlayersPerTeam, allies, GameLoop.Instance.SelectedZombieEnemies);
+                });
+                _zombieAllyBtnImgs[a] = ab.GetComponent<UnityEngine.UI.Image>();
+                SetTabFontSize(ab, 15);
+            }
+            var zMinus = CreateButton(zcRt, "ZEnMinus", "-", new Vector2(56f, -14f), new Vector2(58f, 38f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                if (GameLoop.Instance != null)
+                    GameLoop.Instance.SetSkirmishCounts(GameLoop.Instance.SelectedPlayersPerTeam, GameLoop.Instance.SelectedZombieAllies, GameLoop.Instance.SelectedZombieEnemies - 1);
+            });
+            _zombieEnemyValText = CreateText(zcRt, "ZEnVal", "7 ZOMBIES", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_zombieEnemyValText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(166f, -14f), new Vector2(142f, 36f));
+            var zPlus = CreateButton(zcRt, "ZEnPlus", "+", new Vector2(276f, -14f), new Vector2(58f, 38f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                if (GameLoop.Instance != null)
+                    GameLoop.Instance.SetSkirmishCounts(GameLoop.Instance.SelectedPlayersPerTeam, GameLoop.Instance.SelectedZombieAllies, GameLoop.Instance.SelectedZombieEnemies + 1);
+            });
+            SetButtonAccentColor(zMinus, Palette.PanelMid, Palette.TextLight);
+            SetButtonAccentColor(zPlus, Palette.PanelMid, Palette.TextLight);
+
+            // Side Selector (shown for TDM & Bomb Defusal)
             _sideRowObj = new GameObject("SideRow");
             RectTransform sideRt = _sideRowObj.AddComponent<RectTransform>();
             sideRt.SetParent(leftCard.rectTransform, false);
-            sideRt.anchoredPosition = new Vector2(0f, -196f);
-            sideRt.sizeDelta = new Vector2(660f, 92f);
-            TMP_Text sHdr = CreateText(sideRt, "SHdr", "FACTION SIDE", 17, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(sHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(650f, 26f));
-            var swatBtn = CreateButton(sideRt, "SideSwatBtn", "SWAT (BLUE)", new Vector2(-166f, -20f), new Vector2(318f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Swat; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
-            var hostBtn = CreateButton(sideRt, "SideHostileBtn", "HOSTILE (RED)", new Vector2(166f, -20f), new Vector2(318f, 48f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Hostile; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
+            sideRt.anchoredPosition = new Vector2(0f, -172f);
+            sideRt.sizeDelta = new Vector2(660f, 76f);
+            TMP_Text sHdr = CreateText(sideRt, "SHdr", "FACTION SIDE (POLICE DEFUSE / HOSTILE PLANT)", 14, Palette.TextLight, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(sHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(650f, 22f));
+            var swatBtn = CreateButton(sideRt, "SideSwatBtn", "SWAT POLICE (BLUE)", new Vector2(-166f, -14f), new Vector2(318f, 40f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Swat; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
+            var hostBtn = CreateButton(sideRt, "SideHostileBtn", "HOSTILE (RED)", new Vector2(166f, -14f), new Vector2(318f, 40f), () => { AudioManager.Instance?.PlayUiClick(); _draftSide = TeamSide.Hostile; GameLoop.Instance?.SetLobbyOptions(_draftMode, _draftSide, _draftDuration, _draftMap, _draftPrimary, _draftSecondary, _draftDifficulty); });
             _sideSwatBtnImg = swatBtn.GetComponent<UnityEngine.UI.Image>();
             _sideHostileBtnImg = hostBtn.GetComponent<UnityEngine.UI.Image>();
+            SetTabFontSize(swatBtn, 15);
+            SetTabFontSize(hostBtn, 15);
 
             // Active Loadout Quick Bar inside Left Panel bottom
             _playLoadoutText = CreateText(leftCard.rectTransform, "PlayLoadoutTxt", "", 15, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_playLoadoutText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(660f, 48f));
+            SetRect(_playLoadoutText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(660f, 38f));
 
             // RIGHT PANEL: Active Episode / Arena Visual Briefing + Shortcuts to Carousels
             var rightCard = CreatePanel(rt, "PlayRightPanel", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-425f, 0f), new Vector2(820f, 660f), new Color(0.08f, 0.11f, 0.15f, 0.95f));
@@ -1527,15 +1731,19 @@ namespace StrikeZone
             TMP_Text hTitle = CreateText(leftCard.rectTransform, "OnlineHostHdr", "HOST ONLINE ROOM  (1v1 OR UP TO 6 FRIENDS)", 20, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
             SetRect(hTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(710f, 30f));
 
-            _onlineModeTdmBtn = CreateButton(leftCard.rectTransform, "OnModeTdmBtn", "TEAM MATCH (PvP)", new Vector2(-178f, 240f), new Vector2(344f, 46f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.TeamDeathmatch; RefreshOnlineRoomVisuals(); });
-            _onlineModeZomBtn = CreateButton(leftCard.rectTransform, "OnModeZomBtn", "CO-OP ZOMBIE SURVIVAL", new Vector2(178f, 240f), new Vector2(344f, 46f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.ZombieSurvival; _onlineSide = TeamSide.Swat; if (_onlineBotCount == 0) _onlineBotCount = 6; RefreshOnlineRoomVisuals(); });
+            _onlineModeTdmBtn = CreateButton(leftCard.rectTransform, "OnModeTdmBtn", "TEAM MATCH", new Vector2(-232f, 240f), new Vector2(222f, 46f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.TeamDeathmatch; RefreshOnlineRoomVisuals(); });
+            _onlineModeBombBtn = CreateButton(leftCard.rectTransform, "OnModeBombBtn", "BOMB PLANT", new Vector2(0f, 240f), new Vector2(222f, 46f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.BombDefusal; RefreshOnlineRoomVisuals(); });
+            _onlineModeZomBtn = CreateButton(leftCard.rectTransform, "OnModeZomBtn", "CO-OP ZOMBIE", new Vector2(232f, 240f), new Vector2(222f, 46f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMode = GameModeType.ZombieSurvival; _onlineSide = TeamSide.Swat; if (_onlineBotCount == 0) _onlineBotCount = 6; RefreshOnlineRoomVisuals(); });
+            SetTabFontSize(_onlineModeTdmBtn, 14);
+            SetTabFontSize(_onlineModeBombBtn, 14);
+            SetTabFontSize(_onlineModeZomBtn, 14);
 
-            string[] mapShort = { "HANGAR DEPOT", "DESERT WIDE", "MEGA 220x220", "SECRET LAB" };
-            for (int i = 0; i < 4; i++)
+            string[] mapShort = { "HANGAR", "DESERT", "MEGA", "SECRET LAB", "STRONGHOLD" };
+            for (int i = 0; i < 5; i++)
             {
                 int idx = i;
-                _onlineMapBtns[i] = CreateButton(leftCard.rectTransform, $"OnMapBtn_{i}", mapShort[i], new Vector2(-264f + i * 176f, 180f), new Vector2(166f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMapIdx = idx; RefreshOnlineRoomVisuals(); });
-                SetTabFontSize(_onlineMapBtns[i], 13);
+                _onlineMapBtns[i] = CreateButton(leftCard.rectTransform, $"OnMapBtn_{i}", mapShort[i], new Vector2(-280f + i * 140f, 180f), new Vector2(132f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMapIdx = idx; RefreshOnlineRoomVisuals(); });
+                SetTabFontSize(_onlineMapBtns[i], 12);
             }
 
             int[] maxOpts = { 2, 4, 6 };
@@ -1547,13 +1755,13 @@ namespace StrikeZone
                 SetTabFontSize(_onlineMaxBtns[i], 14);
             }
 
-            // Bot Count Stepper Row (0 to 10 bots)
+            // Bot Count Stepper Row (0 to 12 bots/zombies)
             var botBg = CreatePanel(leftCard.rectTransform, "OnlineBotBar", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 68f), new Vector2(700f, 42f), new Color(0.05f, 0.08f, 0.12f, 0.96f));
             _onlineBotZeroBtn = CreateButton(botBg.rectTransform, "OnBotZeroBtn", "0", new Vector2(-296f, 0f), new Vector2(88f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = 0; RefreshOnlineRoomVisuals(); });
-            var botMinusBtn = CreateButton(botBg.rectTransform, "OnBotMinusBtn", "-", new Vector2(-206f, 0f), new Vector2(72f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = Mathf.Clamp(_onlineBotCount - 1, 0, 10); RefreshOnlineRoomVisuals(); });
+            var botMinusBtn = CreateButton(botBg.rectTransform, "OnBotMinusBtn", "-", new Vector2(-206f, 0f), new Vector2(72f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = Mathf.Clamp(_onlineBotCount - 1, 0, 12); RefreshOnlineRoomVisuals(); });
             _onlineBotCountText = CreateText(botBg.rectTransform, "OnBotCountTxt", "BOTS: 0 (PLAYERS ONLY)", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_onlineBotCountText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(316f, 34f));
-            var botPlusBtn = CreateButton(botBg.rectTransform, "OnBotPlusBtn", "+", new Vector2(206f, 0f), new Vector2(72f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = Mathf.Clamp(_onlineBotCount + 1, 0, 10); RefreshOnlineRoomVisuals(); });
+            var botPlusBtn = CreateButton(botBg.rectTransform, "OnBotPlusBtn", "+", new Vector2(206f, 0f), new Vector2(72f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = Mathf.Clamp(_onlineBotCount + 1, 0, 12); RefreshOnlineRoomVisuals(); });
             _onlineBotTenBtn = CreateButton(botBg.rectTransform, "OnBotTenBtn", "10", new Vector2(296f, 0f), new Vector2(88f, 36f), () => { AudioManager.Instance?.PlayUiClick(); _onlineBotCount = 10; RefreshOnlineRoomVisuals(); });
             SetTabFontSize(_onlineBotZeroBtn, 15);
             SetTabFontSize(botMinusBtn, 20);
@@ -1570,11 +1778,26 @@ namespace StrikeZone
             _onlineSideSwatBtn = CreateButton(osRt, "OnSideSwatBtn", "SIDE: SWAT (BLUE)", new Vector2(-178f, 0f), new Vector2(344f, 40f), () => { AudioManager.Instance?.PlayUiClick(); _onlineSide = TeamSide.Swat; RefreshOnlineRoomVisuals(); });
             _onlineSideHostileBtn = CreateButton(osRt, "OnSideHostileBtn", "SIDE: HOSTILE (RED)", new Vector2(178f, 0f), new Vector2(344f, 40f), () => { AudioManager.Instance?.PlayUiClick(); _onlineSide = TeamSide.Hostile; RefreshOnlineRoomVisuals(); });
 
+            _onlineZombieAllyRow = new GameObject("OnlineZombieAllyRow");
+            RectTransform ozaRt = _onlineZombieAllyRow.AddComponent<RectTransform>();
+            ozaRt.SetParent(leftCard.rectTransform, false);
+            ozaRt.anchoredPosition = new Vector2(0f, 12f);
+            ozaRt.sizeDelta = new Vector2(710f, 44f);
+            TMP_Text ozLbl = CreateText(ozaRt, "OnZAllyLbl", "AI SWAT ALLIES:", 15, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(ozLbl.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 0f), new Vector2(180f, 34f));
+            for (int a = 0; a < 4; a++)
+            {
+                int al = a;
+                _onlineZombieAllyBtns[a] = CreateButton(ozaRt, $"OnZAlly_{a}", $"{a} ALLIES", new Vector2(-80f + a * 124f, 0f), new Vector2(114f, 38f), () => { AudioManager.Instance?.PlayUiClick(); _onlineZombieAllies = al; RefreshOnlineRoomVisuals(); });
+                SetTabFontSize(_onlineZombieAllyBtns[a], 13);
+            }
+            _onlineZombieAllyRow.SetActive(false);
+
             _onlineCreateBtn = CreateButton(leftCard.rectTransform, "OnlineCreateBtn", "CREATE ROOM & GET CODE", new Vector2(0f, -54f), new Vector2(700f, 52f), async () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 if (NetworkSessionService.Instance != null)
-                    await NetworkSessionService.Instance.HostRoomAsync(_onlineMode, _onlineMapIdx, _onlineSide, _onlineMaxPlayers, _draftDuration, _onlineBotCount);
+                    await NetworkSessionService.Instance.HostRoomAsync(_onlineMode, _onlineMapIdx, _onlineSide, _onlineMaxPlayers, _draftDuration, _onlineBotCount, _onlineZombieAllies);
             });
             SetButtonAccentColor(_onlineCreateBtn, Palette.Accent, Palette.Shadow);
 
@@ -1602,6 +1825,7 @@ namespace StrikeZone
                     NetworkSessionService.Instance.OnlineMapIndex = _onlineMapIdx;
                     NetworkSessionService.Instance.OnlinePreferredSide = _onlineSide;
                     NetworkSessionService.Instance.OnlineBotCount = _onlineBotCount;
+                    NetworkSessionService.Instance.OnlineZombieAllies = _onlineZombieAllies;
                     NetworkSessionService.Instance.OnlineDurationSeconds = _draftDuration;
                     NetworkSessionService.Instance.LaunchOnlineMatch();
                 }
@@ -1727,6 +1951,7 @@ namespace StrikeZone
         {
             if (_onlineCreateBtn == null) return;
             SetButtonAccentColor(_onlineModeTdmBtn, _onlineMode == GameModeType.TeamDeathmatch ? Palette.Accent : Palette.PanelMid, _onlineMode == GameModeType.TeamDeathmatch ? Palette.Shadow : Palette.TextLight);
+            SetButtonAccentColor(_onlineModeBombBtn, _onlineMode == GameModeType.BombDefusal ? Palette.DangerRed : Palette.PanelMid, _onlineMode == GameModeType.BombDefusal ? Palette.TextLight : Palette.TextLight);
             SetButtonAccentColor(_onlineModeZomBtn, _onlineMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.PanelMid, _onlineMode == GameModeType.ZombieSurvival ? Palette.Shadow : Palette.TextLight);
 
             for (int i = 0; i < _onlineMapBtns.Length; i++)
@@ -1741,11 +1966,14 @@ namespace StrikeZone
             if (_onlineBotCountText != null)
             {
                 _onlineBotCountText.text = _onlineMode == GameModeType.ZombieSurvival
-                    ? $"ZOMBIES: {_onlineBotCount} / 10"
-                    : (_onlineBotCount == 0 ? "BOTS: 0  (PLAYERS ONLY)" : $"AI BOTS: {_onlineBotCount} / 10");
+                    ? $"ZOMBIES: {_onlineBotCount} / 12"
+                    : (_onlineBotCount == 0 ? "BOTS: 0  (PLAYERS ONLY)" : $"AI BOTS: {_onlineBotCount} / 12");
             }
 
-            if (_onlineSideRow != null) _onlineSideRow.SetActive(_onlineMode == GameModeType.TeamDeathmatch);
+            if (_onlineSideRow != null) _onlineSideRow.SetActive(_onlineMode != GameModeType.ZombieSurvival);
+            if (_onlineZombieAllyRow != null) _onlineZombieAllyRow.SetActive(_onlineMode == GameModeType.ZombieSurvival);
+            for (int a = 0; a < _onlineZombieAllyBtns.Length; a++)
+                SetButtonAccentColor(_onlineZombieAllyBtns[a], _onlineZombieAllies == a ? Palette.HealthGreen : Palette.PanelMid, _onlineZombieAllies == a ? Palette.Shadow : Palette.TextLight);
             SetButtonAccentColor(_onlineSideSwatBtn, _onlineSide == TeamSide.Swat ? Palette.ArmorBlue : Palette.PanelMid, _onlineSide == TeamSide.Swat ? Palette.Shadow : Palette.TextLight);
             SetButtonAccentColor(_onlineSideHostileBtn, _onlineSide == TeamSide.Hostile ? Palette.DangerRed : Palette.PanelMid, _onlineSide == TeamSide.Hostile ? Palette.Shadow : Palette.TextLight);
 
@@ -1763,8 +1991,10 @@ namespace StrikeZone
                     ? (GameModeType)NetworkMatchSync.Instance.NetMode.Value
                     : _onlineMode;
                 string ruleHint = activeMode == GameModeType.ZombieSurvival
-                    ? "CO-OP: ALL PLAYERS TOGETHER vs ZOMBIES"
-                    : "PvP: PLAYERS AUTO-SPLIT (SWAT vs HOSTILE)";
+                    ? "CO-OP: ALL PLAYERS + ALLIES vs ZOMBIES"
+                    : (activeMode == GameModeType.BombDefusal
+                        ? "OBJECTIVE: PLANT/DEFUSE CENTER C4"
+                        : "PvP: PLAYERS AUTO-SPLIT (SWAT vs HOSTILE)");
                 _onlineStatusText.text = svc.IsInRoom ? $"{svc.StatusMessage}  |  {ruleHint}" : ruleHint;
             }
 
@@ -1924,8 +2154,10 @@ namespace StrikeZone
             if (!skirmishOk)
             {
                 SetButtonAccentColor(_modeTdmBtn, new Color(0.11f, 0.13f, 0.16f, 0.9f), Palette.TextMuted);
+                SetButtonAccentColor(_modeBombBtn, new Color(0.11f, 0.13f, 0.16f, 0.9f), Palette.TextMuted);
                 SetButtonAccentColor(_modeZombieBtn, new Color(0.11f, 0.13f, 0.16f, 0.9f), Palette.TextMuted);
-                if (_modeTdmLbl != null) _modeTdmLbl.text = "TEAM MATCH  [EP 01 LOCK]";
+                if (_modeTdmLbl != null) _modeTdmLbl.text = "TEAM  [EP 01 LOCK]";
+                if (_modeBombLbl != null) _modeBombLbl.text = "BOMB  [EP 01 LOCK]";
                 if (_modeZombieLbl != null) _modeZombieLbl.text = "ZOMBIE  [EP 01 LOCK]";
                 if (_playLockHintAr != null && string.IsNullOrEmpty(_playLockHintAr.text))
                 {
@@ -1936,17 +2168,38 @@ namespace StrikeZone
             else
             {
                 SetButtonAccentColor(_modeTdmBtn, _draftMode == GameModeType.TeamDeathmatch ? Palette.Accent : Palette.PanelMid, _draftMode == GameModeType.TeamDeathmatch ? Palette.Shadow : Palette.TextLight);
-                SetButtonAccentColor(_modeZombieBtn, _draftMode == GameModeType.ZombieSurvival ? Palette.ZombieSkin : Palette.PanelMid, _draftMode == GameModeType.ZombieSurvival ? Palette.Shadow : Palette.TextLight);
+                SetButtonAccentColor(_modeBombBtn, _draftMode == GameModeType.BombDefusal ? Palette.DangerRed : Palette.PanelMid, _draftMode == GameModeType.BombDefusal ? Palette.TextLight : Palette.TextLight);
+                SetButtonAccentColor(_modeZombieBtn, _draftMode == GameModeType.ZombieSurvival ? new Color(0.18f, 0.56f, 0.30f, 1f) : Palette.PanelMid, Palette.TextLight);
                 if (_modeTdmLbl != null) _modeTdmLbl.text = "TEAM MATCH";
+                if (_modeBombLbl != null) _modeBombLbl.text = "BOMB PLANT";
                 if (_modeZombieLbl != null) _modeZombieLbl.text = "ZOMBIE SURVIVAL";
                 if (_playLockHintAr != null)
                 {
                     _playLockHintAr.color = Palette.HealthGreen;
-                    _playLockHintAr.text = ArabicShaper.Shape("جميع الأطوار مفتوحة! اختر مهمتك وسلاحك واستعد للقتال");
+                    _playLockHintAr.text = ArabicShaper.Shape("جميع الأطوار مفتوحة! اختر المهمة وعدد اللاعبين والسلاح");
                 }
             }
 
-            if (_sideRowObj != null) _sideRowObj.SetActive(!isStory);
+            if (_squadCountRowObj != null) _squadCountRowObj.SetActive(!isStory);
+            bool isZom = _draftMode == GameModeType.ZombieSurvival;
+            if (_teamSizeRowObj != null) _teamSizeRowObj.SetActive(!isStory && !isZom);
+            if (_zombieCountRowObj != null) _zombieCountRowObj.SetActive(!isStory && isZom);
+
+            if (GameLoop.Instance != null)
+            {
+                for (int i = 0; i < _teamSizeBtnImgs.Length; i++)
+                    if (_teamSizeBtnImgs[i] != null)
+                        _teamSizeBtnImgs[i].color = (GameLoop.Instance.SelectedPlayersPerTeam == (i + 1)) ? Palette.Accent : Palette.PanelMid;
+
+                for (int a = 0; a < _zombieAllyBtnImgs.Length; a++)
+                    if (_zombieAllyBtnImgs[a] != null)
+                        _zombieAllyBtnImgs[a].color = (GameLoop.Instance.SelectedZombieAllies == a) ? Palette.HealthGreen : Palette.PanelMid;
+
+                if (_zombieEnemyValText != null)
+                    _zombieEnemyValText.text = $"{GameLoop.Instance.SelectedZombieEnemies} ZOMBIES";
+            }
+
+            if (_sideRowObj != null) _sideRowObj.SetActive(!isStory && !isZom);
             if (_sideSwatBtnImg != null) _sideSwatBtnImg.color = _draftSide == TeamSide.Swat ? Palette.ArmorBlue : Palette.PanelMid;
             if (_sideHostileBtnImg != null) _sideHostileBtnImg.color = _draftSide == TeamSide.Hostile ? Palette.DangerRed : Palette.PanelMid;
 
@@ -1976,7 +2229,8 @@ namespace StrikeZone
             {
                 int mi = Mathf.Clamp(_draftMap, 0, ArenaTitlesAr.Length - 1);
                 if (_playPreviewImg != null) _playPreviewImg.sprite = LoadLobbySprite($"LobbyUI/Map_{mi}");
-                if (_playPreviewTagText != null) _playPreviewTagText.text = $"{(_draftMode == GameModeType.ZombieSurvival ? "ZOMBIE" : "TEAM MATCH")}  •  {GameLoop.MapSceneNames[mi].ToUpperInvariant()}";
+                string modeLabel = _draftMode == GameModeType.ZombieSurvival ? "ZOMBIE" : (_draftMode == GameModeType.BombDefusal ? "BOMB DEFUSAL" : "TEAM MATCH");
+                if (_playPreviewTagText != null) _playPreviewTagText.text = $"{modeLabel}  •  {GameLoop.MapSceneNames[mi].ToUpperInvariant()}";
                 if (_playStageTitleAr != null) _playStageTitleAr.text = ArabicShaper.Shape(ArenaTitlesAr[mi]);
                 if (_playStageDescAr != null) _playStageDescAr.text = ArabicShaper.ShapeParagraph(ArenaDescsAr[mi], 50);
             }
@@ -2133,11 +2387,11 @@ namespace StrikeZone
                 int mi = _mapCarouselIndex;
                 bool selected = mi == _draftMap;
                 _mapCarImg.sprite = LoadLobbySprite($"LobbyUI/Map_{mi}");
-                _mapCarBadgeText.text = $"ARENA {mi + 1}/4  •  {GameLoop.MapSceneNames[mi].ToUpperInvariant()}";
+                _mapCarBadgeText.text = $"ARENA {mi + 1}/{GameLoop.MapSceneNames.Length}  •  {GameLoop.MapSceneNames[mi].ToUpperInvariant()}";
                 _mapCarTitleAr.text = ArabicShaper.Shape(ArenaTitlesAr[mi]);
-                _mapCarShortAr.text = ArabicShaper.Shape(_draftMode == GameModeType.ZombieSurvival ? "وضع الزومبي والزعماء" : "قتال الفرق التكتيكي");
+                _mapCarShortAr.text = ArabicShaper.Shape(_draftMode == GameModeType.ZombieSurvival ? "وضع الزومبي والزعماء" : (_draftMode == GameModeType.BombDefusal ? "وضع زرع وفك القنبلة" : "قتال الفرق التكتيكي"));
                 _mapCarNarrativeAr.text = ArabicShaper.ShapeParagraph(ArenaDescsAr[mi], 50);
-                _mapCarMetaText.text = "SUPPORTS TDM & ZOMBIE SURVIVAL  •  360° NAVMESH";
+                _mapCarMetaText.text = "SUPPORTS TDM • BOMB DEFUSAL • ZOMBIE SURVIVAL";
                 SetButtonAccentColor(_mapSelectBtn, selected ? Palette.HealthGreen : Palette.Accent, Palette.Shadow);
                 _mapSelectBtnText.text = selected ? "SELECTED ARENA  —  BACK TO PLAY" : "SELECT THIS ARENA";
             }
@@ -2153,7 +2407,7 @@ namespace StrikeZone
                     Destroy(_mapStripRoot.GetChild(i).gameObject);
                 _mapStripBtns.Clear();
 
-                float w = storyMode ? 132f : 310f;
+                float w = storyMode ? 132f : 264f;
                 float gap = 12f;
                 float totalW = count * w + (count - 1) * gap;
                 float startX = -totalW * 0.5f + w * 0.5f;
@@ -2213,6 +2467,7 @@ namespace StrikeZone
                 "DesertOutpost" => "LobbyUI/Map_1",
                 "MegaOutpost" => "LobbyUI/Map_2",
                 "SecretLabCore" => "LobbyUI/Map_3",
+                "TacticalStronghold" => "LobbyUI/Map_4",
                 _ => "LobbyUI/Map_Story"
             };
         }
@@ -2242,14 +2497,14 @@ namespace StrikeZone
             // Top Center Scoreboard + Story Objective Strip + Giant Boss Health Bar
             var topBar = CreatePanel(rt, "TopScoreboard", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(680f, 76f), Palette.PanelDark);
             topBar.rectTransform.pivot = new Vector2(0.5f, 1f);
-            _swatScoreText = CreateText(topBar.rectTransform, "SwatScore", "PTS  0", 22, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
-            SetRect(_swatScoreText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(138f, 12f), new Vector2(246f, 40f));
+            _swatScoreText = CreateText(topBar.rectTransform, "SwatScore", "PTS  0", 20, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(_swatScoreText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(154f, 12f), new Vector2(280f, 40f));
 
             _timerText = CreateText(topBar.rectTransform, "MatchTimer", "03:00", 30, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_timerText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(130f, 42f));
 
-            _hostileScoreText = CreateText(topBar.rectTransform, "HostileScore", "EP 01", 22, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
-            SetRect(_hostileScoreText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-138f, 12f), new Vector2(246f, 40f));
+            _hostileScoreText = CreateText(topBar.rectTransform, "HostileScore", "EP 01", 20, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
+            SetRect(_hostileScoreText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-154f, 12f), new Vector2(280f, 40f));
 
             _goalLabelText = CreateText(topBar.rectTransform, "GoalLabel", "", 13, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Normal);
             SetRect(_goalLabelText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(650f, 22f));
@@ -2260,6 +2515,18 @@ namespace StrikeZone
             _storyObjectiveText = CreateText(objBg.rectTransform, "StoryObjectiveTxt", "OBJECTIVE: SECTOR 1", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_storyObjectiveText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _storyObjectiveObj.SetActive(false);
+
+            // BOMB DEFUSAL STATUS & PLANT/DEFUSE PROGRESS BAR
+            var bombBg = CreatePanel(rt, "BombObjectiveBar", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -102f), new Vector2(680f, 44f), new Color(0.10f, 0.07f, 0.08f, 0.92f));
+            bombBg.rectTransform.pivot = new Vector2(0.5f, 1f);
+            _bombHudRoot = bombBg.gameObject;
+            _bombStatusText = CreateText(bombBg.rectTransform, "BombStatusTxt", "CENTER BOMB ZONE OPEN", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_bombStatusText.rectTransform, new Vector2(0f, 0.35f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(-16f, 0f));
+            var bTrack = CreatePanel(bombBg.rectTransform, "BombProgTrack", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 7f), new Vector2(630f, 8f), Palette.PanelMid);
+            _bombProgressTrack = bTrack.gameObject;
+            _bombProgressFill = CreateFilledBar(bTrack.rectTransform, "BombProgFill", Palette.Accent);
+            _bombProgressTrack.SetActive(false);
+            _bombHudRoot.SetActive(false);
 
             // GIANT SCREEN-TOP BOSS HEALTH BAR (780px wide)
             var bossBg = CreatePanel(rt, "BossHealthBarRoot", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -144f), new Vector2(780f, 46f), new Color(0.08f, 0.03f, 0.04f, 0.92f));
@@ -2320,8 +2587,10 @@ namespace StrikeZone
             CreateInstantAnchoredButton(rt, "Slot1Btn", "1 RIFLE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-342f, 166f), new Vector2(108f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(0));
             CreateInstantAnchoredButton(rt, "Slot2Btn", "2 PISTOL", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-224f, 166f), new Vector2(114f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(1));
             CreateInstantAnchoredButton(rt, "Slot3Btn", "3 KNIFE", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 166f), new Vector2(110f, 44f), () => GameLoop.Instance?.Player?.Arsenal?.SelectSlot(2));
+            var dRallyImg = CreateInstantAnchoredButton(rt, "DesktopRallyBtn", "[Q] CALL ALLIES", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-304f, 214f), new Vector2(182f, 36f), () => GameLoop.Instance?.TriggerTeamRally());
+            _desktopRallyBtnObj = dRallyImg.gameObject;
             _hudGrenadeText = CreateText(rt, "HudGrenadeLbl", "[G] FRAG x2", 15, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
-            SetRect(_hudGrenadeText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 206f), new Vector2(120f, 24f));
+            SetRect(_hudGrenadeText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 212f), new Vector2(120f, 24f));
 
             // Top-Right Kill Feed
             var kfBg = CreatePanel(rt, "KillFeedPanel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -24f), new Vector2(420f, 128f), Palette.PanelDark);
@@ -2483,6 +2752,12 @@ namespace StrikeZone
             _miniMapObjDot = objDot.rectTransform;
             _miniMapObjDot.gameObject.SetActive(false);
 
+            // Team Rally Support Ping marker
+            var rallyDot = CreateSpriteImg(_miniMapRoot, "RadarRallyDot", LoadTouchSprite("KnobCircle"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(11f, 11f), Palette.ArmorBlue);
+            rallyDot.raycastTarget = false;
+            _miniMapRallyDot = rallyDot.rectTransform;
+            _miniMapRallyDot.gameObject.SetActive(false);
+
             // Pooled entity blips
             Sprite knob = LoadTouchSprite("KnobCircle");
             for (int i = 0; i < 36; i++)
@@ -2537,15 +2812,44 @@ namespace StrikeZone
 
             var crouchImg = CreateCircleIconButton(mRt, "TouchCrouchBtn", "IconCrouch", new Vector2(-148f, 444f), 88f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.62f), () =>
             {
-                MobileTouchInput.Instance?.ToggleCrouch();
-                if (_crouchBtnLabel != null && MobileTouchInput.Instance != null)
-                    _crouchBtnLabel.color = MobileTouchInput.Instance.CrouchToggled ? Palette.Accent : Palette.TextLight;
+                MobileTouchInput.Instance?.CycleStance();
             });
             _crouchBtnLabel = crouchImg;
+            _stanceIndicatorText = CreateText(crouchImg.transform.parent as RectTransform, "StanceBadge", "STAND", 11, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_stanceIndicatorText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -10f), new Vector2(76f, 18f));
 
             var granIcon = CreateCircleIconButton(mRt, "TouchGrenadeBtn", "IconGrenade", new Vector2(-418f, 250f), 88f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.62f), () => MobileTouchInput.Instance?.TriggerGrenade());
             _grenadeBadgeText = CreateText(granIcon.transform.parent as RectTransform, "GrenadeBadge", "2", 18, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_grenadeBadgeText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 12f), new Vector2(28f, 24f));
+
+            // Tactical Ally Rally / Backup Call Button (same button across Team, Bomb & Zombie!)
+            var rallyIcon = CreateCircleIconButton(mRt, "TouchRallyBtn", "KnobCircle", new Vector2(-418f, 366f), 84f, new Color(Palette.ArmorBlue.r * 0.65f, Palette.ArmorBlue.g * 0.72f, Palette.ArmorBlue.b, 0.80f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                MobileTouchInput.Instance?.TriggerRally();
+            });
+            TMP_Text rallyLbl = CreateText(rallyIcon.transform.parent as RectTransform, "RallyTxt", "HELP!\nALLY", 13, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(rallyLbl.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _touchRallyBtnObj = rallyIcon.transform.parent.gameObject;
+
+            // Contextual Bomb Plant / Defuse Hold Button (appears automatically in Center Zone!)
+            var bombHoldBg = CreateSpriteImg(mRt, "TouchBombHoldBtn", LoadTouchSprite("CircleFill"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 200f), new Vector2(128f, 128f), new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0.90f));
+            var bombRing = CreateSpriteImg(bombHoldBg.rectTransform, "BombHoldRing", LoadTouchSprite("CircleRing"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(132f, 132f), Palette.TextLight);
+            bombRing.raycastTarget = false;
+            _touchBombLabel = CreateText(bombHoldBg.rectTransform, "TouchBombLbl", "PLANT\nC4", 20, Palette.Shadow, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_touchBombLabel.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var bombTrig = bombHoldBg.gameObject.AddComponent<EventTrigger>();
+            var bDown = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+            bDown.callback.AddListener(_ => { if (MobileTouchInput.Instance != null) MobileTouchInput.Instance.BombActionHeld = true; });
+            var bUp = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+            bUp.callback.AddListener(_ => { if (MobileTouchInput.Instance != null) MobileTouchInput.Instance.BombActionHeld = false; });
+            var bExit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+            bExit.callback.AddListener(_ => { if (MobileTouchInput.Instance != null) MobileTouchInput.Instance.BombActionHeld = false; });
+            bombTrig.triggers.Add(bDown);
+            bombTrig.triggers.Add(bUp);
+            bombTrig.triggers.Add(bExit);
+            _touchBombBtnObj = bombHoldBg.gameObject;
+            _touchBombBtnObj.SetActive(false);
 
             var scopeIcon = CreateCircleIconButton(mRt, "TouchScopeBtn", "IconScope", new Vector2(-292f, 496f), 88f, new Color(Palette.PanelDark.r, Palette.PanelDark.g, Palette.PanelDark.b, 0.72f), () => MobileTouchInput.Instance?.TriggerScope());
             _touchScopeBtnObj = scopeIcon.transform.parent.gameObject;

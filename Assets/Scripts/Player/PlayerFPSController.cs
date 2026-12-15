@@ -16,6 +16,7 @@ namespace StrikeZone
         [SerializeField] private float runSpeed = 6.2f;
         [SerializeField] private float walkSpeed = 3.2f;
         [SerializeField] private float crouchSpeed = 2.8f;
+        [SerializeField] private float crawlSpeed = 2.05f;
         [SerializeField] private float jumpHeight = 1.25f;
         [SerializeField] private float gravity = -20f;
         [SerializeField] private float mouseSensitivity = 0.16f;
@@ -43,6 +44,8 @@ namespace StrikeZone
         public string PlayerLabel => Team == TeamSide.Hostile ? "YOU (HOSTILE)" : "YOU (SWAT)";
         public bool IsDead { get; private set; }
         public bool IsCrouching { get; private set; }
+        public bool IsCrawling { get; private set; }
+        public int StanceIndex { get; private set; } // 0=Stand, 1=Crouch, 2=Crawl/Prone
         public float LookPitch => _pitch;
         public float SpeedNorm { get; private set; }
         public float RespawnTimeRemaining => Mathf.Max(0f, _respawnTimer);
@@ -56,6 +59,8 @@ namespace StrikeZone
             : (SpawnProtectionRemaining > 0f);
 
         private CharacterController _cc;
+        private float _defaultCcRadius = 0.35f;
+        private bool _proneToggled;
         private float _yaw;
         private float _pitch;
         private float _deathRoll;
@@ -84,6 +89,13 @@ namespace StrikeZone
         private void Awake()
         {
             _cc = GetComponent<CharacterController>();
+            if (_cc != null)
+            {
+                _defaultCcRadius = Mathf.Clamp(_cc.radius, 0.28f, 0.42f);
+                _cc.skinWidth = Mathf.Min(_cc.skinWidth, 0.035f);
+                _cc.stepOffset = Mathf.Max(_cc.stepOffset, 0.42f);
+                _cc.slopeLimit = Mathf.Max(_cc.slopeLimit, 48f);
+            }
             InitialSceneSpawnPos = transform.position;
             InitialSceneSpawnRot = transform.rotation;
             _spawnPos = transform.position;
@@ -265,11 +277,34 @@ namespace StrikeZone
                 _recoilRecoveryPitch -= rec;
             }
 
+            if (kb != null && kb.zKey.wasPressedThisFrame)
+                _proneToggled = !_proneToggled;
+
             bool crouchKb = kb != null && (kb.leftCtrlKey.isPressed || kb.cKey.isPressed);
-            bool crouchTouch = touch != null && touch.CrouchToggled;
-            bool wantsCrouch = crouchKb || crouchTouch;
-            bool isCrouch = wantsCrouch || !CanStandUp();
-            IsCrouching = isCrouch;
+            if (crouchKb) _proneToggled = false;
+            int touchStance = touch != null ? touch.StanceMode : 0;
+
+            int desiredStance = (_proneToggled || touchStance == 2) ? 2 : ((crouchKb || touchStance == 1) ? 1 : 0);
+            bool jumpInput = _cc.isGrounded && ((kb != null && kb.spaceKey.wasPressedThisFrame) || (touch != null && touch.ConsumeJumpPressed()));
+            if (jumpInput && desiredStance > 0 && CanFitHeight(1.88f))
+            {
+                _proneToggled = false;
+                if (touch != null) touch.ResetStance();
+                desiredStance = 0;
+                jumpInput = false;
+            }
+
+            if (desiredStance == 0 && !CanFitHeight(1.86f))
+                desiredStance = CanFitHeight(1.14f) ? 1 : 2;
+            else if (desiredStance == 1 && !CanFitHeight(1.14f))
+                desiredStance = 2;
+
+            StanceIndex = desiredStance;
+            IsCrawling = desiredStance == 2;
+            IsCrouching = desiredStance >= 1;
+
+            if ((kb != null && kb.qKey.wasPressedThisFrame) || (touch != null && touch.ConsumeRallyPressed()))
+                GameLoop.Instance.TriggerTeamRally();
 
             // Movement (Keyboard + Touch Joystick)
             Vector2 moveInput = Vector2.zero;
@@ -292,7 +327,7 @@ namespace StrikeZone
             if (moveInput.sqrMagnitude > 1f) moveInput.Normalize();
 
             bool isWalk = kb != null && kb.leftShiftKey.isPressed;
-            float baseSpeed = isCrouch ? crouchSpeed : (isWalk ? walkSpeed : runSpeed);
+            float baseSpeed = IsCrawling ? crawlSpeed : (IsCrouching ? crouchSpeed : (isWalk ? walkSpeed : runSpeed));
             float weapMult = arsenal != null && arsenal.ActiveWeapon != null ? arsenal.ActiveWeapon.moveSpeedMult : 1f;
             float speed = baseSpeed * weapMult;
 
@@ -301,7 +336,7 @@ namespace StrikeZone
             if (_cc.isGrounded && _verticalVel < 0f)
                 _verticalVel = -2f;
 
-            bool jumpPressed = _cc.isGrounded && ((kb != null && kb.spaceKey.wasPressedThisFrame) || (touch != null && touch.ConsumeJumpPressed()));
+            bool jumpPressed = !IsCrouching && jumpInput;
             if (jumpPressed)
                 _verticalVel = Mathf.Sqrt(jumpHeight * -2f * gravity);
 
@@ -314,11 +349,11 @@ namespace StrikeZone
             _wasGrounded = _cc.isGrounded;
 
             SpeedNorm = Mathf.Lerp(SpeedNorm, Mathf.Clamp01(horizMove.magnitude / runSpeed), Time.deltaTime * 10f);
-            _bobTime += Time.deltaTime * (SpeedNorm > 0.08f ? (isCrouch ? 6.2f : 9.2f) : 1.4f);
+            _bobTime += Time.deltaTime * (SpeedNorm > 0.08f ? (IsCrawling ? 5.2f : (IsCrouching ? 6.2f : 9.2f)) : 1.4f);
             _landDip = Mathf.Lerp(_landDip, 0f, Time.deltaTime * 11f);
             _strafeRoll = Mathf.Lerp(_strafeRoll, -moveInput.x * 1.4f, Time.deltaTime * 10f);
 
-            if (_cc.isGrounded && SpeedNorm > 0.28f && !isCrouch)
+            if (_cc.isGrounded && SpeedNorm > 0.28f && !IsCrouching)
             {
                 int halfCycle = Mathf.FloorToInt(_bobTime / Mathf.PI);
                 if (halfCycle != _lastStepHalfCycle)
@@ -331,7 +366,7 @@ namespace StrikeZone
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             if (eyeAnchor != null)
             {
-                float targetEyeY = isCrouch ? 1.12f : 1.62f;
+                float targetEyeY = IsCrawling ? 0.40f : (IsCrouching ? 0.92f : 1.62f);
                 float bobX = SpeedNorm > 0.08f ? Mathf.Sin(_bobTime * 0.5f) * 0.014f * SpeedNorm : 0f;
                 float bobY = SpeedNorm > 0.08f ? (Mathf.Sin(_bobTime) * 0.018f + Mathf.Cos(_bobTime * 2f) * 0.004f) * SpeedNorm : Mathf.Sin(_bobTime) * 0.003f;
                 Vector3 ep = eyeAnchor.localPosition;
@@ -340,7 +375,10 @@ namespace StrikeZone
                 eyeAnchor.localPosition = ep;
                 eyeAnchor.localRotation = Quaternion.Euler(_pitch, 0f, _strafeRoll);
 
-                _cc.height = Mathf.Lerp(_cc.height, isCrouch ? 1.3f : 1.85f, Time.deltaTime * 12f);
+                float targetRadius = IsCrawling ? 0.22f : (IsCrouching ? Mathf.Min(0.30f, _defaultCcRadius) : _defaultCcRadius);
+                float targetHeight = IsCrawling ? 0.58f : (IsCrouching ? 1.08f : 1.85f);
+                _cc.radius = Mathf.Lerp(_cc.radius, targetRadius, Time.deltaTime * 12f);
+                _cc.height = Mathf.Lerp(_cc.height, targetHeight, Time.deltaTime * 12f);
                 _cc.center = new Vector3(0f, _cc.height * 0.5f, 0f);
             }
 
@@ -369,7 +407,7 @@ namespace StrikeZone
 
                 if (fpsCamera != null)
                 {
-                    float runFovBoost = (!_isScoped && !isCrouch && SpeedNorm > 0.55f) ? Mathf.Lerp(0f, 3.2f, (SpeedNorm - 0.55f) / 0.45f) : 0f;
+                    float runFovBoost = (!_isScoped && !IsCrouching && SpeedNorm > 0.55f) ? Mathf.Lerp(0f, 3.2f, (SpeedNorm - 0.55f) / 0.45f) : 0f;
                     float targetFov = (_isScoped && hasZoom) ? arsenal.ActiveWeapon.zoomFov : (68f + runFovBoost);
                     fpsCamera.Lens.FieldOfView = Mathf.Lerp(fpsCamera.Lens.FieldOfView, targetFov, Time.deltaTime * adsLerpSpd);
                     if (fpsCamera.Lens.NearClipPlane > 0.03f) fpsCamera.Lens.NearClipPlane = 0.02f;
@@ -380,15 +418,17 @@ namespace StrikeZone
                 bool altPressed = !touchMode && mouse != null && mouse.rightButton.wasPressedThisFrame;
                 bool reloadPressed = (kb != null && kb.rKey.wasPressedThisFrame) || (touch != null && touch.ConsumeReloadPressed());
                 bool hideForSniper = IsSniperScope && _scopeBlend > 0.68f;
-                arsenal.TickWeapon(SpeedNorm, _cc.isGrounded, isCrouch, fireHeld, firePressed, altPressed, reloadPressed, moveInput.x, _landDip, _scopeBlend, hideForSniper, lookStep);
+                arsenal.TickWeapon(SpeedNorm, _cc.isGrounded, IsCrouching, fireHeld, firePressed, altPressed, reloadPressed, moveInput.x, _landDip, _scopeBlend, hideForSniper, lookStep);
             }
         }
 
-        private bool CanStandUp()
+        private bool CanFitHeight(float desiredHeight)
         {
-            if (_cc == null || _cc.height >= 1.75f) return true;
-            Vector3 origin = transform.position + Vector3.up * 0.9f;
-            RaycastHit[] hits = Physics.SphereCastAll(origin, 0.28f, Vector3.up, 0.85f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            if (_cc == null || _cc.height >= desiredHeight - 0.05f) return true;
+            float r = Mathf.Min(_cc.radius, 0.26f);
+            Vector3 origin = transform.position + Vector3.up * (r + 0.08f);
+            float dist = Mathf.Max(0.1f, desiredHeight - r * 2f - 0.05f);
+            RaycastHit[] hits = Physics.SphereCastAll(origin, r, Vector3.up, dist, ~(1 << 2), QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hits.Length; i++)
             {
                 if (!hits[i].transform.IsChildOf(transform)) return false;
@@ -596,7 +636,18 @@ namespace StrikeZone
 
         public void TeleportTo(Vector3 pos, Quaternion rot)
         {
-            if (_cc != null) _cc.enabled = false;
+            _proneToggled = false;
+            IsCrawling = false;
+            IsCrouching = false;
+            StanceIndex = 0;
+            MobileTouchInput.Instance?.ResetStance();
+            if (_cc != null)
+            {
+                _cc.enabled = false;
+                _cc.radius = _defaultCcRadius;
+                _cc.height = 1.85f;
+                _cc.center = new Vector3(0f, 0.925f, 0f);
+            }
             transform.position = pos;
             transform.rotation = rot;
             _yaw = rot.eulerAngles.y;
@@ -686,11 +737,19 @@ namespace StrikeZone
         public void Respawn()
         {
             IsDead = false;
+            _proneToggled = false;
+            IsCrawling = false;
+            IsCrouching = false;
+            StanceIndex = 0;
+            MobileTouchInput.Instance?.ResetStance();
             _noRevivesDefeatPending = false;
             _deathRoll = 0f;
             Health = maxHealth;
             Armor = Mathf.Max(Armor, 25);
             _cc.enabled = false;
+            _cc.radius = _defaultCcRadius;
+            _cc.height = 1.85f;
+            _cc.center = new Vector3(0f, 0.925f, 0f);
             transform.position = _spawnPos;
             transform.rotation = _spawnRot;
             _yaw = _spawnRot.eulerAngles.y;

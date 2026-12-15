@@ -23,13 +23,16 @@ namespace StrikeZone
         public Vector2 MoveAxis { get; set; }
         public Vector2 LookDelta { get; private set; }
         public bool FireHeld { get; set; }
-        public bool CrouchToggled { get; set; }
+        public int StanceMode { get; set; } // 0=Stand, 1=Crouch, 2=Crawl/Prone
+        public bool CrouchToggled => StanceMode > 0;
+        public bool BombActionHeld { get; set; }
 
         private bool _fireDownQueued;
         private bool _reloadQueued;
         private bool _jumpQueued;
         private bool _scopeQueued;
         private bool _grenadeQueued;
+        private bool _rallyQueued;
         private Vector2 _pendingLookDelta;
 
         public bool IsTouchActive
@@ -79,7 +82,10 @@ namespace StrikeZone
         public void TriggerJump() => _jumpQueued = true;
         public void TriggerScope() => _scopeQueued = true;
         public void TriggerGrenade() => _grenadeQueued = true;
-        public void ToggleCrouch() => CrouchToggled = !CrouchToggled;
+        public void TriggerRally() => _rallyQueued = true;
+        public void CycleStance() => StanceMode = (StanceMode + 1) % 3;
+        public void ToggleCrouch() => CycleStance();
+        public void ResetStance() => StanceMode = 0;
 
         public bool ConsumeFirePressed()
         {
@@ -116,6 +122,13 @@ namespace StrikeZone
             return v;
         }
 
+        public bool ConsumeRallyPressed()
+        {
+            bool v = _rallyQueued;
+            _rallyQueued = false;
+            return v;
+        }
+
         public Vector2 ConsumeLookDelta()
         {
             Vector2 d = _pendingLookDelta;
@@ -128,11 +141,13 @@ namespace StrikeZone
         {
             MoveAxis = Vector2.zero;
             FireHeld = false;
+            BombActionHeld = false;
             _fireDownQueued = false;
             _reloadQueued = false;
             _jumpQueued = false;
             _scopeQueued = false;
             _grenadeQueued = false;
+            _rallyQueued = false;
             _pendingLookDelta = Vector2.zero;
             LookDelta = Vector2.zero;
         }
