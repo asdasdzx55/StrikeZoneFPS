@@ -642,6 +642,13 @@ namespace StrikeZone
             ScoresChanged?.Invoke();
         }
 
+        public void ReceiveNetworkPlayerLeft(string playerName)
+        {
+            if (State != GameState.Playing) return;
+            string who = string.IsNullOrEmpty(playerName) ? "PLAYER" : playerName;
+            FloatingBannerRequested?.Invoke($"{who} LEFT THE MATCH", Palette.Accent);
+        }
+
         public void FinishOnlineMatchOnClient(int wonFlag)
         {
             bool won = wonFlag == 2 || (wonFlag == 0 && PlayerTeam == TeamSide.Swat) || (wonFlag == 1 && PlayerTeam == TeamSide.Hostile);

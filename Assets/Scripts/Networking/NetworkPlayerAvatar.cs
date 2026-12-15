@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Components;
+using Unity.Services.Authentication;
 using UnityEngine;
 
 namespace StrikeZone
@@ -55,6 +56,7 @@ namespace StrikeZone
         private readonly Dictionary<string, List<GameObject>> _remoteWeaponVariants = new Dictionary<string, List<GameObject>>();
         private readonly List<Renderer> _baseRifleRenderers = new List<Renderer>();
         private string _activeRemoteWeaponVisualId = "";
+        private bool _wasEverSpawned;
 
         private void Awake()
         {
@@ -94,6 +96,7 @@ namespace StrikeZone
 
         public override void OnNetworkSpawn()
         {
+            _wasEverSpawned = true;
             if (!AllAvatars.Contains(this)) AllAvatars.Add(this);
             _lastPos = transform.position;
             _lastRemoteVisible = false;
@@ -115,8 +118,11 @@ namespace StrikeZone
                     : TeamSide.Swat;
                 string myName = $"P-{OwnerClientId + 1}";
                 string wId = GameLoop.Instance?.Player?.Arsenal?.ActiveWeapon?.id ?? "m1911";
+                string pid = AuthenticationService.Instance != null && AuthenticationService.Instance.IsSignedIn
+                    ? (AuthenticationService.Instance.PlayerId ?? "")
+                    : "";
                 _lastSentWeaponId = wId;
-                RequestInitAvatarServerRpc((int)preferred, new FixedString32Bytes(myName), new FixedString32Bytes(wId));
+                RequestInitAvatarServerRpc((int)preferred, new FixedString32Bytes(myName), new FixedString32Bytes(wId), new FixedString64Bytes(pid));
             }
             else
             {
@@ -131,15 +137,67 @@ namespace StrikeZone
 
         public override void OnNetworkDespawn()
         {
-            AllAvatars.Remove(this);
-            if (LocalAvatar == this) LocalAvatar = null;
-
+            CleanupAvatarLocalState();
             NetTeam.OnValueChanged -= OnTeamChanged;
             NetTeamSlot.OnValueChanged -= OnTeamSlotChanged;
             NetHealth.OnValueChanged -= OnVitalsChanged;
             NetIsDead.OnValueChanged -= OnDeadChanged;
             NetWeaponId.OnValueChanged -= OnWeaponChanged;
             NetIsCrouching.OnValueChanged -= OnCrouchChanged;
+        }
+
+        public override void OnDestroy()
+        {
+            CleanupAvatarLocalState();
+            base.OnDestroy();
+        }
+
+        private void CleanupAvatarLocalState()
+        {
+            AllAvatars.Remove(this);
+            if (LocalAvatar == this) LocalAvatar = null;
+            _lastRemoteVisible = false;
+            SetRemoteVisualsActive(false);
+        }
+
+        public static void CleanupAllOnLocalShutdown()
+        {
+            for (int i = AllAvatars.Count - 1; i >= 0; i--)
+            {
+                NetworkPlayerAvatar av = AllAvatars[i];
+                if (av != null)
+                {
+                    av._lastRemoteVisible = false;
+                    av.SetRemoteVisualsActive(false);
+                }
+            }
+            AllAvatars.Clear();
+            LocalAvatar = null;
+        }
+
+        public static void ForceDespawnClientOnServer(ulong clientId, out string leftPlayerName)
+        {
+            leftPlayerName = $"P-{clientId + 1}";
+            for (int i = AllAvatars.Count - 1; i >= 0; i--)
+            {
+                NetworkPlayerAvatar av = AllAvatars[i];
+                if (av == null)
+                {
+                    AllAvatars.RemoveAt(i);
+                    continue;
+                }
+                if (av.OwnerClientId != clientId) continue;
+
+                string syncedName = av.NetPlayerName.Value.ToString();
+                if (!string.IsNullOrEmpty(syncedName))
+                    leftPlayerName = syncedName;
+
+                av.CleanupAvatarLocalState();
+                if (av.NetworkObject != null && av.NetworkObject.IsSpawned)
+                    av.NetworkObject.Despawn(true);
+                else
+                    Destroy(av.gameObject);
+            }
         }
 
         private void RefreshRemoteVisibility(bool force = false)
@@ -209,8 +267,9 @@ namespace StrikeZone
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void RequestInitAvatarServerRpc(int preferredTeamInt, FixedString32Bytes pName, FixedString32Bytes weaponId)
+        private void RequestInitAvatarServerRpc(int preferredTeamInt, FixedString32Bytes pName, FixedString32Bytes weaponId, FixedString64Bytes playerServiceId)
         {
+            NetworkSessionService.Instance?.RegisterClientPlayerIdOnServer(OwnerClientId, playerServiceId.ToString());
             TeamSide assigned = ResolveBalancedTeamOnServer(OwnerClientId, (TeamSide)preferredTeamInt, out int slot);
             NetTeam.Value = (int)assigned;
             NetTeamSlot.Value = slot;
@@ -341,6 +400,11 @@ namespace StrikeZone
 
         private void Update()
         {
+            if (_wasEverSpawned && (!IsSpawned || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening))
+            {
+                CleanupAvatarLocalState();
+                return;
+            }
             if (!IsSpawned) return;
 
             if (!IsOwner)

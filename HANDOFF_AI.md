@@ -161,15 +161,14 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v23)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v24)
 
-- **تحديث التصويب المفتوح وتفريق أشكال الأسلحة (`v23 Optics & Weapon Identity`):** تم التحقق بصرياً من جميع الأسلحة (`AK-47`, `HK416`, `Spectre SMG`, `M870 Shotgun`, `Phantom AWP`, `M1911`, `Golden Desert Eagle`) في وضعي Hipfire وADS أمام أعداء أحياء داخل نسخة `Win64` مع `PLAYER_EXIT=0` وبدون أي استثناءات:
-  - **تصويب غير السنايبر (`WeaponArsenal.cs`, `WeaponData.cs`, `TacticalHUD.cs`):** استبدال تقريب الكاميرا داخل جسم السلاح بوضعية كتف نظيفة أسفل يمين الشاشة (`ComputeExactAdsOffset`) مع تكبير أوضح للأهداف (`zoomFov` `34°/36°/40°/46°` + دقة `adsSpreadMult`) وشبكة تصويب ريفليكس مفتوحة بزوايا كهرمانية ونقطة مركز واضحة (`_adsCenterDot`) دون حجب العدو، مع الإبقاء على منظار القنص الدائري الكامل للـ `AWP` كما هو.
-  - **مجسمات وتأطير أسلحة متميزة (`WeaponArsenal.cs`):** ضبط تأطير اليد الأولى للسلاح الأساسي، إخفاء جسم `Rifle_HK416` عن `AK-47 Vanguard` و`Phantom AWP` ليظهر كل سلاح بهيكله المخصص (خشب الجوز والترباس المتحرك لـ `AK-47`، وهيكل الأخضر العسكري والمنظار لـ `AWP`، ولون التيتانيوم لـ `Spectre SMG`، وبندقية الخرطوش بالخشب المضلع وخرزة النحاس، وتثبيت سكة `Desert Eagle` ونقطة `M1911` دون أي قطع عائمة).
-  - **إصلاح URP لتبديل المنصة (`BatchApkBuilder.cs`, `PC_Renderer.asset`):** فرض `EditorUserBuildSettings.SwitchActiveBuildTarget` قبل `BuildPipeline.BuildPlayer` في `BuildWin64()` و`BuildApk()` لضمان تضمين `PC_RPAsset` بعد بناء أندرويد، وتعطيل `m_UseNativeRenderPass: 0` لمنع أخطاء Native Render Pass.
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=542863544`, مع `1 URP assets included in build - PC_RPAsset`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1713198040`, مع `1 URP assets included in build - Mobile_RPAsset`, حجم ملف الـ APK: `239,216,335` bytes).
-- **Google Drive Sync:** يتم التحديث في مكانه بنفس الرابط لـ ID `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q`.
+- **إصلاح مزامنة الخروج والفصل في الأونلاين (`v24 Online Disconnect Sync`):** تم فحص وحل أسباب بقاء اللاعب على الهاتف الآخر بعد خروجه، مع التحقق في اختبار حي بين عمليتين (`Host` + `Client`, `HOST_EXIT=0`, `CLIENT_EXIT=0`, `waitSec=0.14`):
+  - **تقليص مهلة الانقطاع وتزامن الخروج الفوري (`NetworkSessionService.cs`, `StrikeZoneNetworkRoot.prefab`):** خفض `DisconnectTimeoutMS` من `45000` مللي ثانية إلى `5000` (`HeartbeatTimeoutMS = 1000`)؛ تقديم `NetworkManager.Singleton.Shutdown()` متزامناً قبل أي `await` في `LeaveRoomAsync()` وقبل إعادة تحميل المشهد في `ReturnToTitle()`؛ إضافة `OnApplicationQuit()` للإغلاق الفوري؛ وإصلاح فحص `sess.IsHost` حتى يستدعي العميل `LeaveAsync()` بدلاً من `DeleteAsync()`.
+  - **مزامنة الـ Session والـ Lobby ومنع الشبح (`NetworkSessionService.cs`, `NetworkPlayerAvatar.cs`, `NetworkMatchSync.cs`, `GameLoop.cs`):** ربط `OwnerClientId` بمعرّف `PlayerId` لإزالة اللاعب المنفصل فوراً عبر `HostSession.RemovePlayerAsync` وطرد المنفصل من `OnSessionPlayerLeft` عبر `DisconnectClient`؛ إضافة `OnTransportFailure` و`OnSessionDeleted` لإرجاع العميل للواجهة الرئيسية فور خروج الهوست؛ تنظيف فوري للأفاتار (`ForceDespawnClientOnServer`, `CleanupAllOnLocalShutdown`, `OnDestroy`) وبث إشعار خروج اللاعب في المباراة (`NotifyPlayerLeftRpc`).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=542867640`, مع `1 URP assets included in build - PC_RPAsset`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1713469446`, مع `1 URP assets included in build - Mobile_RPAsset`, حجم ملف الـ APK: `239,223,582` bytes).
+- **Google Drive Sync:** معرّف الملف `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q`.
 
 ---
 
@@ -181,6 +180,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v23 — تحسين التصويب المفتوح غير السنايبر، تمييز مجسمات الأسلحة، وإصلاح تبديل هدف URP + اللعب أونلاين) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v24 — علاج مزامنة الخروج والفصل في الأونلاين + تحسين التصويب المفتوح غير السنايبر وتمييز الأسلحة) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

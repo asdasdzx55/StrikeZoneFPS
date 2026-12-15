@@ -342,6 +342,18 @@ namespace StrikeZone
             GameLoop.Instance?.ReceiveNetworkKillFeed((TeamSide)killerTeamInt, killer.ToString(), victim.ToString(), weapon.ToString(), headshot, isLocalKiller);
         }
 
+        public void ReportPlayerLeftOnServer(string playerName)
+        {
+            if (!IsServer || NetMatchPhase.Value != 1) return;
+            NotifyPlayerLeftRpc(new FixedString32Bytes(string.IsNullOrEmpty(playerName) ? "PLAYER" : playerName));
+        }
+
+        [Rpc(SendTo.ClientsAndHost)]
+        private void NotifyPlayerLeftRpc(FixedString32Bytes playerName)
+        {
+            GameLoop.Instance?.ReceiveNetworkPlayerLeft(playerName.ToString());
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         public void IncrementProbeCounterRpc(int delta)
         {

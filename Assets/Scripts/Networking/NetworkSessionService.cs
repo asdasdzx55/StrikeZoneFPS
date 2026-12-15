@@ -32,7 +32,7 @@ namespace StrikeZone
             NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsServer;
 
         public ISession ActiveSession { get; private set; }
-        public IHostSession HostSession => ActiveSession as IHostSession;
+        public IHostSession HostSession => ActiveSession != null && ActiveSession.IsHost ? ActiveSession as IHostSession : null;
         public string JoinCode { get; private set; } = "";
         public string StatusMessage { get; private set; } = "READY FOR ONLINE ROOMS";
         public bool IsBusy { get; private set; }
@@ -55,6 +55,9 @@ namespace StrikeZone
 
         private bool _hookedNetworkEvents;
         private bool _pendingMatchStartOnSceneLoad;
+        private bool _isLeavingRoom;
+        private readonly Dictionary<ulong, string> _clientToPlayerId = new Dictionary<ulong, string>();
+        private readonly HashSet<string> _disconnectedPlayerIds = new HashSet<string>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void EnsureBootstrapped()
@@ -97,6 +100,22 @@ namespace StrikeZone
             if (Instance == this) Instance = null;
         }
 
+        private void OnApplicationQuit()
+        {
+            BeginLeaveCleanupImmediate(out ISession sess);
+            if (sess != null)
+            {
+                try
+                {
+                    if (sess.IsHost && sess is IHostSession hostSess)
+                        _ = hostSess.DeleteAsync();
+                    else
+                        _ = sess.LeaveAsync();
+                }
+                catch { }
+            }
+        }
+
         private void TryHookNetworkEvents()
         {
             if (_hookedNetworkEvents || NetworkManager.Singleton == null) return;
@@ -104,6 +123,7 @@ namespace StrikeZone
             NetworkManager.Singleton.OnClientConnectedCallback += HandleClientConnected;
             NetworkManager.Singleton.OnClientDisconnectCallback += HandleClientDisconnected;
             NetworkManager.Singleton.OnServerStopped += HandleServerStopped;
+            NetworkManager.Singleton.OnTransportFailure += HandleTransportFailure;
             _hookedNetworkEvents = true;
         }
 
@@ -114,6 +134,7 @@ namespace StrikeZone
             NetworkManager.Singleton.OnClientConnectedCallback -= HandleClientConnected;
             NetworkManager.Singleton.OnClientDisconnectCallback -= HandleClientDisconnected;
             NetworkManager.Singleton.OnServerStopped -= HandleServerStopped;
+            NetworkManager.Singleton.OnTransportFailure -= HandleTransportFailure;
             if (NetworkManager.Singleton.SceneManager != null)
                 NetworkManager.Singleton.SceneManager.OnLoadEventCompleted -= HandleSceneLoadCompleted;
             _hookedNetworkEvents = false;
@@ -229,31 +250,72 @@ namespace StrikeZone
 
         public async Task LeaveRoomAsync()
         {
+            if (_isLeavingRoom)
+            {
+                ShutdownNetworkImmediate();
+                return;
+            }
+            _isLeavingRoom = true;
+            try
+            {
+                // Synchronously shut down Netcode FIRST (before any await or scene reload)
+                // so peers receive an immediate disconnect and no ghost avatars linger.
+                BeginLeaveCleanupImmediate(out ISession sess);
+
+                if (sess != null)
+                {
+                    try
+                    {
+                        if (sess.IsHost && sess is IHostSession hostSess)
+                            await hostSess.DeleteAsync();
+                        else
+                            await sess.LeaveAsync();
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogWarning($"[NetworkSessionService] Leave/Delete session note: {e.Message}");
+                    }
+                }
+
+                SetStatus("READY FOR ONLINE ROOMS");
+                RoomStateChanged?.Invoke();
+            }
+            finally
+            {
+                _isLeavingRoom = false;
+            }
+        }
+
+        private void BeginLeaveCleanupImmediate(out ISession capturedSession)
+        {
             JoinCode = "";
             _pendingMatchStartOnSceneLoad = false;
+            _clientToPlayerId.Clear();
+            _disconnectedPlayerIds.Clear();
 
-            if (ActiveSession != null)
+            capturedSession = ActiveSession;
+            ActiveSession = null;
+            if (capturedSession != null)
+                UnsubscribeSessionEvents(capturedSession);
+
+            ShutdownNetworkImmediate();
+        }
+
+        private static void ShutdownNetworkImmediate()
+        {
+            if (NetworkManager.Singleton != null && (NetworkManager.Singleton.IsListening || NetworkManager.Singleton.ShutdownInProgress))
             {
-                ISession sess = ActiveSession;
-                ActiveSession = null;
-                UnsubscribeSessionEvents(sess);
-                try
-                {
-                    if (sess is IHostSession hostSess)
-                        await hostSess.DeleteAsync();
-                    else
-                        await sess.LeaveAsync();
-                }
-                catch (Exception e)
-                {
-                    Debug.LogWarning($"[NetworkSessionService] Leave/Delete session note: {e.Message}");
-                }
+                if (NetworkManager.Singleton.IsListening)
+                    NetworkManager.Singleton.Shutdown();
             }
+            NetworkPlayerAvatar.CleanupAllOnLocalShutdown();
+        }
 
-            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
-                NetworkManager.Singleton.Shutdown();
-
-            SetStatus("READY FOR ONLINE ROOMS");
+        public void RegisterClientPlayerIdOnServer(ulong clientId, string playerId)
+        {
+            if (!IsHostOrServer || string.IsNullOrEmpty(playerId)) return;
+            _clientToPlayerId[clientId] = playerId;
+            _disconnectedPlayerIds.Remove(playerId);
             RoomStateChanged?.Invoke();
         }
 
@@ -326,47 +388,125 @@ namespace StrikeZone
 
         private void HandleClientDisconnected(ulong clientId)
         {
-            if (NetworkManager.Singleton != null && !NetworkManager.Singleton.IsServer && clientId == NetworkManager.Singleton.LocalClientId)
+            if (NetworkManager.Singleton != null && !NetworkManager.Singleton.IsServer &&
+                (clientId == NetworkManager.Singleton.LocalClientId || clientId == NetworkManager.ServerClientId))
             {
                 string reason = NetworkManager.Singleton.DisconnectReason;
-                JoinCode = "";
-                SetStatus(string.IsNullOrEmpty(reason) ? "DISCONNECTED FROM HOST" : $"DISCONNECTED: {reason}");
-                if (GameLoop.Instance != null && GameLoop.Instance.State != GameState.Title)
-                    GameLoop.Instance.ReturnToTitle();
+                HandleClientRemoteDrop(string.IsNullOrEmpty(reason) ? "DISCONNECTED FROM HOST" : $"DISCONNECTED: {reason}");
+                return;
+            }
+
+            if (IsHostOrServer && clientId != NetworkManager.ServerClientId)
+            {
+                NetworkPlayerAvatar.ForceDespawnClientOnServer(clientId, out string leftPlayerName);
+                if (NetworkMatchSync.Instance != null && NetworkMatchSync.Instance.NetMatchPhase.Value == 1)
+                    NetworkMatchSync.Instance.ReportPlayerLeftOnServer(leftPlayerName);
+
+                if (_clientToPlayerId.TryGetValue(clientId, out string playerId))
+                {
+                    _clientToPlayerId.Remove(clientId);
+                    if (!string.IsNullOrEmpty(playerId))
+                    {
+                        _disconnectedPlayerIds.Add(playerId);
+                        if (HostSession != null)
+                            _ = RemoveSessionPlayerSafeAsync(HostSession, playerId);
+                    }
+                }
             }
             RoomStateChanged?.Invoke();
+        }
+
+        private async Task RemoveSessionPlayerSafeAsync(IHostSession hostSess, string playerId)
+        {
+            if (hostSess == null || string.IsNullOrEmpty(playerId)) return;
+            try
+            {
+                await hostSess.RemovePlayerAsync(playerId);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[NetworkSessionService] RemovePlayerAsync({playerId}) note: {e.Message}");
+            }
+        }
+
+        private void HandleTransportFailure()
+        {
+            Debug.LogWarning("[NetworkSessionService] Transport failure detected.");
+            if (NetworkManager.Singleton != null && !NetworkManager.Singleton.IsServer)
+                HandleClientRemoteDrop("CONNECTION LOST TO HOST");
+        }
+
+        private void HandleClientRemoteDrop(string statusMsg)
+        {
+            BeginLeaveCleanupImmediate(out ISession oldSess);
+            if (oldSess != null)
+            {
+                try { _ = oldSess.LeaveAsync(); } catch { }
+            }
+            SetStatus(statusMsg);
+            if (GameLoop.Instance != null && GameLoop.Instance.State != GameState.Title)
+                GameLoop.Instance.ReturnToTitle();
         }
 
         private void HandleServerStopped(bool _)
         {
             JoinCode = "";
+            _clientToPlayerId.Clear();
+            _disconnectedPlayerIds.Clear();
+            NetworkPlayerAvatar.CleanupAllOnLocalShutdown();
             RoomStateChanged?.Invoke();
         }
 
         private void SubscribeSessionEvents(ISession session)
         {
             if (session == null) return;
-            session.PlayerJoined += OnSessionPlayersChanged;
-            session.PlayerHasLeft += OnSessionPlayersChanged;
+            session.PlayerJoined += OnSessionPlayerJoined;
+            session.PlayerHasLeft += OnSessionPlayerLeft;
             session.Deleted += OnSessionDeleted;
         }
 
         private void UnsubscribeSessionEvents(ISession session)
         {
             if (session == null) return;
-            session.PlayerJoined -= OnSessionPlayersChanged;
-            session.PlayerHasLeft -= OnSessionPlayersChanged;
+            session.PlayerJoined -= OnSessionPlayerJoined;
+            session.PlayerHasLeft -= OnSessionPlayerLeft;
             session.Deleted -= OnSessionDeleted;
         }
 
-        private void OnSessionPlayersChanged(string _) => RoomStateChanged?.Invoke();
+        private void OnSessionPlayerJoined(string _) => RoomStateChanged?.Invoke();
+
+        private void OnSessionPlayerLeft(string playerId)
+        {
+            if (!string.IsNullOrEmpty(playerId))
+                _disconnectedPlayerIds.Add(playerId);
+
+            if (IsHostOrServer && !string.IsNullOrEmpty(playerId) && NetworkManager.Singleton != null)
+            {
+                ulong disconnectCid = ulong.MaxValue;
+                foreach (var kv in _clientToPlayerId)
+                {
+                    if (kv.Value == playerId && kv.Key != NetworkManager.ServerClientId)
+                    {
+                        disconnectCid = kv.Key;
+                        break;
+                    }
+                }
+                if (disconnectCid != ulong.MaxValue)
+                {
+                    _clientToPlayerId.Remove(disconnectCid);
+                    NetworkManager.Singleton.DisconnectClient(disconnectCid, "Player left room");
+                }
+            }
+            RoomStateChanged?.Invoke();
+        }
 
         private void OnSessionDeleted()
         {
-            ActiveSession = null;
-            JoinCode = "";
+            bool wasPureClient = NetworkManager.Singleton != null && !NetworkManager.Singleton.IsServer && NetworkManager.Singleton.IsListening;
+            BeginLeaveCleanupImmediate(out _);
             SetStatus("ROOM CLOSED BY HOST");
-            RoomStateChanged?.Invoke();
+            if (wasPureClient && GameLoop.Instance != null && GameLoop.Instance.State != GameState.Title)
+                GameLoop.Instance.ReturnToTitle();
         }
 
         private void SetStatus(string msg)
@@ -383,10 +523,10 @@ namespace StrikeZone
             {
                 utp.UseWebSockets = useWebSockets;
                 utp.UseEncryption = true;
-                utp.HeartbeatTimeoutMS = 1500;
+                utp.HeartbeatTimeoutMS = 1000;
                 utp.ConnectTimeoutMS = 2000;
                 utp.MaxConnectAttempts = 30;
-                utp.DisconnectTimeoutMS = 45000;
+                utp.DisconnectTimeoutMS = 5000;
             }
         }
 
@@ -397,7 +537,8 @@ namespace StrikeZone
             {
                 foreach (var p in ActiveSession.Players)
                 {
-                    string shortId = !string.IsNullOrEmpty(p.Id) && p.Id.Length > 5 ? p.Id.Substring(0, 5) : p.Id;
+                    if (string.IsNullOrEmpty(p.Id) || _disconnectedPlayerIds.Contains(p.Id)) continue;
+                    string shortId = p.Id.Length > 5 ? p.Id.Substring(0, 5) : p.Id;
                     string role = p.Id == ActiveSession.Host ? "HOST" : "PLAYER";
                     list.Add($"{role} ({shortId})");
                 }
