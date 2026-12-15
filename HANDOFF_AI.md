@@ -161,11 +161,14 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v21.5)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v22)
 
-- **Cross-Process Online Verification (Host + Client Relay WSS):** ناجح بالكامل بين نسختين منفصلتين (`HOST_EXIT=0 CLIENT_EXIT=0` خلال `23.8s`: فصل مواقع البداية وإعادة الظهور تلقائياً عند قواعد الفريقين المتضادين `Swat` ضد `Hostile` بمسافة `31.6m` في المستودع، تطابق إصابات الطلقات المتبادلة من الطرفين مع تزامن درع البداية `NetSpawnProtected` و`WeaponArsenal.CastBulletRay` وتحديث الـ `Animator`/الأسلحة عن بُعد ومؤشر اتجاه الضرر الواقعي؛ التفاصيل في [`NETWORKING.md`](file:///C:/Users/ghfra/Downloads/%D9%84%D8%B9%D8%A8%D8%A9%20%D8%AD%D8%B1%D8%A8/StrikeZoneFPS/NETWORKING.md)).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=543071480`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18`, الحجم `228.0 MB` / `239,114,670` bytes).
+- **التحقق البصري وتشغيل الكمبيوتر (`v22 Realism Upgrade`):** تم تصوير وفحص جميع الأسلحة والمراحل (`MegaOutpost`, `DesertOutpost`) داخل نسخة `Win64` حية مع `NearClip=0.020` و`EnvRealism=True` و`Vol=True` وبدون أي استثناءات (`PLAYER_EXIT=0`):
+  - **إصلاح URP للكمبيوتر (`UniversalRenderPipelineGlobalSettings.asset`, `PC_RPAsset.asset`):** تفعيل وضع التوافق `m_EnableRenderCompatibilityMode: 1` وإغلاق ظلال الإضافات الإضافية `m_AdditionalLightShadowsSupported: 0` مما قضى تماماً على أخطاء `PostProcessPass.RenderPostProcessingRenderGraph` و`AdditionalLightsShadowCasterPass`.
+  - **تعديلات واقعية الأسلحة (`WeaponArsenal.cs`, `WeaponData.cs`, `ProceduralPbrTextures.cs`, `ProceduralMeshFactory.cs`):** إكساء PBR مولّد إجرائياً (`WalnutWood`, `GunMetal`, `PolymerGrip`, `BrushedGold`) مع مجسمات مشطوفة/منحنية (مخزن موزة منحني، قوس هولو، خرزة ليلية وحلقة شبح)، فتح شق التصويب الخلفي لـ `AK-47` (`AK_RearEarL/R`)، تثبيت جميع الإضافات على محور `Rifle_HK416` (`Z = -0.0028f`)، وضبط `eyeReliefZ` لمنع تداخل الأخمص مع الكاميرا أثناء `ADS`.
+  - **بيئة حية بدون مكعبات (`EnvironmentRealismEnhancer.cs`, `SceneVisualEnhancer.cs`, `VfxPool.cs`):** إكساء الأسفلت والخرسانة والرمال الناعمة، أسقف هناجر مقوسة (`Quonset`)، جبال أفق 360°، صهاريج وقود، أبراج رادار دوّارة بإشارات نبضية، سحب متحركة، ودخان خفيف عند إطلاق النار.
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=542862008`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1707180329`, حجم ملف الـ APK: `236,516,569` bytes).
 - **Google Drive Sync:** يتم التحديث في مكانه بنفس الرابط لـ ID `1zYKzbieBcS_4txHkECzxqPuOG0tCMg9Q`.
 
 ---
@@ -178,6 +181,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v21 — اللعب أونلاين عبر الغرف والكود + القصة العربية) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v22 — تطوير الواقعية، الإكساء والمجسمات الإجرائية، وإصلاح URP + اللعب أونلاين) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

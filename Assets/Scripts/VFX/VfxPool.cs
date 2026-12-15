@@ -141,6 +141,15 @@ namespace StrikeZone
             main.startColor = Palette.MuzzleFlash;
             ps.Play();
             StartCoroutine(ReleaseAfter(ps, 0.35f));
+
+            // Light barrel smoke puff drifting gently upward for gunfire atmosphere
+            ParticleSystem smoke = _sparkPool.Get();
+            smoke.transform.position = pos + forward * 0.08f;
+            smoke.transform.rotation = Quaternion.LookRotation((forward + Vector3.up * 0.65f).normalized);
+            var sm = smoke.main;
+            sm.startColor = new Color(0.75f, 0.78f, 0.82f, 0.24f);
+            smoke.Emit(3);
+            StartCoroutine(ReleaseAfter(smoke, 0.45f));
         }
 
         public void SpawnTracer(Vector3 start, Vector3 end, bool isPlayer, string weaponId = null)

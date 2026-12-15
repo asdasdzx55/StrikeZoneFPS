@@ -63,8 +63,11 @@ namespace StrikeZone
 
         public static void ApplyVisualUpgrade(Scene scene)
         {
+            EnvironmentRealismEnhancer.EnhanceScene(scene);
+
             if (Camera.main != null)
             {
+                Camera.main.nearClipPlane = 0.02f;
                 UniversalAdditionalCameraData uacd = Camera.main.GetComponent<UniversalAdditionalCameraData>();
                 if (uacd != null)
                 {
@@ -193,7 +196,31 @@ namespace StrikeZone
                 RenderSettings.fogDensity = 0.0028f;
             }
 
-            // Ensure sun/key directional light casts crisp soft shadows
+            // Ensure sun/key directional light casts crisp soft shadows and update procedural sky tint cleanly per map
+            if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_SkyTint"))
+            {
+                Material skyMat = new Material(RenderSettings.skybox);
+                if (isDesert)
+                {
+                    skyMat.SetColor("_SkyTint", new Color(0.45f, 0.54f, 0.68f));
+                    skyMat.SetColor("_GroundColor", new Color(0.55f, 0.44f, 0.30f));
+                    if (skyMat.HasProperty("_Exposure")) skyMat.SetFloat("_Exposure", 1.28f);
+                }
+                else if (isMega)
+                {
+                    skyMat.SetColor("_SkyTint", new Color(0.32f, 0.50f, 0.72f));
+                    skyMat.SetColor("_GroundColor", new Color(0.36f, 0.33f, 0.28f));
+                    if (skyMat.HasProperty("_Exposure")) skyMat.SetFloat("_Exposure", 1.24f);
+                }
+                else if (isLab)
+                {
+                    skyMat.SetColor("_SkyTint", new Color(0.08f, 0.14f, 0.18f));
+                    if (skyMat.HasProperty("_Exposure")) skyMat.SetFloat("_Exposure", 0.75f);
+                }
+                RenderSettings.skybox = skyMat;
+                DynamicGI.UpdateEnvironment();
+            }
+
             foreach (Light l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
             {
                 if (l != null && l.type == LightType.Directional)

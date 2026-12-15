@@ -65,7 +65,7 @@ namespace StrikeZone
             adsSpeed = 15f,
             swayWeight = 0.95f,
             sprintCant = 7.5f,
-            eyeReliefZ = 0.24f
+            eyeReliefZ = 0.44f
         };
 
         public static WeaponConfig CreateHeavyRifle() => new WeaponConfig
@@ -94,7 +94,7 @@ namespace StrikeZone
             adsSpeed = 13f,
             swayWeight = 1.15f,
             sprintCant = 8.5f,
-            eyeReliefZ = 0.25f,
+            eyeReliefZ = 0.46f,
             sustainRecoilMult = 1.18f
         };
 
@@ -124,7 +124,7 @@ namespace StrikeZone
             adsSpeed = 19f,
             swayWeight = 0.68f,
             sprintCant = 6.0f,
-            eyeReliefZ = 0.22f,
+            eyeReliefZ = 0.42f,
             sustainRecoilMult = 1.05f
         };
 
@@ -154,7 +154,7 @@ namespace StrikeZone
             adsSpeed = 10f,
             swayWeight = 1.45f,
             sprintCant = 10.0f,
-            eyeReliefZ = 0.28f
+            eyeReliefZ = 0.46f
         };
 
         public static WeaponConfig CreateShotgunM870() => new WeaponConfig
@@ -185,7 +185,7 @@ namespace StrikeZone
             adsSpeed = 13.5f,
             swayWeight = 1.22f,
             sprintCant = 8.0f,
-            eyeReliefZ = 0.25f
+            eyeReliefZ = 0.42f
         };
 
         public static WeaponConfig CreateDesertEagle() => new WeaponConfig
@@ -214,7 +214,7 @@ namespace StrikeZone
             adsSpeed = 17f,
             swayWeight = 0.75f,
             sprintCant = 5.5f,
-            eyeReliefZ = 0.30f
+            eyeReliefZ = 0.37f
         };
 
         public static WeaponConfig CreateM1911() => new WeaponConfig
@@ -241,7 +241,7 @@ namespace StrikeZone
             adsSpeed = 19f,
             swayWeight = 0.62f,
             sprintCant = 5.0f,
-            eyeReliefZ = 0.30f
+            eyeReliefZ = 0.36f
         };
 
         public static WeaponConfig CreateKnife() => new WeaponConfig

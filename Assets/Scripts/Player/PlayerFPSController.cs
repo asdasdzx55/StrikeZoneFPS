@@ -100,7 +100,12 @@ namespace StrikeZone
         private void Start()
         {
             if (fpsCamera != null)
+            {
                 fpsCamera.Lens.FieldOfView = 68f;
+                fpsCamera.Lens.NearClipPlane = 0.02f;
+            }
+            if (Camera.main != null)
+                Camera.main.nearClipPlane = 0.02f;
             GameLoop.Instance?.RegisterPlayer(this);
             if (arsenal != null && weaponMount != null)
                 arsenal.Initialize(this, weaponMount, Camera.main, eyeAnchor);
@@ -364,8 +369,10 @@ namespace StrikeZone
 
                 if (fpsCamera != null)
                 {
-                    float targetFov = (_isScoped && hasZoom) ? arsenal.ActiveWeapon.zoomFov : 68f;
+                    float runFovBoost = (!_isScoped && !isCrouch && SpeedNorm > 0.55f) ? Mathf.Lerp(0f, 3.2f, (SpeedNorm - 0.55f) / 0.45f) : 0f;
+                    float targetFov = (_isScoped && hasZoom) ? arsenal.ActiveWeapon.zoomFov : (68f + runFovBoost);
                     fpsCamera.Lens.FieldOfView = Mathf.Lerp(fpsCamera.Lens.FieldOfView, targetFov, Time.deltaTime * adsLerpSpd);
+                    if (fpsCamera.Lens.NearClipPlane > 0.03f) fpsCamera.Lens.NearClipPlane = 0.02f;
                 }
 
                 bool fireHeld = (!touchMode && mouse != null && mouse.leftButton.isPressed) || (touch != null && touch.FireHeld);

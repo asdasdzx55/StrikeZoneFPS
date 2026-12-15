@@ -99,7 +99,7 @@ namespace StrikeZone
         private readonly List<GameObject> _shotgunParts = new List<GameObject>();
         private readonly List<GameObject> _deagleParts = new List<GameObject>();
         private readonly List<GameObject> _m1911Parts = new List<GameObject>();
-        private Vector3 _rifleBaseScale = Vector3.one * 1.55f;
+        private Vector3 _rifleBaseScale = Vector3.one * 1.38f;
         private Vector3 _pistolBaseScale = Vector3.one * 1.5f;
 
         public event Action ArsenalChanged;
@@ -364,17 +364,21 @@ namespace StrikeZone
             Vector3 adsPosOffset = ComputeExactAdsOffset();
             Vector3 curAdsPos = (IsReloading || ActiveSlot == 2) ? Vector3.zero : (adsPosOffset * scopeBlend);
 
-            float runCant = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld && scopeBlend < 0.25f) ? -ActiveWeapon.sprintCant * moveSpeedNorm : 0f;
-            float runYaw = (moveSpeedNorm > 0.35f && !IsReloading && !fireHeld && scopeBlend < 0.25f) ? -(ActiveWeapon.sprintCant * 0.75f) * moveSpeedNorm : 0f;
+            float runFactor = (moveSpeedNorm > 0.60f && !IsReloading && !fireHeld && scopeBlend < 0.25f)
+                ? Mathf.Clamp01((moveSpeedNorm - 0.60f) / 0.40f)
+                : 0f;
+            float runCant = -ActiveWeapon.sprintCant * 1.45f * runFactor;
+            float runYaw = -ActiveWeapon.sprintCant * 1.90f * runFactor;
+            float runDrop = -0.024f * runFactor;
             float pumpTilt = pumpAction01 * 2.2f;
 
             weaponMount.localPosition = _baseMountPos + curAdsPos + new Vector3(
-                bobX + _strafeSway + _lookSway.x,
-                bobY + reloadDip + equipDip + airOffset + _lookSway.y,
-                _recoilZ - pumpAction01 * 0.018f);
+                bobX + _strafeSway + _lookSway.x + runFactor * 0.024f,
+                bobY + reloadDip + equipDip + airOffset + _lookSway.y + runDrop,
+                _recoilZ - pumpAction01 * 0.018f + runFactor * 0.014f);
 
             weaponMount.localRotation = Quaternion.Euler(
-                _recoilPitchVis + (rArc * 15f) + _knifeSwing + equipPitch + (moveSpeedNorm * 2.2f * (1f - scopeBlend * 0.75f)) + (_lookSway.y * -240f) - pumpTilt,
+                _recoilPitchVis + (rArc * 15f) + _knifeSwing + equipPitch + (moveSpeedNorm * 2.4f * (1f - scopeBlend * 0.75f)) + (_lookSway.y * -240f) - pumpTilt + runFactor * 6.5f,
                 _knifeSwing * 0.4f - (rArc * 14f) + runYaw + (_lookSway.x * 260f),
                 (rArc * 24f) + runCant + (_strafeSway * 100f) + _recoilRollVis + pumpTilt * 0.6f
             );
@@ -718,12 +722,12 @@ namespace StrikeZone
 
                 BuildPrimaryVariants(r.transform);
 
-                _rightGrips[0] = MakeSocket(weaponMount, "Primary_RightGrip", new Vector3(0.015f, -0.074f, 0.042f), new Vector3(26f, -15f, -84f));
-                _leftGrips[0]  = MakeSocket(weaponMount, "Primary_LeftGrip",  new Vector3(-0.018f, -0.074f, 0.255f), new Vector3(-6f, 62f, 152f));
+                _rightGrips[0] = MakeSocket(weaponMount, "Primary_RightGrip", new Vector3(0.015f, -0.072f, 0.044f), new Vector3(26f, -15f, -84f));
+                _leftGrips[0]  = MakeSocket(weaponMount, "Primary_LeftGrip",  new Vector3(-0.012f, -0.066f, 0.275f), new Vector3(-4f, 54f, 152f));
                 _magSockets[0] = MakeSocket(weaponMount, "Primary_MagSocket", new Vector3(0.00f, -0.13f, 0.14f), new Vector3(12f, 45f, 145f));
-                _sightAnchors[0] = MakeSocket(r.transform, "Primary_SightAnchor", new Vector3(0.04f, 0.088f, -0.005f), Vector3.zero);
-                _muzzleAnchors[0] = MakeSocket(r.transform, "Primary_MuzzleAnchor", new Vector3(0.35f, 0.016f, -0.005f), Vector3.zero);
-                _ejectAnchors[0] = MakeSocket(r.transform, "Primary_EjectAnchor", new Vector3(0.06f, 0.024f, 0.012f), Vector3.zero);
+                _sightAnchors[0] = MakeSocket(r.transform, "Primary_SightAnchor", new Vector3(0.030f, 0.066f, -0.0028f), Vector3.zero);
+                _muzzleAnchors[0] = MakeSocket(r.transform, "Primary_MuzzleAnchor", new Vector3(0.32f, 0.024f, -0.0028f), Vector3.zero);
+                _ejectAnchors[0] = MakeSocket(r.transform, "Primary_EjectAnchor", new Vector3(0.06f, 0.028f, 0.012f), Vector3.zero);
             }
 
             // Slot 1: M1911 / Desert Eagle (animate actual Slider, Hammer & Trigger meshes inside prefab!)
@@ -802,91 +806,99 @@ namespace StrikeZone
 
         private void BuildPrimaryVariants(Transform rifleRoot)
         {
-            // Measured HK416 local bounds: x=-0.16..0.30, y=-0.05..0.07, z=-0.02..0.01 (center z=-0.005).
-            // 0. HK416 Tactical: Compact EXPS Holo Reflex Optic + Illuminated Red Dot + Tucked PEQ Laser Module + Angled Foregrip + Flash Hider + Charging Handle
-            _hkParts.Add(MakePart(rifleRoot, "HK_HoloRail", PrimitiveType.Cube, new Vector3(0.035f, 0.054f, -0.005f), new Vector3(0.062f, 0.009f, 0.020f), Vector3.zero, Palette.Shadow));
-            _hkParts.Add(MakePart(rifleRoot, "HK_HoloHoodL", PrimitiveType.Cube, new Vector3(0.035f, 0.068f, -0.017f), new Vector3(0.048f, 0.022f, 0.004f), Vector3.zero, Palette.WeaponDarkSteel));
-            _hkParts.Add(MakePart(rifleRoot, "HK_HoloHoodR", PrimitiveType.Cube, new Vector3(0.035f, 0.068f, 0.007f), new Vector3(0.048f, 0.022f, 0.004f), Vector3.zero, Palette.WeaponDarkSteel));
-            _hkParts.Add(MakePart(rifleRoot, "HK_HoloHoodTop", PrimitiveType.Cube, new Vector3(0.035f, 0.079f, -0.005f), new Vector3(0.048f, 0.004f, 0.028f), Vector3.zero, Palette.WeaponDarkSteel));
-            _hkParts.Add(MakePart(rifleRoot, "HK_HoloDot", PrimitiveType.Sphere, new Vector3(0.035f, 0.068f, -0.005f), new Vector3(0.0045f, 0.0045f, 0.0045f), Vector3.zero, Palette.DangerRed, true));
-            _hkParts.Add(MakePart(rifleRoot, "HK_PEQBox", PrimitiveType.Cube, new Vector3(0.185f, 0.036f, 0.011f), new Vector3(0.052f, 0.014f, 0.016f), Vector3.zero, Palette.WeaponOlive));
-            _hkParts.Add(MakePart(rifleRoot, "HK_PEQLaserLens", PrimitiveType.Sphere, new Vector3(0.212f, 0.036f, 0.013f), new Vector3(0.0055f, 0.0055f, 0.0055f), Vector3.zero, Palette.DangerRed, true));
-            _hkParts.Add(MakePart(rifleRoot, "HK_AngledGrip", PrimitiveType.Cube, new Vector3(0.175f, -0.022f, -0.005f), new Vector3(0.065f, 0.026f, 0.020f), new Vector3(0f, 0f, -22f), Palette.Shadow));
-            _hkParts.Add(MakePart(rifleRoot, "HK_FlashHider", PrimitiveType.Cylinder, new Vector3(0.320f, 0.016f, -0.005f), new Vector3(0.016f, 0.024f, 0.016f), new Vector3(0f, 0f, 90f), Palette.Shadow));
-            GameObject hkCharge = MakePart(rifleRoot, "HK_ChargeHandle", PrimitiveType.Cube, new Vector3(-0.045f, 0.048f, 0.009f), new Vector3(0.024f, 0.010f, 0.014f), Vector3.zero, Palette.WeaponDarkSteel);
+            Material woodMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.WalnutWood, new Vector2(2f, 2f), new Color(0.56f, 0.33f, 0.16f), 0.12f, 0.42f, 1.1f);
+            Material steelMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.GunMetal, new Vector2(2f, 2f), Palette.WeaponDarkSteel, 0.78f, 0.56f, 0.9f);
+            Material polyMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.PolymerGrip, new Vector2(3f, 3f), new Color(0.14f, 0.15f, 0.17f), 0.22f, 0.38f, 1.2f);
+            Material bronzeMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.GunMetal, new Vector2(2f, 2f), new Color(0.32f, 0.26f, 0.20f), 0.70f, 0.48f, 1.0f);
+            Material oliveMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.PolymerGrip, new Vector2(2f, 2f), Palette.WeaponOlive, 0.25f, 0.42f, 1.0f);
+
+            Mesh boxBevel = ProceduralMeshFactory.GetChamferedBox();
+            Mesh holoArch = ProceduralMeshFactory.GetHoloHoodArch();
+            Mesh ringMesh = ProceduralMeshFactory.GetTorusRing(0.011f, 0.0020f);
+            Mesh stockMesh = ProceduralMeshFactory.GetTaperedStock();
+            Mesh bananaMesh = ProceduralMeshFactory.GetCurvedBananaMag();
+
+            // 0. HK416 Tactical: Welded EXPS Holo Optic + Red Dot + Side PEQ + Welded Angled Foregrip + Coaxial Flash Hider + Charging Handle
+            _hkParts.Add(MakeMeshPart(rifleRoot, "HK_HoloRail", boxBevel, new Vector3(0.030f, 0.052f, -0.0028f), new Vector3(0.054f, 0.008f, 0.019f), Vector3.zero, polyMat));
+            _hkParts.Add(MakeMeshPart(rifleRoot, "HK_HoloArch", holoArch, new Vector3(0.030f, 0.056f, -0.0028f), Vector3.one, Vector3.zero, steelMat));
+            _hkParts.Add(MakePart(rifleRoot, "HK_HoloDot", PrimitiveType.Sphere, new Vector3(0.030f, 0.066f, -0.0028f), new Vector3(0.0036f, 0.0036f, 0.0036f), Vector3.zero, Palette.DangerRed, true));
+            _hkParts.Add(MakeMeshPart(rifleRoot, "HK_PEQBox", boxBevel, new Vector3(0.180f, 0.033f, 0.0095f), new Vector3(0.048f, 0.012f, 0.013f), Vector3.zero, oliveMat));
+            _hkParts.Add(MakePart(rifleRoot, "HK_PEQLaserLens", PrimitiveType.Sphere, new Vector3(0.204f, 0.033f, 0.0115f), new Vector3(0.0044f, 0.0044f, 0.0044f), Vector3.zero, Palette.DangerRed, true));
+            _hkParts.Add(MakeMeshPart(rifleRoot, "HK_AngledGrip", boxBevel, new Vector3(0.165f, 0.005f, -0.0028f), new Vector3(0.048f, 0.012f, 0.015f), new Vector3(0f, 0f, -16f), polyMat));
+            _hkParts.Add(MakePart(rifleRoot, "HK_FlashHider", PrimitiveType.Cylinder, new Vector3(0.304f, 0.024f, -0.0028f), new Vector3(0.014f, 0.018f, 0.014f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            GameObject hkCharge = MakeMeshPart(rifleRoot, "HK_ChargeHandle", boxBevel, new Vector3(-0.036f, 0.046f, -0.0028f), new Vector3(0.020f, 0.008f, 0.016f), Vector3.zero, steelMat);
             _hkParts.Add(hkCharge);
             _rifleChargingHandle = hkCharge.transform;
             _rifleChargeRestPos = hkCharge.transform.localPosition;
 
-            // 1. AK-47 Vanguard: Laminated walnut stock/buttpad, ribbed dust cover, wood forend + steel gas tube, hooded front sight, slanted compensator, curved bronze banana mag
-            _akParts.Add(MakePart(rifleRoot, "AK_WoodStock", PrimitiveType.Cube, new Vector3(-0.115f, -0.008f, -0.005f), new Vector3(0.130f, 0.038f, 0.020f), new Vector3(0f, 0f, 6f), Palette.WoodStock));
-            _akParts.Add(MakePart(rifleRoot, "AK_Buttpad", PrimitiveType.Cube, new Vector3(-0.180f, -0.014f, -0.005f), new Vector3(0.014f, 0.048f, 0.022f), new Vector3(0f, 0f, 6f), Palette.Shadow));
-            _akParts.Add(MakePart(rifleRoot, "AK_DustCover", PrimitiveType.Cube, new Vector3(0.025f, 0.040f, -0.005f), new Vector3(0.140f, 0.024f, 0.026f), Vector3.zero, Palette.WeaponDarkSteel));
-            _akParts.Add(MakePart(rifleRoot, "AK_WoodGuardLow", PrimitiveType.Cube, new Vector3(0.165f, 0.005f, -0.005f), new Vector3(0.118f, 0.024f, 0.022f), Vector3.zero, Palette.WoodStock));
-            _akParts.Add(MakePart(rifleRoot, "AK_WoodGuardTop", PrimitiveType.Cube, new Vector3(0.165f, 0.028f, -0.005f), new Vector3(0.105f, 0.016f, 0.018f), Vector3.zero, Palette.WoodStock));
-            _akParts.Add(MakePart(rifleRoot, "AK_GasTube", PrimitiveType.Cylinder, new Vector3(0.245f, 0.028f, -0.005f), new Vector3(0.009f, 0.042f, 0.009f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _akParts.Add(MakePart(rifleRoot, "AK_FrontSight", PrimitiveType.Cube, new Vector3(0.285f, 0.036f, -0.005f), new Vector3(0.014f, 0.026f, 0.012f), Vector3.zero, Palette.WeaponDarkSteel));
-            _akParts.Add(MakePart(rifleRoot, "AK_TritiumPin", PrimitiveType.Sphere, new Vector3(0.285f, 0.050f, -0.005f), new Vector3(0.005f, 0.005f, 0.005f), Vector3.zero, Palette.HealthGreen, true));
-            _akParts.Add(MakePart(rifleRoot, "AK_RearSight", PrimitiveType.Cube, new Vector3(0.095f, 0.056f, -0.005f), new Vector3(0.028f, 0.012f, 0.018f), Vector3.zero, Palette.Shadow));
-            _akParts.Add(MakePart(rifleRoot, "AK_SlantComp", PrimitiveType.Cylinder, new Vector3(0.326f, 0.016f, -0.005f), new Vector3(0.015f, 0.024f, 0.015f), new Vector3(0f, 0f, 82f), Palette.Shadow));
-            _akParts.Add(MakePart(rifleRoot, "AK_BakeliteGrip", PrimitiveType.Cube, new Vector3(-0.026f, -0.040f, -0.005f), new Vector3(0.024f, 0.068f, 0.020f), new Vector3(0f, 0f, 18f), new Color(0.45f, 0.18f, 0.10f)));
-            GameObject akMag = MakePart(rifleRoot, "AK_BananaMag", PrimitiveType.Cube, new Vector3(0.072f, -0.060f, -0.005f), new Vector3(0.028f, 0.096f, 0.016f), new Vector3(0f, 0f, 20f), new Color(0.68f, 0.44f, 0.16f));
+            // 1. AK-47 Vanguard: Sculpted Compact Walnut Stock Panel + Welded Upper/Lower Wood Handguards + Gas Tube + Open U-Notch Rear Sight + Post-Mounted Circular Front Sight + Curved Banana Mag
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_WoodStock", stockMesh, new Vector3(-0.046f, 0.004f, -0.0028f), new Vector3(0.62f, 0.78f, 0.90f), new Vector3(0f, 0f, 2f), woodMat));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_WoodGuardLow", boxBevel, new Vector3(0.155f, 0.009f, -0.0028f), new Vector3(0.105f, 0.020f, 0.025f), Vector3.zero, woodMat));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_WoodGuardTop", boxBevel, new Vector3(0.155f, 0.031f, -0.0028f), new Vector3(0.095f, 0.013f, 0.020f), Vector3.zero, woodMat));
+            _akParts.Add(MakePart(rifleRoot, "AK_GasTube", PrimitiveType.Cylinder, new Vector3(0.222f, 0.032f, -0.0028f), new Vector3(0.009f, 0.036f, 0.009f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_FrontPostBase", boxBevel, new Vector3(0.268f, 0.036f, -0.0028f), new Vector3(0.012f, 0.022f, 0.010f), Vector3.zero, steelMat));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_FrontHood", ringMesh, new Vector3(0.268f, 0.052f, -0.0028f), Vector3.one * 0.85f, Vector3.zero, steelMat));
+            _akParts.Add(MakePart(rifleRoot, "AK_TritiumPin", PrimitiveType.Sphere, new Vector3(0.268f, 0.052f, -0.0028f), new Vector3(0.0034f, 0.0034f, 0.0034f), Vector3.zero, Palette.HealthGreen, true));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_RearSightBase", boxBevel, new Vector3(0.028f, 0.048f, -0.0028f), new Vector3(0.022f, 0.004f, 0.018f), Vector3.zero, steelMat));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_RearEarL", boxBevel, new Vector3(0.028f, 0.055f, -0.0093f), new Vector3(0.016f, 0.011f, 0.0045f), Vector3.zero, steelMat));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_RearEarR", boxBevel, new Vector3(0.028f, 0.055f,  0.0037f), new Vector3(0.016f, 0.011f, 0.0045f), Vector3.zero, steelMat));
+            _akParts.Add(MakePart(rifleRoot, "AK_SlantComp", PrimitiveType.Cylinder, new Vector3(0.302f, 0.024f, -0.0028f), new Vector3(0.013f, 0.014f, 0.013f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_BakeliteGrip", boxBevel, new Vector3(-0.024f, -0.024f, -0.0028f), new Vector3(0.021f, 0.044f, 0.019f), new Vector3(0f, 0f, 18f), woodMat));
+            GameObject akMag = MakeMeshPart(rifleRoot, "AK_BananaMag", bananaMesh, new Vector3(0.064f, -0.022f, -0.0028f), Vector3.one * 1.05f, Vector3.zero, bronzeMat);
             _akParts.Add(akMag);
             _akMagTransform = akMag.transform;
             _akMagRestPos = akMag.transform.localPosition;
 
-            // 2. Spectre Suppressed SMG: Integrated monolithic baffle suppressor, Micro Reflex Red-Dot optic, Stubby Grip, Extended Stick Mag
-            _smgParts.Add(MakePart(rifleRoot, "SMG_Suppressor", PrimitiveType.Cylinder, new Vector3(0.335f, 0.016f, -0.005f), new Vector3(0.021f, 0.072f, 0.021f), new Vector3(0f, 0f, 90f), Palette.WeaponSuppressor));
-            _smgParts.Add(MakePart(rifleRoot, "SMG_SuppCollar", PrimitiveType.Cylinder, new Vector3(0.275f, 0.016f, -0.005f), new Vector3(0.024f, 0.012f, 0.024f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _smgParts.Add(MakePart(rifleRoot, "SMG_ReflexMount", PrimitiveType.Cube, new Vector3(0.040f, 0.052f, -0.005f), new Vector3(0.045f, 0.008f, 0.018f), Vector3.zero, Palette.Shadow));
-            _smgParts.Add(MakePart(rifleRoot, "SMG_ReflexArchL", PrimitiveType.Cube, new Vector3(0.048f, 0.064f, -0.014f), new Vector3(0.014f, 0.018f, 0.004f), Vector3.zero, Palette.WeaponDarkSteel));
-            _smgParts.Add(MakePart(rifleRoot, "SMG_ReflexArchR", PrimitiveType.Cube, new Vector3(0.048f, 0.064f, 0.004f), new Vector3(0.014f, 0.018f, 0.004f), Vector3.zero, Palette.WeaponDarkSteel));
-            _smgParts.Add(MakePart(rifleRoot, "SMG_ReflexTop", PrimitiveType.Cube, new Vector3(0.048f, 0.074f, -0.005f), new Vector3(0.014f, 0.004f, 0.022f), Vector3.zero, Palette.WeaponDarkSteel));
-            _smgParts.Add(MakePart(rifleRoot, "SMG_ReflexDot", PrimitiveType.Sphere, new Vector3(0.048f, 0.065f, -0.005f), new Vector3(0.004f, 0.004f, 0.004f), Vector3.zero, Palette.DangerRed, true));
-            _smgParts.Add(MakePart(rifleRoot, "SMG_VerticalGrip", PrimitiveType.Cylinder, new Vector3(0.185f, -0.032f, -0.005f), new Vector3(0.018f, 0.034f, 0.018f), Vector3.zero, Palette.Shadow));
-            GameObject smgMag = MakePart(rifleRoot, "SMG_StickMag", PrimitiveType.Cube, new Vector3(0.062f, -0.066f, -0.005f), new Vector3(0.020f, 0.110f, 0.015f), new Vector3(0f, 0f, 8f), Palette.Shadow);
+            // 2. Spectre Suppressed SMG: Integrated cylindrical baffle suppressor, Sleek Circular Micro Reflex Optic, Welded Vertical Grip, Chamfered Stick Mag
+            _smgParts.Add(MakePart(rifleRoot, "SMG_Suppressor", PrimitiveType.Cylinder, new Vector3(0.320f, 0.024f, -0.0028f), new Vector3(0.020f, 0.062f, 0.020f), new Vector3(0f, 0f, 90f), Palette.WeaponSuppressor));
+            _smgParts.Add(MakePart(rifleRoot, "SMG_SuppCollar", PrimitiveType.Cylinder, new Vector3(0.270f, 0.024f, -0.0028f), new Vector3(0.023f, 0.012f, 0.023f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _smgParts.Add(MakeMeshPart(rifleRoot, "SMG_ReflexBase", boxBevel, new Vector3(0.035f, 0.052f, -0.0028f), new Vector3(0.036f, 0.008f, 0.016f), Vector3.zero, steelMat));
+            _smgParts.Add(MakeMeshPart(rifleRoot, "SMG_ReflexRing", ringMesh, new Vector3(0.035f, 0.065f, -0.0028f), Vector3.one * 1.12f, Vector3.zero, steelMat));
+            _smgParts.Add(MakePart(rifleRoot, "SMG_ReflexDot", PrimitiveType.Sphere, new Vector3(0.035f, 0.065f, -0.0028f), new Vector3(0.0036f, 0.0036f, 0.0036f), Vector3.zero, Palette.DangerRed, true));
+            _smgParts.Add(MakePart(rifleRoot, "SMG_VerticalGrip", PrimitiveType.Cylinder, new Vector3(0.170f, -0.008f, -0.0028f), new Vector3(0.016f, 0.024f, 0.016f), Vector3.zero, Palette.Shadow));
+            GameObject smgMag = MakeMeshPart(rifleRoot, "SMG_StickMag", boxBevel, new Vector3(0.063f, -0.060f, -0.0028f), new Vector3(0.018f, 0.095f, 0.014f), new Vector3(0f, 0f, 8f), polyMat);
             _smgParts.Add(smgMag);
             _smgMagTransform = smgMag.transform;
             _smgMagRestPos = smgMag.transform.localPosition;
 
-            // 3. Phantom AWP Sniper: Match barrel, rectangular tank muzzle brake, dual optic rings, 8x scope + sunshade bell + turrets + emerald coated glass + bipod + cheek rest
-            _awpParts.Add(MakePart(rifleRoot, "AWP_LongBarrel", PrimitiveType.Cylinder, new Vector3(0.380f, 0.016f, -0.005f), new Vector3(0.013f, 0.105f, 0.013f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_MuzzleBrake", PrimitiveType.Cube, new Vector3(0.490f, 0.016f, -0.005f), new Vector3(0.044f, 0.022f, 0.024f), Vector3.zero, Palette.Shadow));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeRail", PrimitiveType.Cube, new Vector3(0.040f, 0.050f, -0.005f), new Vector3(0.130f, 0.010f, 0.020f), Vector3.zero, Palette.Shadow));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeTube", PrimitiveType.Cylinder, new Vector3(0.045f, 0.072f, -0.005f), new Vector3(0.018f, 0.085f, 0.018f), new Vector3(0f, 0f, 90f), Palette.Shadow));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeBell", PrimitiveType.Cylinder, new Vector3(0.132f, 0.072f, -0.005f), new Vector3(0.026f, 0.032f, 0.026f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeOcular", PrimitiveType.Cylinder, new Vector3(-0.040f, 0.072f, -0.005f), new Vector3(0.022f, 0.024f, 0.022f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeLens", PrimitiveType.Cylinder, new Vector3(-0.062f, 0.072f, -0.005f), new Vector3(0.018f, 0.004f, 0.018f), new Vector3(0f, 0f, 90f), new Color(0.08f, 0.55f, 0.42f), true));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeTurretTop", PrimitiveType.Cylinder, new Vector3(0.045f, 0.094f, -0.005f), new Vector3(0.014f, 0.010f, 0.014f), Vector3.zero, Palette.WeaponDarkSteel));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeRingA", PrimitiveType.Cube, new Vector3(0.005f, 0.056f, -0.005f), new Vector3(0.014f, 0.020f, 0.020f), Vector3.zero, Palette.WeaponOlive));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeRingB", PrimitiveType.Cube, new Vector3(0.085f, 0.056f, -0.005f), new Vector3(0.014f, 0.020f, 0.020f), Vector3.zero, Palette.WeaponOlive));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_BoltHandle", PrimitiveType.Sphere, new Vector3(0.005f, 0.028f, 0.022f), new Vector3(0.015f, 0.015f, 0.015f), Vector3.zero, Palette.TextLight));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_CheekRest", PrimitiveType.Cube, new Vector3(-0.110f, 0.028f, -0.005f), new Vector3(0.075f, 0.018f, 0.022f), Vector3.zero, Palette.Shadow));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_BipodL", PrimitiveType.Cylinder, new Vector3(0.245f, -0.016f, -0.020f), new Vector3(0.007f, 0.055f, 0.007f), new Vector3(0f, 0f, 84f), Palette.Shadow));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_BipodR", PrimitiveType.Cylinder, new Vector3(0.245f, -0.016f, 0.010f), new Vector3(0.007f, 0.055f, 0.007f), new Vector3(0f, 0f, 84f), Palette.Shadow));
+            // 3. Phantom AWP Sniper: Coaxial match barrel, chamfered tank brake, cylindrical 8x optic + seated turret + flush folded bipod
+            _awpParts.Add(MakePart(rifleRoot, "AWP_LongBarrel", PrimitiveType.Cylinder, new Vector3(0.365f, 0.024f, -0.0028f), new Vector3(0.013f, 0.095f, 0.013f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_MuzzleBrake", boxBevel, new Vector3(0.460f, 0.024f, -0.0028f), new Vector3(0.038f, 0.019f, 0.021f), Vector3.zero, steelMat));
+            _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_ScopeRail", boxBevel, new Vector3(0.040f, 0.051f, -0.0028f), new Vector3(0.120f, 0.008f, 0.017f), Vector3.zero, steelMat));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeTube", PrimitiveType.Cylinder, new Vector3(0.040f, 0.072f, -0.0028f), new Vector3(0.018f, 0.082f, 0.018f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeBell", PrimitiveType.Cylinder, new Vector3(0.124f, 0.072f, -0.0028f), new Vector3(0.025f, 0.030f, 0.025f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeOcular", PrimitiveType.Cylinder, new Vector3(-0.040f, 0.072f, -0.0028f), new Vector3(0.021f, 0.022f, 0.021f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeLens", PrimitiveType.Cylinder, new Vector3(-0.060f, 0.072f, -0.0028f), new Vector3(0.017f, 0.004f, 0.017f), new Vector3(0f, 0f, 90f), new Color(0.08f, 0.55f, 0.42f), true));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeTurretTop", PrimitiveType.Cylinder, new Vector3(0.040f, 0.082f, -0.0028f), new Vector3(0.013f, 0.006f, 0.013f), Vector3.zero, Palette.WeaponDarkSteel));
+            _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_ScopeRingA", boxBevel, new Vector3(0.005f, 0.062f, -0.0028f), new Vector3(0.012f, 0.022f, 0.018f), Vector3.zero, oliveMat));
+            _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_ScopeRingB", boxBevel, new Vector3(0.075f, 0.062f, -0.0028f), new Vector3(0.012f, 0.022f, 0.018f), Vector3.zero, oliveMat));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_BoltHandle", PrimitiveType.Sphere, new Vector3(0.005f, 0.028f, 0.018f), new Vector3(0.014f, 0.014f, 0.014f), Vector3.zero, Palette.TextLight));
+            _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_CheekRest", boxBevel, new Vector3(-0.098f, 0.030f, -0.0028f), new Vector3(0.068f, 0.015f, 0.020f), Vector3.zero, polyMat));
+            _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_BipodMount", boxBevel, new Vector3(0.220f, 0.002f, -0.0028f), new Vector3(0.028f, 0.012f, 0.024f), Vector3.zero, steelMat));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_BipodL", PrimitiveType.Cylinder, new Vector3(0.248f, 0.002f, -0.0148f), new Vector3(0.006f, 0.036f, 0.006f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_BipodR", PrimitiveType.Cylinder, new Vector3(0.248f, 0.002f,  0.0092f), new Vector3(0.006f, 0.036f, 0.006f), new Vector3(0f, 0f, 90f), Palette.Shadow));
 
-            // 4. M870 Tactical Pump-Action Shotgun (steel receiver, ventilated rib, animated bolt & pump forend, rear ghost-ring + fiber bead, shell saddle)
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Receiver", PrimitiveType.Cube, new Vector3(0.015f, 0.018f, -0.005f), new Vector3(0.145f, 0.048f, 0.030f), Vector3.zero, Palette.WeaponDarkSteel));
-            GameObject sgBolt = MakePart(rifleRoot, "Shotgun_Bolt", PrimitiveType.Cube, new Vector3(0.025f, 0.024f, 0.010f), new Vector3(0.044f, 0.016f, 0.005f), Vector3.zero, Palette.TextMuted);
+            // 4. M870 Tactical Pump-Action Shotgun: Chamfered steel receiver, compact walnut stock, animated bolt & ribbed pump, Ghost-Ring torus aperture + glowing bead + shell saddle
+            _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_Receiver", boxBevel, new Vector3(0.015f, 0.020f, -0.0028f), new Vector3(0.145f, 0.046f, 0.028f), Vector3.zero, steelMat));
+            GameObject sgBolt = MakeMeshPart(rifleRoot, "Shotgun_Bolt", boxBevel, new Vector3(0.025f, 0.026f, 0.011f), new Vector3(0.042f, 0.014f, 0.006f), Vector3.zero, bronzeMat);
             _shotgunParts.Add(sgBolt);
             _shotgunBoltTransform = sgBolt.transform;
             _shotgunBoltRestPos = sgBolt.transform.localPosition;
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Stock", PrimitiveType.Cube, new Vector3(-0.125f, -0.004f, -0.005f), new Vector3(0.145f, 0.040f, 0.024f), new Vector3(0f, 0f, 12f), Palette.WoodStock));
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Buttpad", PrimitiveType.Cube, new Vector3(-0.194f, -0.018f, -0.005f), new Vector3(0.014f, 0.052f, 0.026f), new Vector3(0f, 0f, 12f), Palette.Shadow));
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Grip", PrimitiveType.Cube, new Vector3(-0.048f, -0.026f, -0.005f), new Vector3(0.028f, 0.062f, 0.022f), new Vector3(0f, 0f, 26f), Palette.WoodStock));
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_TriggerGuard", PrimitiveType.Cube, new Vector3(-0.015f, -0.016f, -0.005f), new Vector3(0.036f, 0.020f, 0.010f), Vector3.zero, Palette.Shadow));
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_HeavyBarrel", PrimitiveType.Cylinder, new Vector3(0.245f, 0.032f, -0.005f), new Vector3(0.017f, 0.175f, 0.017f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_TopRib", PrimitiveType.Cube, new Vector3(0.245f, 0.043f, -0.005f), new Vector3(0.320f, 0.005f, 0.008f), Vector3.zero, Palette.Shadow));
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_TubeMag", PrimitiveType.Cylinder, new Vector3(0.215f, 0.011f, -0.005f), new Vector3(0.015f, 0.145f, 0.015f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_Clamp", PrimitiveType.Cube, new Vector3(0.340f, 0.022f, -0.005f), new Vector3(0.016f, 0.034f, 0.020f), Vector3.zero, Palette.Shadow));
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_RearGhost", PrimitiveType.Cube, new Vector3(-0.025f, 0.047f, -0.005f), new Vector3(0.014f, 0.012f, 0.018f), Vector3.zero, Palette.Shadow));
-            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_FrontBead", PrimitiveType.Sphere, new Vector3(0.410f, 0.048f, -0.005f), new Vector3(0.006f, 0.006f, 0.006f), Vector3.zero, Palette.Accent, true));
+            _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_Stock", stockMesh, new Vector3(-0.044f, 0.000f, -0.0028f), new Vector3(0.72f, 0.88f, 0.95f), new Vector3(0f, 0f, 8f), woodMat));
+            _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_Grip", boxBevel, new Vector3(-0.045f, -0.024f, -0.0028f), new Vector3(0.025f, 0.056f, 0.020f), new Vector3(0f, 0f, 26f), woodMat));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_HeavyBarrel", PrimitiveType.Cylinder, new Vector3(0.245f, 0.034f, -0.0028f), new Vector3(0.017f, 0.175f, 0.017f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_TopRib", boxBevel, new Vector3(0.245f, 0.045f, -0.0028f), new Vector3(0.320f, 0.005f, 0.008f), Vector3.zero, polyMat));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_TubeMag", PrimitiveType.Cylinder, new Vector3(0.215f, 0.013f, -0.0028f), new Vector3(0.015f, 0.145f, 0.015f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_Clamp", boxBevel, new Vector3(0.340f, 0.024f, -0.0028f), new Vector3(0.016f, 0.032f, 0.019f), Vector3.zero, polyMat));
+            _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_RearGhost", ringMesh, new Vector3(-0.020f, 0.050f, -0.0028f), Vector3.one * 0.75f, Vector3.zero, steelMat));
+            _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_FrontBead", PrimitiveType.Sphere, new Vector3(0.410f, 0.050f, -0.0028f), new Vector3(0.005f, 0.005f, 0.005f), Vector3.zero, Palette.Accent, true));
 
-            // Group Pump Forend + Ribs under one moving PumpParent so entire pump action slides cleanly together!
             GameObject pumpRoot = new GameObject("Shotgun_PumpRoot");
             pumpRoot.transform.SetParent(rifleRoot, false);
             pumpRoot.transform.localPosition = new Vector3(0.180f, 0.008f, -0.005f);
-            MakePart(pumpRoot.transform, "Shotgun_PumpForend", PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.028f, 0.068f, 0.028f), new Vector3(0f, 0f, 90f), Palette.WoodStock).SetActive(true);
+            GameObject pf = MakePart(pumpRoot.transform, "Shotgun_PumpForend", PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.028f, 0.068f, 0.028f), new Vector3(0f, 0f, 90f), Palette.WoodStock);
+            pf.GetComponent<Renderer>().sharedMaterial = woodMat;
+            pf.SetActive(true);
             for (int r = 0; r < 4; r++)
                 MakePart(pumpRoot.transform, $"Shotgun_Rib{r}", PrimitiveType.Cylinder, new Vector3(-0.042f + r * 0.026f, 0f, 0f), new Vector3(0.030f, 0.005f, 0.030f), new Vector3(0f, 0f, 90f), Palette.Shadow).SetActive(true);
             pumpRoot.SetActive(false);
@@ -903,16 +915,18 @@ namespace StrikeZone
 
         private void BuildPistolVariants(Transform pistolRoot)
         {
-            // Measured M1911 local bounds: x=-0.01..0.01, y=-0.03..0.12, z=-0.04..0.19 (+Z forward).
-            _m1911Parts.Add(MakePart(pistolRoot, "Pistol_UnderRail", PrimitiveType.Cube, new Vector3(0f, 0.066f, 0.145f), new Vector3(0.018f, 0.014f, 0.042f), Vector3.zero, Palette.Shadow));
-            _m1911Parts.Add(MakePart(pistolRoot, "Pistol_TritiumFront", PrimitiveType.Sphere, new Vector3(0f, 0.126f, 0.175f), new Vector3(0.004f, 0.004f, 0.004f), Vector3.zero, Palette.HealthGreen, true));
+            Material goldMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.BrushedGold, new Vector2(1f, 1f), Palette.WeaponGold, 0.88f, 0.68f, 0.8f);
+            Material polyMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.PolymerGrip, new Vector2(2f, 2f), Palette.Shadow, 0.18f, 0.36f, 1.2f);
+            Mesh boxBevel = ProceduralMeshFactory.GetChamferedBox();
 
-            _deagleParts.Add(MakePart(pistolRoot, "Deagle_HeavyBarrel", PrimitiveType.Cube, new Vector3(0f, 0.086f, 0.148f), new Vector3(0.022f, 0.030f, 0.125f), Vector3.zero, Palette.WeaponGold));
-            _deagleParts.Add(MakePart(pistolRoot, "Deagle_Rib", PrimitiveType.Cube, new Vector3(0f, 0.122f, 0.095f), new Vector3(0.016f, 0.009f, 0.195f), Vector3.zero, Palette.WeaponDarkSteel));
-            _deagleParts.Add(MakePart(pistolRoot, "Deagle_CompSlot", PrimitiveType.Cube, new Vector3(0f, 0.125f, 0.175f), new Vector3(0.018f, 0.006f, 0.020f), Vector3.zero, Palette.Shadow));
-            _deagleParts.Add(MakePart(pistolRoot, "Deagle_GripL", PrimitiveType.Cube, new Vector3(-0.012f, 0.024f, -0.014f), new Vector3(0.006f, 0.062f, 0.034f), new Vector3(14f, 0f, 0f), Palette.Shadow));
-            _deagleParts.Add(MakePart(pistolRoot, "Deagle_GripR", PrimitiveType.Cube, new Vector3(0.012f, 0.024f, -0.014f), new Vector3(0.006f, 0.062f, 0.034f), new Vector3(14f, 0f, 0f), Palette.Shadow));
-            _deagleParts.Add(MakePart(pistolRoot, "Deagle_FrontDot", PrimitiveType.Sphere, new Vector3(0f, 0.130f, 0.184f), new Vector3(0.0045f, 0.0045f, 0.0045f), Vector3.zero, Palette.Accent, true));
+            // Pure Nokobot M1911 sculpted frame + subtle tritium front sight dot (NO boxy under-rail cube!)
+            _m1911Parts.Add(MakePart(pistolRoot, "Pistol_TritiumFront", PrimitiveType.Sphere, new Vector3(0f, 0.126f, 0.175f), new Vector3(0.0035f, 0.0035f, 0.0035f), Vector3.zero, Palette.HealthGreen, true));
+
+            _deagleParts.Add(MakeMeshPart(pistolRoot, "Deagle_HeavyBarrel", boxBevel, new Vector3(0f, 0.086f, 0.148f), new Vector3(0.021f, 0.028f, 0.122f), Vector3.zero, goldMat));
+            _deagleParts.Add(MakeMeshPart(pistolRoot, "Deagle_Rib", boxBevel, new Vector3(0f, 0.122f, 0.095f), new Vector3(0.015f, 0.008f, 0.190f), Vector3.zero, polyMat));
+            _deagleParts.Add(MakeMeshPart(pistolRoot, "Deagle_GripL", boxBevel, new Vector3(-0.0115f, 0.024f, -0.014f), new Vector3(0.005f, 0.060f, 0.032f), new Vector3(14f, 0f, 0f), polyMat));
+            _deagleParts.Add(MakeMeshPart(pistolRoot, "Deagle_GripR", boxBevel, new Vector3(0.0115f, 0.024f, -0.014f), new Vector3(0.005f, 0.060f, 0.032f), new Vector3(14f, 0f, 0f), polyMat));
+            _deagleParts.Add(MakePart(pistolRoot, "Deagle_FrontDot", PrimitiveType.Sphere, new Vector3(0f, 0.129f, 0.184f), new Vector3(0.0040f, 0.0040f, 0.0040f), Vector3.zero, Palette.Accent, true));
         }
 
         private void ApplyWeaponVisualVariant(int slot, string weaponId)
@@ -938,44 +952,46 @@ namespace StrikeZone
                 {
                     _sightAnchors[0].localPosition = weaponId switch
                     {
-                        "awp_sniper" => new Vector3(0.045f, 0.072f, -0.005f),
-                        "ak_heavy" => new Vector3(0.095f, 0.062f, -0.005f),
-                        "smg_mp" => new Vector3(0.048f, 0.068f, -0.005f),
-                        "shotgun_m870" => new Vector3(0.03f, 0.052f, -0.005f),
-                        _ => new Vector3(0.035f, 0.068f, -0.005f) // HK416 Holo reticle exact center
+                        "awp_sniper" => new Vector3(0.040f, 0.072f, -0.0028f),
+                        "ak_heavy" => new Vector3(0.028f, 0.055f, -0.0028f),
+                        "smg_mp" => new Vector3(0.035f, 0.065f, -0.0028f),
+                        "shotgun_m870" => new Vector3(-0.020f, 0.050f, -0.0028f),
+                        _ => new Vector3(0.030f, 0.066f, -0.0028f) // HK416 Holo reticle exact center
                     };
                 }
+                if (_hkBaseMag != null)
+                    _hkBaseMag.gameObject.SetActive(weaponId == "hk416");
                 if (_muzzleAnchors[0] != null)
                 {
                     _muzzleAnchors[0].localPosition = weaponId switch
                     {
-                        "awp_sniper" => new Vector3(0.51f, 0.016f, -0.005f),
-                        "shotgun_m870" => new Vector3(0.42f, 0.032f, -0.005f),
-                        "smg_mp" => new Vector3(0.41f, 0.016f, -0.005f),
-                        _ => new Vector3(0.34f, 0.016f, -0.005f)
+                        "awp_sniper" => new Vector3(0.49f, 0.024f, -0.0028f),
+                        "shotgun_m870" => new Vector3(0.42f, 0.034f, -0.0028f),
+                        "smg_mp" => new Vector3(0.39f, 0.024f, -0.0028f),
+                        _ => new Vector3(0.32f, 0.024f, -0.0028f)
                     };
                 }
                 if (_rightGrips[0] != null && _leftGrips[0] != null)
                 {
                     if (weaponId == "shotgun_m870")
                     {
-                        _rightGrips[0].localPosition = new Vector3(0.015f, -0.078f, 0.038f);
-                        _leftGrips[0].localPosition = new Vector3(-0.016f, -0.064f, 0.305f);
+                        _rightGrips[0].localPosition = new Vector3(0.015f, -0.074f, 0.040f);
+                        _leftGrips[0].localPosition = new Vector3(-0.012f, -0.060f, 0.295f);
                     }
                     else if (weaponId == "smg_mp")
                     {
-                        _rightGrips[0].localPosition = new Vector3(0.015f, -0.074f, 0.044f);
-                        _leftGrips[0].localPosition = new Vector3(-0.016f, -0.076f, 0.225f);
+                        _rightGrips[0].localPosition = new Vector3(0.015f, -0.072f, 0.044f);
+                        _leftGrips[0].localPosition = new Vector3(-0.012f, -0.068f, 0.235f);
                     }
                     else if (weaponId == "awp_sniper")
                     {
-                        _rightGrips[0].localPosition = new Vector3(0.015f, -0.074f, 0.038f);
-                        _leftGrips[0].localPosition = new Vector3(-0.018f, -0.072f, 0.280f);
+                        _rightGrips[0].localPosition = new Vector3(0.015f, -0.072f, 0.040f);
+                        _leftGrips[0].localPosition = new Vector3(-0.012f, -0.066f, 0.285f);
                     }
                     else
                     {
-                        _rightGrips[0].localPosition = new Vector3(0.015f, -0.074f, 0.042f);
-                        _leftGrips[0].localPosition = new Vector3(-0.018f, -0.074f, 0.255f);
+                        _rightGrips[0].localPosition = new Vector3(0.015f, -0.072f, 0.044f);
+                        _leftGrips[0].localPosition = new Vector3(-0.012f, -0.066f, 0.275f);
                     }
                     RefreshHandsRigTargets();
                 }
@@ -1026,6 +1042,21 @@ namespace StrikeZone
                 }
                 r.sharedMaterial = mat;
             }
+            go.SetActive(false);
+            return go;
+        }
+
+        private static GameObject MakeMeshPart(Transform parent, string name, Mesh customMesh, Vector3 localPos, Vector3 localScale, Vector3 localEuler, Material sharedMat)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(localEuler);
+            go.transform.localScale = localScale;
+            MeshFilter mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = customMesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = sharedMat;
             go.SetActive(false);
             return go;
         }

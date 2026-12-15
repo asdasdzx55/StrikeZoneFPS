@@ -3022,7 +3022,7 @@ namespace StrikeZone
             tmp.color = color;
             tmp.alignment = align;
             tmp.fontStyle = style;
-            if (tmp.fontSharedMaterial != null)
+            if (tmp.font != null && tmp.fontSharedMaterial != null && tmp.gameObject.activeInHierarchy)
             {
                 tmp.outlineWidth = 0.16f;
                 tmp.outlineColor = Palette.Shadow;
