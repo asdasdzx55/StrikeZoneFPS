@@ -293,8 +293,9 @@ namespace StrikeZone
 
             GameObject root = new GameObject(name);
             root.transform.SetParent(parent, false);
-            root.transform.position = pos;
-            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            // Keep at origin & unrotated while computing exact tight bounds & colliders (avoids diagonal AABB bloat!)
+            root.transform.position = Vector3.zero;
+            root.transform.rotation = Quaternion.identity;
 
             GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(fbxAsset);
             inst.name = "VehicleMesh";
@@ -350,17 +351,19 @@ namespace StrikeZone
                         Mathf.Max(1.6f, Vector3.Scale(sb.size, Vector3.one).x),
                         Mathf.Max(1.2f, sb.size.y),
                         Mathf.Max(2.2f, Vector3.Scale(sb.size, Vector3.one).z));
-                    // Local collider approximations in root space
+                    // Tight unrotated local collider bounds matching physical bumper, fenders, and roof
                     Bounds lb = ComputeLocalBounds(root.transform, inst.transform);
                     BoxCollider lowerHull = root.AddComponent<BoxCollider>();
-                    lowerHull.center = new Vector3(lb.center.x, lb.size.y * 0.28f, lb.center.z);
-                    lowerHull.size = new Vector3(lb.size.x * 0.94f, lb.size.y * 0.56f, lb.size.z * 0.95f);
+                    lowerHull.center = new Vector3(lb.center.x, lb.size.y * 0.27f, lb.center.z);
+                    lowerHull.size = new Vector3(lb.size.x * 0.88f, lb.size.y * 0.54f, lb.size.z * 0.92f);
 
                     BoxCollider upperCab = root.AddComponent<BoxCollider>();
-                    upperCab.center = new Vector3(lb.center.x, lb.size.y * 0.72f, lb.center.z - lb.size.z * 0.05f);
-                    upperCab.size = new Vector3(lb.size.x * 0.86f, lb.size.y * 0.42f, lb.size.z * 0.56f);
+                    upperCab.center = new Vector3(lb.center.x, lb.size.y * 0.72f, lb.center.z - lb.size.z * 0.04f);
+                    upperCab.size = new Vector3(lb.size.x * 0.82f, lb.size.y * 0.40f, lb.size.z * 0.54f);
                 }
             }
+            root.transform.position = pos;
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
 
         private static Bounds MergeBounds(Bounds a, Bounds b)
@@ -460,8 +463,9 @@ namespace StrikeZone
         {
             GameObject root = new GameObject(name);
             root.transform.SetParent(parent, false);
-            root.transform.position = pos;
-            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            // Keep at origin & unrotated while computing exact tight bounds & colliders (avoids diagonal AABB bloat!)
+            root.transform.position = Vector3.zero;
+            root.transform.rotation = Quaternion.identity;
 
             // Main chest/head shield barrier (1.26m tall — crouch hides completely, stand peeks to shoot!)
             SpawnLocalBlock(root.transform, "ShieldCore", new Vector3(0f, 0.63f, 0f), new Vector3(2.8f, 1.26f, 0.24f), steelMat);
@@ -482,8 +486,9 @@ namespace StrikeZone
             // Clearance height = 1.02m! Standing (1.85m) and Crouching (1.08m+skin) CANNOT pass; Prone/Crawl (0.58m) glides smoothly!
             GameObject root = new GameObject(name);
             root.transform.SetParent(parent, false);
-            root.transform.position = pos;
-            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            // Keep at origin & unrotated while computing exact tight bounds & colliders (avoids diagonal AABB bloat!)
+            root.transform.position = Vector3.zero;
+            root.transform.rotation = Quaternion.identity;
 
             SpawnLocalBlock(root.transform, "CrawlWallL", new Vector3(-1.45f, 1.22f, 0f), new Vector3(0.55f, 2.44f, 7.2f), concMat);
             SpawnLocalBlock(root.transform, "CrawlWallR", new Vector3(1.45f, 1.22f, 0f), new Vector3(0.55f, 2.44f, 7.2f), concMat);
@@ -498,8 +503,9 @@ namespace StrikeZone
             // Overhead slab bottom at Y = 1.48m! Standing (1.85m) blocked; Crouching (1.08m) / Crawling (0.58m) slides smoothly inside!
             GameObject root = new GameObject(name);
             root.transform.SetParent(parent, false);
-            root.transform.position = pos;
-            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            // Keep at origin & unrotated while computing exact tight bounds & colliders (avoids diagonal AABB bloat!)
+            root.transform.position = Vector3.zero;
+            root.transform.rotation = Quaternion.identity;
 
             SpawnLocalBlock(root.transform, "BunkerSideL", new Vector3(-2.65f, 1.04f, 0f), new Vector3(0.55f, 2.08f, 3.8f), concMat);
             SpawnLocalBlock(root.transform, "BunkerSideR", new Vector3(2.65f, 1.04f, 0f), new Vector3(0.55f, 2.08f, 3.8f), concMat);

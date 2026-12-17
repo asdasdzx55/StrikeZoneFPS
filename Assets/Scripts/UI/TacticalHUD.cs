@@ -66,6 +66,12 @@ namespace StrikeZone
             },
             new MenuWeaponEntry
             {
+                id = "aug_bullpup", title = "STEYR AUG A3", category = "PRIMARY • BULLPUP", spritePath = "LobbyUI/Wep_AUG",
+                arabicDesc = "بندقية بول-أب مموهة بدقة عالية وثبات ممتاز",
+                factory = WeaponConfig.CreateAug
+            },
+            new MenuWeaponEntry
+            {
                 id = "ak_heavy", title = "VANGUARD AK-47", category = "PRIMARY • HEAVY RIFLE", spritePath = "LobbyUI/Wep_AK47",
                 arabicDesc = "قوة نارية هائلة لإسقاط الجنود المدرعين والزعماء بسرعة",
                 factory = WeaponConfig.CreateHeavyRifle
@@ -190,7 +196,7 @@ namespace StrikeZone
         private UnityEngine.UI.Button _wepActionBtn;
         private TMP_Text _wepActionBtnText;
         private TMP_Text _wepStatusFeedbackText;
-        private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[7];
+        private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[8];
 
         // Tab 2 (Maps / Story Carousel) Controls
         private UnityEngine.UI.Image _mapCarImg;
@@ -1633,11 +1639,11 @@ namespace StrikeZone
             _wepStatusFeedbackText = CreateText(card.rectTransform, "WepFeedback", "", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_wepStatusFeedbackText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-375f, 24f), new Vector2(630f, 24f));
 
-            // Bottom Strip of all 7 Weapons
+            // Bottom Strip of all 8 Weapons
             for (int i = 0; i < MenuWeapons.Length; i++)
             {
                 int idx = i;
-                var b = CreateButton(rt, $"WepStrip_{i}", MenuWeapons[i].title.Split(' ')[0], new Vector2(-600f + i * 200f, -276f), new Vector2(186f, 88f), () =>
+                var b = CreateButton(rt, $"WepStrip_{i}", MenuWeapons[i].title.Split(' ')[0], new Vector2(-616f + i * 176f, -276f), new Vector2(164f, 88f), () =>
                 {
                     AudioManager.Instance?.PlayUiClick();
                     _weaponCarouselIndex = idx;
@@ -1646,10 +1652,10 @@ namespace StrikeZone
                 var lbl = b.GetComponentInChildren<TMP_Text>();
                 if (lbl != null)
                 {
-                    lbl.fontSize = 13;
+                    lbl.fontSize = 12;
                     SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 18f), new Vector2(0f, 34f));
                 }
-                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuWeapons[i].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(140f, 44f), Color.white);
+                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuWeapons[i].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(124f, 44f), Color.white);
                 thumb.preserveAspect = true;
                 thumb.raycastTarget = false;
                 _wepStripBtns[i] = b;
@@ -2360,6 +2366,7 @@ namespace StrikeZone
                 "smg_mp" => 2,
                 "awp_sniper" => 3,
                 "shotgun_m870" => 4,
+                "aug_bullpup" => 5,
                 _ => 0
             };
             return _draftPrimary == expectedIdx;

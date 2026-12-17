@@ -115,6 +115,7 @@ namespace StrikeZone
                 if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass) return true;
                 return _unlockedWeapons.Contains("smg_mp")
                     || _unlockedWeapons.Contains("shotgun_m870")
+                    || _unlockedWeapons.Contains("aug_bullpup")
                     || _unlockedWeapons.Contains("hk416")
                     || _unlockedWeapons.Contains("ak_heavy")
                     || _unlockedWeapons.Contains("awp_sniper");
@@ -161,7 +162,7 @@ namespace StrikeZone
             SelectedPlayersPerTeam = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_TeamSize", 4), 1, 5);
             SelectedZombieAllies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieAllies", 1), 0, 3);
             SelectedZombieEnemies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieEnemies", 7), 4, 12);
-            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 4);
+            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 5);
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 1);
             UnlockedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryUnlocked", 0), 0, StoryMissionManager.Episodes.Length - 1);
             SelectedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryEpisode", 0), 0, UnlockedStoryEpisode);
@@ -246,6 +247,7 @@ namespace StrikeZone
                     "smg_mp" => 2,
                     "awp_sniper" => 3,
                     "shotgun_m870" => 4,
+                    "aug_bullpup" => 5,
                     _ => 0
                 };
                 PlayerPrefs.SetInt("StrikeZone_Primary", SelectedPrimaryIndex);
@@ -296,7 +298,7 @@ namespace StrikeZone
             SelectedDurationSeconds = Mathf.Clamp(durationSeconds, 60f, 600f);
             if (mapIndex >= 0 && mapIndex < MapSceneNames.Length)
                 SelectedMapIndex = mapIndex;
-            if (primaryIndex >= 0 && primaryIndex <= 4)
+            if (primaryIndex >= 0 && primaryIndex <= 5)
                 SelectedPrimaryIndex = primaryIndex;
             if (secondaryIndex >= 0 && secondaryIndex <= 1)
                 SelectedSecondaryIndex = secondaryIndex;
@@ -329,6 +331,7 @@ namespace StrikeZone
                 2 => WeaponConfig.CreateCompactSmg(),
                 3 => WeaponConfig.CreateSniperAwp(),
                 4 => WeaponConfig.CreateShotgunM870(),
+                5 => WeaponConfig.CreateAug(),
                 _ => WeaponConfig.CreateHK416()
             };
         }
@@ -855,6 +858,7 @@ namespace StrikeZone
             WeaponConfig[] order = {
                 WeaponConfig.CreateSniperAwp(),
                 WeaponConfig.CreateHeavyRifle(),
+                WeaponConfig.CreateAug(),
                 WeaponConfig.CreateHK416(),
                 WeaponConfig.CreateShotgunM870(),
                 WeaponConfig.CreateCompactSmg()

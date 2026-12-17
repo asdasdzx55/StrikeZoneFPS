@@ -73,6 +73,8 @@ namespace StrikeZone
         private Vector3 _hkBaseMagRestPos;
         private Transform _akMagTransform;
         private Vector3 _akMagRestPos;
+        private Transform _augMagTransform;
+        private Vector3 _augMagRestPos;
         private Transform _smgMagTransform;
         private Vector3 _smgMagRestPos;
         private Transform _shotgunPumpTransform;
@@ -99,6 +101,7 @@ namespace StrikeZone
         private readonly List<GameObject> _smgParts = new List<GameObject>();
         private readonly List<GameObject> _awpParts = new List<GameObject>();
         private readonly List<GameObject> _shotgunParts = new List<GameObject>();
+        private readonly List<GameObject> _augParts = new List<GameObject>();
         private readonly List<GameObject> _deagleParts = new List<GameObject>();
         private readonly List<GameObject> _m1911Parts = new List<GameObject>();
         private Vector3 _rifleBaseScale = Vector3.one * 1.38f;
@@ -430,6 +433,8 @@ namespace StrikeZone
                     _akMagTransform.localPosition = _akMagRestPos + new Vector3(-0.02f * magDrop, -0.15f * magDrop, 0f);
                 else if (ActiveWeapon.id == "smg_mp" && _smgMagTransform != null)
                     _smgMagTransform.localPosition = _smgMagRestPos + new Vector3(0f, -0.15f * magDrop, 0f);
+                else if (ActiveWeapon.id == "aug_bullpup" && _augMagTransform != null)
+                    _augMagTransform.localPosition = _augMagRestPos + new Vector3(0f, -1.8f * magDrop, 0f);
 
                 // Bolt / charging handle snap at end of reload or recoil reciprocation
                 float chargePull = IsReloading && reloadProg > 0.76f
@@ -928,6 +933,23 @@ namespace StrikeZone
                 _shotgunParts.Add(MakePart(rifleRoot, $"Shotgun_Shell{s}", PrimitiveType.Cylinder, new Vector3(-0.012f + s * 0.016f, 0.018f, -0.021f), new Vector3(0.009f, 0.012f, 0.009f), Vector3.zero, Palette.DangerRed));
                 _shotgunParts.Add(MakePart(rifleRoot, $"Shotgun_ShellRim{s}", PrimitiveType.Cylinder, new Vector3(-0.012f + s * 0.016f, 0.007f, -0.021f), new Vector3(0.010f, 0.003f, 0.010f), Vector3.zero, Palette.WeaponGold));
             }
+
+            // 5. Steyr AUG A3 Bullpup (User-provided 3D FBX + Digital Camo)
+            GameObject augPrefab = Resources.Load<GameObject>("Weapons/AUG_FPS");
+            if (augPrefab != null)
+            {
+                GameObject augInst = Instantiate(augPrefab, rifleRoot, false);
+                augInst.name = "AUG_BodyRoot";
+                StripColliders(augInst);
+                augInst.SetActive(false);
+                _augParts.Add(augInst);
+                Transform mag = FindDeep(augInst.transform, "AUG_Magazine");
+                if (mag != null)
+                {
+                    _augMagTransform = mag;
+                    _augMagRestPos = mag.localPosition;
+                }
+            }
         }
 
         private void BuildPistolVariants(Transform pistolRoot)
@@ -955,6 +977,7 @@ namespace StrikeZone
                 foreach (var go in _smgParts) if (go != null) go.SetActive(weaponId == "smg_mp");
                 foreach (var go in _awpParts) if (go != null) go.SetActive(weaponId == "awp_sniper");
                 foreach (var go in _shotgunParts) if (go != null) go.SetActive(weaponId == "shotgun_m870");
+                foreach (var go in _augParts) if (go != null) go.SetActive(weaponId == "aug_bullpup");
 
                 Vector3 sc = _rifleBaseScale;
                 if (weaponId == "smg_mp") sc = new Vector3(_rifleBaseScale.x * 0.78f, _rifleBaseScale.y * 0.96f, _rifleBaseScale.z);
@@ -971,6 +994,7 @@ namespace StrikeZone
                         "ak_heavy" => new Vector3(0.028f, 0.055f, -0.0028f),
                         "smg_mp" => new Vector3(0.035f, 0.065f, -0.0028f),
                         "shotgun_m870" => new Vector3(-0.020f, 0.050f, -0.0028f),
+                        "aug_bullpup" => new Vector3(0.065f, 0.055f, -0.0028f),
                         _ => new Vector3(0.030f, 0.066f, -0.0028f) // HK416 Holo reticle exact center
                     };
                 }
@@ -983,6 +1007,7 @@ namespace StrikeZone
                         "awp_sniper" => new Vector3(0.49f, 0.024f, -0.0028f),
                         "shotgun_m870" => new Vector3(0.42f, 0.034f, -0.0028f),
                         "smg_mp" => new Vector3(0.39f, 0.024f, -0.0028f),
+                        "aug_bullpup" => new Vector3(0.34f, 0.028f, -0.0028f),
                         _ => new Vector3(0.32f, 0.024f, -0.0028f)
                     };
                 }
@@ -1002,6 +1027,11 @@ namespace StrikeZone
                     {
                         _rightGrips[0].localPosition = new Vector3(0.015f, -0.072f, 0.040f);
                         _leftGrips[0].localPosition = new Vector3(-0.012f, -0.066f, 0.285f);
+                    }
+                    else if (weaponId == "aug_bullpup")
+                    {
+                        _rightGrips[0].localPosition = new Vector3(0.015f, -0.068f, 0.095f);
+                        _leftGrips[0].localPosition = new Vector3(-0.008f, -0.074f, 0.235f);
                     }
                     else
                     {
@@ -1108,7 +1138,7 @@ namespace StrikeZone
         private static bool IsVariantPartName(string n)
         {
             return n.StartsWith("HK_") || n.StartsWith("AK_") || n.StartsWith("SMG_") ||
-                   n.StartsWith("AWP_") || n.StartsWith("Shotgun_") || n.StartsWith("Deagle_") || n.StartsWith("Pistol_");
+                   n.StartsWith("AWP_") || n.StartsWith("Shotgun_") || n.StartsWith("AUG_") || n.StartsWith("Deagle_") || n.StartsWith("Pistol_");
         }
 
         private static Transform FindDeep(Transform parent, string name)

@@ -91,8 +91,9 @@ namespace StrikeZone
             _cc = GetComponent<CharacterController>();
             if (_cc != null)
             {
-                _defaultCcRadius = Mathf.Clamp(_cc.radius, 0.28f, 0.42f);
-                _cc.skinWidth = Mathf.Min(_cc.skinWidth, 0.035f);
+                _defaultCcRadius = 0.24f;
+                _cc.radius = _defaultCcRadius;
+                _cc.skinWidth = Mathf.Min(_cc.skinWidth, 0.025f);
                 _cc.stepOffset = Mathf.Max(_cc.stepOffset, 0.42f);
                 _cc.slopeLimit = Mathf.Max(_cc.slopeLimit, 48f);
             }
@@ -375,7 +376,7 @@ namespace StrikeZone
                 eyeAnchor.localPosition = ep;
                 eyeAnchor.localRotation = Quaternion.Euler(_pitch, 0f, _strafeRoll);
 
-                float targetRadius = IsCrawling ? 0.22f : (IsCrouching ? Mathf.Min(0.30f, _defaultCcRadius) : _defaultCcRadius);
+                float targetRadius = IsCrawling ? 0.18f : (IsCrouching ? 0.22f : _defaultCcRadius);
                 float targetHeight = IsCrawling ? 0.58f : (IsCrouching ? 1.08f : 1.85f);
                 _cc.radius = Mathf.Lerp(_cc.radius, targetRadius, Time.deltaTime * 12f);
                 _cc.height = Mathf.Lerp(_cc.height, targetHeight, Time.deltaTime * 12f);

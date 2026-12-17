@@ -161,14 +161,15 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v27)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v28)
 
-- **تحديث `v27` — استبدال السيارات بموديل `Jeep Renegade 2016` الحقيقي (`Jeep_Renegade_2016.obj`):**
-  - **سيارات 3D واقعية (`Assets/Models/Vehicles/JeepRenegade2016/`, `TacticalStrongholdBuilder.cs`):** استيراد ملف `.obj` المرفوع من المستخدم (`Jeep_Renegade_2016.obj` + `car_jeep_ren.jpg`)، وحذف نماذج الـ FBX الكرتونية السابقة، ودمج **6 سيارات Jeep Renegade 2016** في خريطة `TacticalStronghold` بـ 5 ألوان تكتيكية (`JeepSwatNavy`, `JeepDesert`, `JeepOlive`, `JeepCharcoal`, `JeepWhite` مع `JeepUnderbody` لأقواس العجلات) مع ضبط التلامس مع الأرض (`maxGroundOffset = 0.000m`) وتحديث [Map_4.png](Assets/Resources/LobbyUI/Map_4.png) بنجاح.
-- **نتائج الفحص التلقائي والبصري (`VerifyJeepV27`, Win64 Standalone):** `PASS=1 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `ok=6/6`, `maxGroundOffset=0.000m`) مع فحص اللقطات القريبة لـ SWAT Blue وDesert Sand وPearl White مع المسدس `M1911` داخل اليد.
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=548023756`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=15 Size=1721884155`, حجم ملف الـ APK: `241,526,953` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v27`.
+- **تحديث `v28` — إزالة الجدار الخفي أمام السيارات/المجسمات + إضافة سلاح `Steyr AUG A3`:**
+  - **إصلاح تضخم مصادمات السيارات وتقليص نطاق تصادم اللاعب (`TacticalStrongholdBuilder.cs`, `PlayerFPSController.cs`):** نقل حساب حدود الـ `BoxCollider` للسيارات الدائرية لتُحسب قبل تدوير `yaw` (منع تمدد الـ AABB القطري الذي كان يبرز كجدار خفي بأكثر من `1.2m` أمام السيارات المائلة)، مع تقليص `_defaultCcRadius` في `PlayerFPSController` إلى `0.24f` (`0.22f` للانحناء و`0.18f` للزحف، و`skinWidth <= 0.025f`) ليتمكن اللاعب من الالتصاق الفعلي بالسيارات والدروع والجدران (`hullSize=(1.88, 1.15, 4.28)`, `estDoorGap=0.30m`).
+  - **إضافة بندقية `Steyr AUG A3` (`AUG.fbx` + `iR7Yqb.png`, `AugWeaponAssetBuilder.cs`, `WeaponData.cs`, `WeaponArsenal.cs`, `GameLoop.cs`, `TacticalHUD.cs`):** حذف المكعب التائه `Cube.014` وتعديل التوجيه (`-90° X`) ليتطابق مع محور السبطانة `+X`، وبناء `Assets/Resources/Weapons/AUG_FPS.prefab` مع خامة التمويه الرقمي `AUG_Camo.mat` والفولاذ `AUG_Steel.mat` وتحريك مخزن `AUG_Magazine` عند إعادة التعبئة، وتوسيع شريط الترسانة إلى 8 أسلحة شاملةً `STEYR AUG A3` (`$2,200`) في المتجر واللعب.
+- **نتائج الفحص التلقائي والبصري (`VerifyV28`, Win64 Standalone):** `PASS=7 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `hullSize=(1.88, 1.15, 4.28)`, `estDoorGap=0.30m`, واختبار `STEYR AUG A3` في المتجر وفي اللعب بالوضع العادي والتصويب)، مع تعديل سطر وصف عربي واحد في `TacticalHUD.cs` وإعادة البناء النهائي النظيف بعده.
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=558073244`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1736262150`, حجم ملف الـ APK: `245,929,641` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v28`.
 
 ---
 
@@ -180,6 +181,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v27 — تركيب سيارات Jeep Renegade 2016 الحقيقية بـ 5 ألوان تكتيكية في خريطة TacticalStronghold، مع مزايا v26/v25 لانفجار القنبلة النهائي ومسكة M1911 والزحف والحلفاء) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v28 — إزالة الجدار الخفي أمام السيارات وتقليص نطاق تصادم اللاعب لـ 0.24m، وإضافة بندقية Steyr AUG A3 المموهة من نموذج FBX كامل في المتجر واللعب، إضافة لأنظمة v25–v27) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

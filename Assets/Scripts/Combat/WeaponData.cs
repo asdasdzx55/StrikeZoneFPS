@@ -188,6 +188,35 @@ namespace StrikeZone
             eyeReliefZ = 0.42f
         };
 
+        public static WeaponConfig CreateAug() => new WeaponConfig
+        {
+            id = "aug_bullpup",
+            displayName = "STEYR AUG A3",
+            kind = WeaponKind.Rifle,
+            slotIndex = 0,
+            cost = 2200,
+            damage = 32,
+            headshotMultiplier = 3.0f,
+            fireInterval = 0.095f,
+            magSize = 30,
+            reserveMax = 120,
+            reloadDuration = 1.50f,
+            baseSpread = 0.0038f,
+            moveSpread = 0.015f,
+            recoilPitch = 0.72f,
+            recoilYaw = 0.25f,
+            range = 135f,
+            automatic = true,
+            moveSpeedMult = 0.97f,
+            audioPitch = 1.08f,
+            audioVolume = 1.0f,
+            zoomFov = 32f,
+            adsSpeed = 17f,
+            swayWeight = 0.85f,
+            sprintCant = 7.0f,
+            eyeReliefZ = 0.44f
+        };
+
         public static WeaponConfig CreateDesertEagle() => new WeaponConfig
         {
             id = "deagle_gold",
