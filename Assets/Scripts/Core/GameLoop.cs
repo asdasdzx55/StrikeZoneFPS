@@ -479,9 +479,10 @@ namespace StrikeZone
             if (State != GameState.Playing) return;
             if (NetworkSessionService.IsPureClient) return;
 
-            if (SelectedMode == GameModeType.BombDefusal && BombObjectiveController.Instance != null && BombObjectiveController.Instance.State == BombSiteState.Planted)
+            if (SelectedMode == GameModeType.BombDefusal && BombObjectiveController.Instance != null &&
+                (BombObjectiveController.Instance.State == BombSiteState.Planted || BombObjectiveController.Instance.IsDetonationSequencePlaying))
             {
-                // Keep match alive while C4 fuse is burning in center site
+                // Keep match alive while C4 fuse is burning or detonating in center site
                 return;
             }
 

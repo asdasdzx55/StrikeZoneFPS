@@ -538,8 +538,24 @@ namespace StrikeZone
 
             if (_timerText != null)
             {
-                int secs = Mathf.CeilToInt(GameLoop.Instance.MatchTimeRemaining);
-                _timerText.text = $"{secs / 60:00}:{secs % 60:00}";
+                BombObjectiveController bomb = GameLoop.Instance.SelectedMode == GameModeType.BombDefusal ? BombObjectiveController.Instance : null;
+                if (bomb != null && bomb.State == BombSiteState.Planted)
+                {
+                    int bSec = Mathf.Max(0, Mathf.CeilToInt(bomb.FuseRemaining));
+                    _timerText.text = $"C4  {bSec:00}s";
+                    _timerText.color = Mathf.PingPong(Time.unscaledTime * 4f, 1f) > 0.45f ? Palette.DangerRed : Palette.Accent;
+                }
+                else if (bomb != null && bomb.State == BombSiteState.Detonated)
+                {
+                    _timerText.text = "BOOM!";
+                    _timerText.color = Palette.DangerRed;
+                }
+                else
+                {
+                    int secs = Mathf.CeilToInt(GameLoop.Instance.MatchTimeRemaining);
+                    _timerText.text = $"{secs / 60:00}:{secs % 60:00}";
+                    _timerText.color = Palette.TextLight;
+                }
             }
 
             UpdateBossHealthBar();

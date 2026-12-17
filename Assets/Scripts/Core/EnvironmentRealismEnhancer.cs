@@ -102,7 +102,7 @@ namespace StrikeZone
 
             foreach (MeshRenderer mr in arenaGeo.GetComponentsInChildren<MeshRenderer>(true))
             {
-                if (mr == null) continue;
+                if (mr == null || IsInsideVehicleRoot(mr.transform)) continue;
                 string n = mr.gameObject.name;
                 Material mat = mr.sharedMaterial != null ? new Material(mr.sharedMaterial) : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
 
@@ -150,6 +150,17 @@ namespace StrikeZone
 
                 mr.sharedMaterial = mat;
             }
+        }
+
+        private static bool IsInsideVehicleRoot(Transform t)
+        {
+            while (t != null)
+            {
+                if (t.name.StartsWith("ArmoredSUV") || t.name.StartsWith("TacticalVehicle"))
+                    return true;
+                t = t.parent;
+            }
+            return false;
         }
 
         private static void UpgradeHangarsToQuonset(Transform root, EnvAnimator anim)

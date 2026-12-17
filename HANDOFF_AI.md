@@ -161,17 +161,16 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v25)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v26)
 
-- **تحديث `v25` — نظام عدد اللاعبين والمهمات الحركية (`BombDefusal` + `TacticalStronghold` + `3 Stances` + `Rally`):**
-  - **تحديد عدد اللاعبين والبوتات خارج القصة (`GameLoop.cs`, `TacticalHUD.cs`, `NetworkSessionService.cs`):** إضافة أزرار اختيار حجم الفريق (`1v1` إلى `5v5`) في القتال الفريقي وزرع القنبلة، واختيار عدد الحلفاء (`0..3` بوتات SWAT) وعدد الزومبي (`4..12`) في وضع الزومبي (أوفلاين وأونلاين)، مع توزيع تكتيكي مدروس في الممرات ومحيط الساحة.
-  - **طور القنبلة التفاعلي (`BombObjectiveController.cs`, `SoldierBot.cs`, `NetworkMatchSync.cs`):** منطقة زرع C4 مركزية (`[E]` أو زر لمس) تُمكّن فريق Hostile من الزرع (`3.0s` للاعب / `3.4s` للبوت، مؤقت تفجير `40s`) وفريق الشرطة (`SWAT`) من الفك (`3.5s` للاعب / `4.2s` للبوت)، مع قدرة بوتات الشرطة على التوجه للمنتصف وفك القنبلة فعلياً، وتوحيد أسماء البوتات (`ResolveTeamCallsign`) حسب فريقها.
-  - **زر النداء التكتيكي (`TriggerTeamRally` / `[Q]` / زر `HELP! ALLY`):** تنبيه فوري لكل الزملاء عبر الرادار والشبكة والصوت، وتحفيز البوتات الحليفة للتحرك فوراً لمساندة موقعك في الأوضاع غير القصصية شاملةً وضع الزومبي.
-  - **خريطة المعقل التكتيكي الجديدة (`TacticalStronghold.unity` / `TacticalStrongholdBuilder.cs`, `PlayerFPSController.cs`, `MobileTouchInput.cs`):** برجا قناصة قابلان للتسلق عبر منحدرات بزاوية `21.25°` إلى ارتفاع `4.2m`، و6 مركبات SUV مدرعة، و8 دروع باليستية ثقيلة، ونفقا زحف إلزامي (`1.02m`) ومخبآ انحناء (`1.48m`) مع نظام حركة ثلاثي الوضعيات (`Stand 1.85m / Crouch 1.08m / Crawl 0.58m`) وزر `[Z]` على الكمبيوتر ودورة الوضعية على الهاتف.
-- **نتائج الفحص التلقائي (`VerifyGameplayV25`, Win64 Standalone):** `PASS=22 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, شاملاً تسلق البرج `y=4.16`, منع الوقوف أمام نفق الزحف ونجاح العبور زحفاً `z=5.82`, منع الوقوف ودخول مخبأ الانحناء، تطابق فرق `3v3`, استجابة البوت للنداء، زرع القنبلة في `3.00s` وفكها فعلياً بواسطة بوت `SWAT-DELTA` في `6.33s`, وضبط حلفاء الزومبي `2` مقابل `6` زومبي).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=544068636`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1717175223`, حجم ملف الـ APK: `239,989,200` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v25`.
+- **تحديث `v26` — انفجار القنبلة لإنهاء الجولة + سيارات 3D عالية الجودة (`.fbx`) + تحسين مسكة المسدس العادي (`M1911`):**
+  - **انفجار القنبلة النهائي (`BombObjectiveController.cs`, `VfxPool.cs`, `GameLoop.cs`, `TacticalHUD.cs`):** تقليص مؤقت القنبلة إلى `25s` مع عرض عدّاد `C4 25s` و`BOOM!` على الشريط العلوي، وعند الوصول لصفر تنفجر القنبلة فعلياً بموجة صدمة ثلاثية الأبعاد وكتلة لهب وضوء انفجار وضرر محيطي (`15m`) مع مشهد حي مدته `2.3s` (`DetonationFinaleRoutine`) يظهر فيه الانفجار بوضوح قبل شاشة الفوز/الهزيمة (`VICTORY/DEFEAT`).
+  - **مجسمات سيارات 3D حقيقية (`Assets/Models/Vehicles/*.fbx`, `TacticalStrongholdBuilder.cs`, `EnvironmentRealismEnhancer.cs`):** استيراد 5 نماذج FBX مجانية CC0 (`police.fbx`, `suv.fbx`, `suv-luxury.fbx`, `truck.fbx`, `van.fbx` مع `colormap.png`) ودمج 6 مركبات في خريطة `TacticalStronghold` بمقاس موحّد ومحاذاة دقيقة على الأرض ومصادمات متعددة، مع حماية خامات السيارات أثناء تعزيز البيئة.
+  - **ضبط موضع المسدس العادي في اليد (`WeaponArsenal.cs`):** إنزال مجسم `Pistol_M1911_FPS` (`localPosition.y` من `-0.028f` إلى `-0.092f`) وضبط نقاط الإمساك `Pistol_RightGrip` (`y = -0.052f`) و`Pistol_LeftGrip` (`y = -0.066f`) وموازنة وضع التصويب `ComputeExactAdsOffset` لتجلس القبضة داخل اليدين بشكل طبيعي بدلاً من الطفو فوقها.
+- **نتائج الفحص التلقائي والبصري (`VerifyGameplayV26`, Win64 Standalone):** `PASS=8 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, شاملاً تحميل كل السيارات الست `6/6` والتحقق من `police/suv/truck` بصرياً، الجلوس الدقيق لـ `M1911` داخل اليدين في الوضع العادي والتصويب، وتفجير القنبلة حياً قبل انتهاء الجولة بانتصار فريق `Hostile`).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=544548860`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1716818463`, حجم ملف الـ APK: `239,653,993` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v26`.
 
 ---
 
@@ -183,6 +182,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v25 — نظام تحديد عدد اللاعبين/الحلفاء، طور زرع/فك القنبلة مع ذكاء بوتات الشرطة، زر النداء `[Q]`/اللمس، نظام الزحف الثلاثي، وخريطة `TacticalStronghold` + نشر GitHub Releases) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v26 — انفجار القنبلة التفاعلي عند انتهاء الوقت، سيارات 3D من نماذج FBX، وضبط المسدس العادي `M1911` داخل اليد، إضافة لأنظمة `v25` للمهمات والزحف والحلفاء) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

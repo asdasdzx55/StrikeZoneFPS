@@ -406,7 +406,7 @@ namespace StrikeZone
             if (ActiveSlot == 2 || ActiveWeapon == null)
                 return Vector3.zero;
             if (ActiveSlot == 1)
-                return new Vector3(-0.044f, -0.012f, -0.036f);
+                return new Vector3(-0.042f, 0.050f, -0.036f);
             // Tuck non-sniper primaries smoothly below/inward so center target area stays 100% open & bright!
             return new Vector3(-0.044f, -0.030f, -0.030f);
         }
@@ -736,7 +736,7 @@ namespace StrikeZone
             if (pistolPrefab != null)
             {
                 GameObject p = Instantiate(pistolPrefab, weaponMount);
-                p.transform.localPosition = new Vector3(0.052f, -0.028f, 0.255f);
+                p.transform.localPosition = new Vector3(0.050f, -0.092f, 0.242f);
                 p.transform.localRotation = _pistolHipRot;
                 p.transform.localScale = _pistolBaseScale * 1.12f;
                 StripColliders(p);
@@ -752,9 +752,9 @@ namespace StrikeZone
 
                 BuildPistolVariants(p.transform);
 
-                _rightGrips[1] = MakeSocket(weaponMount, "Pistol_RightGrip", new Vector3(0.048f, -0.072f, 0.195f), new Vector3(14f, -14f, -84f));
-                _leftGrips[1]  = MakeSocket(weaponMount, "Pistol_LeftGrip",  new Vector3(0.014f, -0.092f, 0.218f), new Vector3(-8f, 44f, 148f));
-                _magSockets[1] = MakeSocket(weaponMount, "Pistol_MagSocket", new Vector3(0.04f, -0.15f, 0.20f), new Vector3(0f, 35f, 140f));
+                _rightGrips[1] = MakeSocket(weaponMount, "Pistol_RightGrip", new Vector3(0.050f, -0.052f, 0.236f), new Vector3(16f, -14f, -84f));
+                _leftGrips[1]  = MakeSocket(weaponMount, "Pistol_LeftGrip",  new Vector3(0.032f, -0.066f, 0.250f), new Vector3(-6f, 44f, 148f));
+                _magSockets[1] = MakeSocket(weaponMount, "Pistol_MagSocket", new Vector3(0.046f, -0.145f, 0.236f), new Vector3(0f, 35f, 140f));
                 _sightAnchors[1] = MakeSocket(p.transform, "Pistol_SightAnchor", new Vector3(0f, 0.132f, 0.02f), Vector3.zero);
                 _muzzleAnchors[1] = MakeSocket(p.transform, "Pistol_MuzzleAnchor", new Vector3(0f, 0.096f, 0.22f), Vector3.zero);
                 _ejectAnchors[1] = casingPort != null ? casingPort : MakeSocket(p.transform, "Pistol_EjectAnchor", new Vector3(0.016f, 0.105f, 0.05f), Vector3.zero);

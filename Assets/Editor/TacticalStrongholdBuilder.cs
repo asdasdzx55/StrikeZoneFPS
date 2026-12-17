@@ -50,13 +50,18 @@ namespace StrikeZone
             RenderSettings.fogColor = new Color(0.58f, 0.66f, 0.76f);
             RenderSettings.fogDensity = 0.0024f;
 
-            Light sun = Object.FindFirstObjectByType<Light>();
+            Light sun = null;
+            foreach (Light l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (l.type == LightType.Directional) { sun = l; break; }
+            }
             if (sun != null)
             {
-                sun.color = new Color(1.0f, 0.95f, 0.86f);
-                sun.intensity = 1.55f;
+                sun.color = new Color(1.0f, 0.96f, 0.90f);
+                sun.intensity = 1.45f;
                 sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
             }
+            DynamicGI.UpdateEnvironment();
 
             GameObject oldGeo = GameObject.Find("ArenaGeometry");
             if (oldGeo != null) Object.DestroyImmediate(oldGeo);
@@ -95,13 +100,16 @@ namespace StrikeZone
             BuildSniperTower(arena.transform, "SniperTower_SW", new Vector3(-25f, 0f, -12f), -1f, concMat, armorMat, hazardMat, sandbagMat);
             BuildSniperTower(arena.transform, "SniperTower_NE", new Vector3(25f, 0f, 12f), 1f, concMat, armorMat, hazardMat, sandbagMat);
 
-            // 2. ARMORED TACTICAL VEHICLES / SUVs FOR COVER
-            CreateArmoredVehicle(arena.transform, "ArmoredSUV_MidW", new Vector3(-14.5f, 0f, 9.5f), 28f, carOliveMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicle(arena.transform, "ArmoredSUV_MidE", new Vector3(14.5f, 0f, -9.5f), -152f, carSandMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicle(arena.transform, "ArmoredSUV_South", new Vector3(-8.0f, 0f, -22.5f), -62f, carOliveMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicle(arena.transform, "ArmoredSUV_North", new Vector3(8.0f, 0f, 22.5f), 118f, carSandMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicle(arena.transform, "ArmoredSUV_FlankW", new Vector3(-34f, 0f, 12f), 12f, carSandMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicle(arena.transform, "ArmoredSUV_FlankE", new Vector3(34f, 0f, -12f), -168f, carOliveMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            // 2. HIGH-DETAIL 3D TACTICAL VEHICLES / POLICE & SUVs FOR COVER
+            Texture2D carTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Vehicles/Textures/colormap.png");
+            Material fbxCarMat = MakeTexturedMat("Assets/Materials/Stronghold/VehicleFbxMat.mat", carTex, 0.28f, 0.56f);
+
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_MidW", "Assets/Models/Vehicles/police.fbx", 4.80f, new Vector3(-14.5f, 0f, 9.5f), 28f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_MidE", "Assets/Models/Vehicles/suv.fbx", 4.70f, new Vector3(14.5f, 0f, -9.5f), -152f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_South", "Assets/Models/Vehicles/van.fbx", 5.05f, new Vector3(-8.0f, 0f, -22.5f), -62f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_North", "Assets/Models/Vehicles/truck.fbx", 5.15f, new Vector3(8.0f, 0f, 22.5f), 118f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_FlankW", "Assets/Models/Vehicles/suv-luxury.fbx", 4.80f, new Vector3(-34f, 0f, 12f), 12f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_FlankE", "Assets/Models/Vehicles/police.fbx", 4.80f, new Vector3(34f, 0f, -12f), -168f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
 
             // 3. MANDATORY PRONE CRAWL TUNNELS (0.88m vertical clearance — MUST crawl Z/C-cycle to enter!)
             CreateMandatoryCrawlTunnel(arena.transform, "CrawlTunnel_West", new Vector3(-11.5f, 0f, 0f), 0f, concMat, armorMat, hazardMat);
@@ -254,6 +262,130 @@ namespace StrikeZone
 
             // Ground level sandbag defense under tower
             SpawnLocalBlock(root.transform, "UnderSandbag", new Vector3(0f, 0.42f, -rampDirZ * 2.2f), new Vector3(3.6f, 0.84f, 0.7f), sandMat);
+        }
+
+        private static Material MakeTexturedMat(string path, Texture2D albedo, float met, float sm)
+        {
+            Material m = MakeMat(path, Color.white, met, sm);
+            if (albedo != null)
+            {
+                m.mainTexture = albedo;
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", albedo);
+            }
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        private static void CreateArmoredVehicleFbx(Transform parent, string name, string fbxPath, float targetLength, Vector3 pos, float yaw, Material fbxMat, Material tireMat, Material metalMat, Material glassMat, Material headMat, Material tailMat)
+        {
+            GameObject fbxAsset = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+            if (fbxAsset == null)
+            {
+                CreateArmoredVehicle(parent, name, pos, yaw, fbxMat, tireMat, metalMat, glassMat, headMat, tailMat);
+                return;
+            }
+
+            GameObject root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(fbxAsset);
+            inst.name = "VehicleMesh";
+            inst.transform.SetParent(root.transform, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+
+            foreach (Camera c in inst.GetComponentsInChildren<Camera>(true)) Object.DestroyImmediate(c.gameObject);
+            foreach (Light l in inst.GetComponentsInChildren<Light>(true)) Object.DestroyImmediate(l.gameObject);
+
+            Bounds? comb = null;
+            foreach (MeshRenderer mr in inst.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (mr == null) continue;
+                mr.gameObject.isStatic = true;
+                int matCount = Mathf.Max(1, mr.sharedMaterials.Length);
+                Material[] mats = new Material[matCount];
+                for (int i = 0; i < matCount; i++) mats[i] = fbxMat;
+                mr.sharedMaterials = mats;
+                comb = comb.HasValue ? MergeBounds(comb.Value, mr.bounds) : mr.bounds;
+            }
+
+            if (comb.HasValue)
+            {
+                Bounds b = comb.Value;
+                float rawMaxHoriz = Mathf.Max(0.2f, Mathf.Max(b.size.x, b.size.z));
+                float scale = targetLength / rawMaxHoriz;
+                inst.transform.localScale = Vector3.one * scale;
+
+                // Recompute scaled bounds in root-local coordinates to ground flush at Y = 0 and center X/Z
+                Bounds sb = new Bounds();
+                bool init = false;
+                foreach (MeshRenderer mr in inst.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (mr == null) continue;
+                    Bounds wb = mr.bounds;
+                    if (!init) { sb = wb; init = true; }
+                    else sb.Encapsulate(wb);
+                }
+                if (init)
+                {
+                    Vector3 centerInRoot = root.transform.InverseTransformPoint(sb.center);
+                    float minYInRoot = root.transform.InverseTransformPoint(new Vector3(sb.center.x, sb.min.y, sb.center.z)).y;
+                    inst.transform.localPosition += new Vector3(-centerInRoot.x, -minYInRoot, -centerInRoot.z);
+
+                    Vector3 localSize = new Vector3(
+                        Mathf.Max(1.6f, Vector3.Scale(sb.size, Vector3.one).x),
+                        Mathf.Max(1.2f, sb.size.y),
+                        Mathf.Max(2.2f, Vector3.Scale(sb.size, Vector3.one).z));
+                    // Local collider approximations in root space
+                    Bounds lb = ComputeLocalBounds(root.transform, inst.transform);
+                    BoxCollider lowerHull = root.AddComponent<BoxCollider>();
+                    lowerHull.center = new Vector3(lb.center.x, lb.size.y * 0.28f, lb.center.z);
+                    lowerHull.size = new Vector3(lb.size.x * 0.94f, lb.size.y * 0.56f, lb.size.z * 0.95f);
+
+                    BoxCollider upperCab = root.AddComponent<BoxCollider>();
+                    upperCab.center = new Vector3(lb.center.x, lb.size.y * 0.72f, lb.center.z - lb.size.z * 0.05f);
+                    upperCab.size = new Vector3(lb.size.x * 0.86f, lb.size.y * 0.42f, lb.size.z * 0.56f);
+                }
+            }
+        }
+
+        private static Bounds MergeBounds(Bounds a, Bounds b)
+        {
+            a.Encapsulate(b);
+            return a;
+        }
+
+        private static Bounds ComputeLocalBounds(Transform root, Transform child)
+        {
+            Bounds b = new Bounds(Vector3.zero, Vector3.zero);
+            bool init = false;
+            foreach (MeshRenderer mr in child.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (mr == null) continue;
+                Bounds wb = mr.bounds;
+                Vector3 c = root.InverseTransformPoint(wb.center);
+                Vector3 ext = wb.extents;
+                Vector3[] corners = {
+                    wb.center + new Vector3( ext.x,  ext.y,  ext.z),
+                    wb.center + new Vector3(-ext.x,  ext.y,  ext.z),
+                    wb.center + new Vector3( ext.x, -ext.y,  ext.z),
+                    wb.center + new Vector3(-ext.x, -ext.y,  ext.z),
+                    wb.center + new Vector3( ext.x,  ext.y, -ext.z),
+                    wb.center + new Vector3(-ext.x,  ext.y, -ext.z),
+                    wb.center + new Vector3( ext.x, -ext.y, -ext.z),
+                    wb.center + new Vector3(-ext.x, -ext.y, -ext.z)
+                };
+                for (int i = 0; i < corners.Length; i++)
+                {
+                    Vector3 lc = root.InverseTransformPoint(corners[i]);
+                    if (!init) { b = new Bounds(lc, Vector3.zero); init = true; }
+                    else b.Encapsulate(lc);
+                }
+            }
+            return b;
         }
 
         private static void CreateArmoredVehicle(Transform parent, string name, Vector3 pos, float yaw, Material bodyMat, Material tireMat, Material metalMat, Material glassMat, Material headMat, Material tailMat)

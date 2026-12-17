@@ -229,6 +229,86 @@ namespace StrikeZone
             }
         }
 
+        public void SpawnBombDetonationBlast(Vector3 center)
+        {
+            SpawnExplosion(center + Vector3.up * 0.6f);
+            for (int ring = 0; ring < 6; ring++)
+            {
+                float ang = ring * (Mathf.PI * 2f / 6f);
+                Vector3 off = new Vector3(Mathf.Cos(ang) * 2.2f, 0.9f + (ring % 2) * 0.8f, Mathf.Sin(ang) * 2.2f);
+                SpawnExplosion(center + off);
+            }
+            StartCoroutine(BombShockwaveRoutine(center + Vector3.up * 0.45f));
+        }
+
+        private System.Collections.IEnumerator BombShockwaveRoutine(Vector3 center)
+        {
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+
+            GameObject fireball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            fireball.name = "C4DetonationFireball";
+            Destroy(fireball.GetComponent<Collider>());
+            fireball.transform.position = center;
+            Material fireMat = new Material(unlit);
+            Color fireCol = new Color(1f, 0.52f, 0.12f, 0.95f);
+            fireMat.color = fireCol;
+            if (fireMat.HasProperty("_BaseColor")) fireMat.SetColor("_BaseColor", fireCol);
+            fireball.GetComponent<Renderer>().sharedMaterial = fireMat;
+
+            GameObject wave = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            wave.name = "C4ShockwaveRing";
+            Destroy(wave.GetComponent<Collider>());
+            wave.transform.position = new Vector3(center.x, center.y + 0.15f, center.z);
+            Material waveMat = new Material(unlit);
+            Color waveCol = new Color(1f, 0.78f, 0.30f, 0.75f);
+            waveMat.color = waveCol;
+            if (waveMat.HasProperty("_BaseColor")) waveMat.SetColor("_BaseColor", waveCol);
+            wave.GetComponent<Renderer>().sharedMaterial = waveMat;
+
+            GameObject flashObj = new GameObject("C4BlastFlash");
+            flashObj.transform.position = center + Vector3.up * 2.2f;
+            Light flash = flashObj.AddComponent<Light>();
+            flash.type = LightType.Point;
+            flash.color = new Color(1f, 0.65f, 0.25f);
+            flash.range = 38f;
+            flash.intensity = 16f;
+
+            float dur = 1.9f;
+            float t = 0f;
+            bool secondaryBurst = false;
+            while (t < dur)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.Clamp01(t / dur);
+                if (!secondaryBurst && t >= 0.32f)
+                {
+                    secondaryBurst = true;
+                    SpawnExplosion(center + new Vector3(0f, 2.4f, 0f));
+                }
+
+                float fbScale = k < 0.35f ? Mathf.Lerp(1.2f, 9.5f, k / 0.35f) : Mathf.Lerp(9.5f, 14.5f, (k - 0.35f) / 0.65f);
+                fireball.transform.localScale = Vector3.one * fbScale;
+                Color fc = Color.Lerp(new Color(1f, 0.68f, 0.18f, 0.95f), new Color(0.20f, 0.08f, 0.04f, 0f), k);
+                fireMat.color = fc;
+                if (fireMat.HasProperty("_BaseColor")) fireMat.SetColor("_BaseColor", fc);
+
+                float ringR = Mathf.Lerp(2.0f, 24.0f, Ease.OutCubic(k));
+                wave.transform.localScale = new Vector3(ringR, Mathf.Lerp(0.45f, 0.08f, k), ringR);
+                Color wc = Color.Lerp(new Color(1f, 0.80f, 0.35f, 0.72f), new Color(0.4f, 0.25f, 0.15f, 0f), k);
+                waveMat.color = wc;
+                if (waveMat.HasProperty("_BaseColor")) waveMat.SetColor("_BaseColor", wc);
+
+                flash.intensity = Mathf.Lerp(16f, 0f, k);
+                yield return null;
+            }
+
+            Destroy(fireball);
+            Destroy(wave);
+            Destroy(flashObj);
+            Destroy(fireMat);
+            Destroy(waveMat);
+        }
+
         public void SpawnCelebrationBurst(Vector3 center)
         {
             for (int i = 0; i < 3; i++)

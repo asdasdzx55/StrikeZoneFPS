@@ -26,8 +26,8 @@ namespace StrikeZone
         public const float PlayerPlantDuration = 3.0f;
         public const float PlayerDefuseDuration = 3.5f;
         public const float BotPlantDuration = 3.4f;
-        public const float BotDefuseDuration = 4.2f;
-        public const float FuseDuration = 40f;
+        public const float BotDefuseDuration = 4.6f;
+        public const float FuseDuration = 25f;
 
         public BombSiteState State { get; private set; } = BombSiteState.Idle;
         public Vector3 SitePosition { get; private set; } = Vector3.zero;
@@ -35,6 +35,7 @@ namespace StrikeZone
         public float ActionProgress { get; private set; } // 0..1
         public bool IsPlanting { get; private set; }
         public bool IsDefusing { get; private set; }
+        public bool IsDetonationSequencePlaying { get; private set; }
         public string ActiveOperatorLabel { get; private set; } = "";
         public string LocalPromptLabel { get; private set; } = "";
         public bool CanLocalPlayerInteract { get; private set; }
@@ -55,6 +56,7 @@ namespace StrikeZone
         private SoldierBot _activeChannelingBot;
         private bool _botDefusingThisFrame;
         private bool _botPlantingThisFrame;
+        private Coroutine _detonationCoroutine;
 
         public static BombObjectiveController EnsureInScene()
         {
@@ -80,11 +82,17 @@ namespace StrikeZone
 
         public void ResetForMatch()
         {
+            if (_detonationCoroutine != null)
+            {
+                StopCoroutine(_detonationCoroutine);
+                _detonationCoroutine = null;
+            }
             State = BombSiteState.Idle;
             FuseRemaining = FuseDuration;
             ActionProgress = 0f;
             IsPlanting = false;
             IsDefusing = false;
+            IsDetonationSequencePlaying = false;
             ActiveOperatorLabel = "";
             LocalPromptLabel = "";
             CanLocalPlayerInteract = false;
@@ -339,6 +347,8 @@ namespace StrikeZone
                 LocalPromptLabel = p.Team == TeamSide.Swat
                     ? $"RUSH CENTER ({d:F0}m) TO DEFUSE C4 — {FuseRemaining:F1}s!"
                     : $"GUARD PLANTED C4 ({d:F0}m) — {FuseRemaining:F1}s!";
+            else if (State == BombSiteState.Detonated)
+                LocalPromptLabel = "C4 DETONATED — EXPLOSION!";
             else
                 LocalPromptLabel = "";
         }
@@ -405,7 +415,7 @@ namespace StrikeZone
             if (_c4PackObj != null) _c4PackObj.SetActive(true);
             UpdateVisualColors();
             AudioManager.Instance?.PlayBombTick(SitePosition, true);
-            GameLoop.Instance?.NotifyPickup("BOMB HAS BEEN PLANTED! (40s TO DETONATION)", Palette.DangerRed);
+            GameLoop.Instance?.NotifyPickup($"BOMB HAS BEEN PLANTED! ({Mathf.RoundToInt(FuseDuration)}s TO DETONATION)", Palette.DangerRed);
             if (NetworkSessionService.IsHostOrServer && NetworkMatchSync.Instance != null)
                 NetworkMatchSync.Instance.NotifyBombEventOnServer(1);
         }
@@ -474,25 +484,77 @@ namespace StrikeZone
 
         private void CompleteDetonation()
         {
+            if (State == BombSiteState.Detonated) return;
             State = BombSiteState.Detonated;
             FuseRemaining = 0f;
             IsDefusing = false;
+            IsPlanting = false;
+            IsDetonationSequencePlaying = true;
+            ActionProgress = 1f;
+            ActiveOperatorLabel = "";
             if (_c4PackObj != null) _c4PackObj.SetActive(false);
             UpdateVisualColors();
 
             TriggerDetonationFeedback();
-            GameLoop.Instance?.NotifyPickup("C4 DETONATED! HOSTILE VICTORY!", Palette.DangerRed);
-            if (NetworkSessionService.IsHostOrServer && NetworkMatchSync.Instance != null)
-                NetworkMatchSync.Instance.EndMatchOnServer(1);
-            GameLoop.Instance?.EndMatch(GameLoop.Instance.PlayerTeam == TeamSide.Hostile);
+            ApplyBlastDamageToSiteArea();
+            GameLoop.Instance?.NotifyPickup("C4 DETONATED! KABOOM — HOSTILE VICTORY!", Palette.DangerRed);
+
+            if (_detonationCoroutine != null) StopCoroutine(_detonationCoroutine);
+            _detonationCoroutine = StartCoroutine(DetonationFinaleRoutine());
+        }
+
+        private System.Collections.IEnumerator DetonationFinaleRoutine()
+        {
+            yield return new WaitForSeconds(0.28f);
+            AudioManager.Instance?.PlayExplosion(SitePosition + Vector3.up * 2f);
+            yield return new WaitForSeconds(2.05f);
+            IsDetonationSequencePlaying = false;
+            _detonationCoroutine = null;
+            if (GameLoop.Instance != null && GameLoop.Instance.State == GameState.Playing)
+            {
+                if (NetworkSessionService.IsHostOrServer && NetworkMatchSync.Instance != null)
+                    NetworkMatchSync.Instance.EndMatchOnServer(1);
+                GameLoop.Instance.EndMatch(GameLoop.Instance.PlayerTeam == TeamSide.Hostile);
+            }
+        }
+
+        private void ApplyBlastDamageToSiteArea()
+        {
+            const float blastRadius = 15.0f;
+            Vector3 blastCenter = SitePosition + Vector3.up * 0.5f;
+
+            PlayerFPSController p = GameLoop.Instance?.Player;
+            if (p != null && !p.IsDead)
+            {
+                float d = Vector3.Distance(p.transform.position, blastCenter);
+                if (d <= blastRadius)
+                {
+                    int dmg = Mathf.RoundToInt(Mathf.Lerp(175f, 45f, d / blastRadius));
+                    p.TakeDamage(dmg, false, "C4 EXPLOSION", TeamSide.Hostile, p.transform.position + Vector3.up, blastCenter);
+                }
+            }
+
+            var bots = SoldierBot.ActiveBots;
+            for (int i = 0; i < bots.Count; i++)
+            {
+                SoldierBot b = bots[i];
+                if (b == null || b.IsDead || b.HoldInStandby || !b.gameObject.activeInHierarchy) continue;
+                float d = Vector3.Distance(b.transform.position, blastCenter);
+                if (d <= blastRadius)
+                {
+                    int dmg = Mathf.RoundToInt(Mathf.Lerp(220f, 55f, d / blastRadius));
+                    Vector3 pushDir = (b.transform.position - blastCenter).normalized;
+                    b.TakeDamage(dmg, false, "C4 EXPLOSION", TeamSide.Hostile, b.transform.position + Vector3.up, Vector3.up, pushDir, false);
+                }
+            }
         }
 
         private void TriggerDetonationFeedback()
         {
-            VfxPool.Instance?.SpawnExplosion(SitePosition + Vector3.up * 0.6f);
-            VfxPool.Instance?.SpawnExplosion(SitePosition + new Vector3(1.2f, 0.8f, -1.0f));
+            if (VfxPool.Instance != null)
+                VfxPool.Instance.SpawnBombDetonationBlast(SitePosition);
             AudioManager.Instance?.PlayExplosion(SitePosition);
-            GameLoop.Instance?.Player?.ApplyExplosionShake(0.85f);
+            GameLoop.Instance?.Player?.ApplyExplosionShake(1.0f);
         }
 
         private void TickPlantedAudioVisuals()
