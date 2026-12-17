@@ -48,8 +48,9 @@ namespace StrikeZone
             bool isLab = sName == "SecretLabCore";
             bool isStory = sName == "StoryCampaign";
             bool isStronghold = sName == "TacticalStronghold";
+            bool isHouse = sName == "TacticalHouse";
 
-            ApplyPbrSurfaceTextures(isMega, isDesert, isLab, isStory || isStronghold);
+            ApplyPbrSurfaceTextures(isMega, isDesert, isLab, isStory || isStronghold || isHouse);
 
             if (isMega)
             {
@@ -87,6 +88,12 @@ namespace StrikeZone
                     new Vector3(25f, 7.1f, 12f)
                 });
                 ScatterOuterRocksAndSandbags(root.transform, 46f, 18);
+            }
+            else if (isHouse)
+            {
+                BuildHorizonMountains(root.transform, 72f, 138f, 225f, 34f, new Color(0.46f, 0.50f, 0.42f));
+                BuildDriftingCloudLayer(root.transform, anim, 64f);
+                ScatterOuterRocksAndSandbags(root.transform, 42f, 14);
             }
             else if (!isLab && !isStory) // ArenaDepot
             {
@@ -156,7 +163,7 @@ namespace StrikeZone
         {
             while (t != null)
             {
-                if (t.name.StartsWith("ArmoredSUV") || t.name.StartsWith("TacticalVehicle"))
+                if (t.name.StartsWith("ArmoredSUV") || t.name.StartsWith("TacticalVehicle") || t.name.StartsWith("VillaHouse"))
                     return true;
                 t = t.parent;
             }

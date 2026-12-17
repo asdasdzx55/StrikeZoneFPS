@@ -90,7 +90,8 @@ namespace StrikeZone
             "بؤرة الصحراء المفتوحة",
             "القاعدة العسكرية الكبرى (220×220)",
             "قلب المعمل السري (أوميجا)",
-            "المعقل التكتيكي (أبراج وسيارات وزحف)"
+            "المعقل التكتيكي (أبراج وسيارات وزحف)",
+            "الفيلا التكتيكية (مبنى متعدد الغرف)"
         };
 
         private static readonly string[] ArenaDescsAr =
@@ -99,7 +100,8 @@ namespace StrikeZone
             "وادي صحراوي شاسع مثالي للقنص والتفاف الفرق.",
             "مطار عسكري ضخم بأبراج مراقبة وهناجر وممرات متعددة.",
             "مختبر أوميجا السري تحت الأرض بأنابيب الاحتواء ومنصة الترياق.",
-            "ساحة تكتيكية متكاملة فيها أبراج قنص عالية، سيارات للاحتماء، دروع ثقيلة، وأنفاق زحف ومنخفضات تحميك — مثالية لوضع زرع وفك القنبلة!"
+            "ساحة تكتيكية متكاملة فيها أبراج قنص عالية، سيارات للاحتماء، دروع ثقيلة، وأنفاق زحف ومنخفضات تحميك — مثالية لوضع زرع وفك القنبلة!",
+            "مبنى سكني من طابقين بعدة غرف مفتوحة، صالة ومطبخ وغرف علوية وشرفة قنص وساحة خارجية بالسيارات — فريق بالداخل وفريق بالخارج وأعداء يحتمون!"
         };
 
         private Sprite _whiteSprite;
@@ -132,7 +134,7 @@ namespace StrikeZone
         private UnityEngine.UI.Button _onlineModeTdmBtn;
         private UnityEngine.UI.Button _onlineModeBombBtn;
         private UnityEngine.UI.Button _onlineModeZomBtn;
-        private readonly UnityEngine.UI.Button[] _onlineMapBtns = new UnityEngine.UI.Button[5];
+        private readonly UnityEngine.UI.Button[] _onlineMapBtns = new UnityEngine.UI.Button[6];
         private readonly UnityEngine.UI.Button[] _onlineMaxBtns = new UnityEngine.UI.Button[3];
         private UnityEngine.UI.Button _onlineBotZeroBtn;
         private UnityEngine.UI.Button _onlineBotTenBtn;
@@ -1760,12 +1762,12 @@ namespace StrikeZone
             SetTabFontSize(_onlineModeBombBtn, 14);
             SetTabFontSize(_onlineModeZomBtn, 14);
 
-            string[] mapShort = { "HANGAR", "DESERT", "MEGA", "SECRET LAB", "STRONGHOLD" };
-            for (int i = 0; i < 5; i++)
+            string[] mapShort = { "HANGAR", "DESERT", "MEGA", "SECRET LAB", "STRONGHOLD", "VILLA" };
+            for (int i = 0; i < 6; i++)
             {
                 int idx = i;
-                _onlineMapBtns[i] = CreateButton(leftCard.rectTransform, $"OnMapBtn_{i}", mapShort[i], new Vector2(-280f + i * 140f, 180f), new Vector2(132f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMapIdx = idx; RefreshOnlineRoomVisuals(); });
-                SetTabFontSize(_onlineMapBtns[i], 12);
+                _onlineMapBtns[i] = CreateButton(leftCard.rectTransform, $"OnMapBtn_{i}", mapShort[i], new Vector2(-300f + i * 120f, 180f), new Vector2(112f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMapIdx = idx; RefreshOnlineRoomVisuals(); });
+                SetTabFontSize(_onlineMapBtns[i], 11);
             }
 
             int[] maxOpts = { 2, 4, 6 };
@@ -2430,7 +2432,7 @@ namespace StrikeZone
                     Destroy(_mapStripRoot.GetChild(i).gameObject);
                 _mapStripBtns.Clear();
 
-                float w = storyMode ? 132f : 264f;
+                float w = storyMode ? 132f : 218f;
                 float gap = 12f;
                 float totalW = count * w + (count - 1) * gap;
                 float startX = -totalW * 0.5f + w * 0.5f;
@@ -2491,6 +2493,7 @@ namespace StrikeZone
                 "MegaOutpost" => "LobbyUI/Map_2",
                 "SecretLabCore" => "LobbyUI/Map_3",
                 "TacticalStronghold" => "LobbyUI/Map_4",
+                "TacticalHouse" => "LobbyUI/Map_5",
                 _ => "LobbyUI/Map_Story"
             };
         }

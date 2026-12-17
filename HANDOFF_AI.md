@@ -161,15 +161,15 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v28)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v29)
 
-- **تحديث `v28` — إزالة الجدار الخفي أمام السيارات/المجسمات + إضافة سلاح `Steyr AUG A3`:**
-  - **إصلاح تضخم مصادمات السيارات وتقليص نطاق تصادم اللاعب (`TacticalStrongholdBuilder.cs`, `PlayerFPSController.cs`):** نقل حساب حدود الـ `BoxCollider` للسيارات الدائرية لتُحسب قبل تدوير `yaw` (منع تمدد الـ AABB القطري الذي كان يبرز كجدار خفي بأكثر من `1.2m` أمام السيارات المائلة)، مع تقليص `_defaultCcRadius` في `PlayerFPSController` إلى `0.24f` (`0.22f` للانحناء و`0.18f` للزحف، و`skinWidth <= 0.025f`) ليتمكن اللاعب من الالتصاق الفعلي بالسيارات والدروع والجدران (`hullSize=(1.88, 1.15, 4.28)`, `estDoorGap=0.30m`).
-  - **إضافة بندقية `Steyr AUG A3` (`AUG.fbx` + `iR7Yqb.png`, `AugWeaponAssetBuilder.cs`, `WeaponData.cs`, `WeaponArsenal.cs`, `GameLoop.cs`, `TacticalHUD.cs`):** حذف المكعب التائه `Cube.014` وتعديل التوجيه (`-90° X`) ليتطابق مع محور السبطانة `+X`، وبناء `Assets/Resources/Weapons/AUG_FPS.prefab` مع خامة التمويه الرقمي `AUG_Camo.mat` والفولاذ `AUG_Steel.mat` وتحريك مخزن `AUG_Magazine` عند إعادة التعبئة، وتوسيع شريط الترسانة إلى 8 أسلحة شاملةً `STEYR AUG A3` (`$2,200`) في المتجر واللعب.
-- **نتائج الفحص التلقائي والبصري (`VerifyV28`, Win64 Standalone):** `PASS=7 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `hullSize=(1.88, 1.15, 4.28)`, `estDoorGap=0.30m`, واختبار `STEYR AUG A3` في المتجر وفي اللعب بالوضع العادي والتصويب)، مع تعديل سطر وصف عربي واحد في `TacticalHUD.cs` وإعادة البناء النهائي النظيف بعده.
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=558073244`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1736262150`, حجم ملف الـ APK: `245,929,641` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v28`.
+- **تحديث `v29` — خريطة الفيلا التكتيكية متعددة الغرف (`TacticalHouse`) + ذكاء اصطناعي يتفاعل بالاحتماء والانحناء (`SoldierBot.cs`):**
+  - **بناء فيلا من طابقين قابلة للدخول بالكامل (`TacticalHouseBuilder.cs`, `GameLoop.cs`, `TacticalHUD.cs`, `BatchApkBuilder.cs`, `EnvironmentRealismEnhancer.cs`):** إضافة الخريطة السادسة `TacticalHouse` (`VILLA` في الأونلاين / `الفيلا التكتيكية (مبنى متعدد الغرف)` في اللوبي، مع صورة `Assets/Resources/LobbyUI/Map_5.png` وإدراجها في `BuildSettings` و`BatchApkBuilder`). تضم الفيلا طابقاً أرضياً بـ 5 غرف مترابطة (`Living Room`, `Foyer`, `Kitchen`, `Hallway/Stairwell`, `Security Office` + شرفة أمامية وأبواب ونوافذ مفتوحة للتغطية والقتال)، وسلّماً داخلياً بعرض `2.6m` وميل `23.7°` يربط بالطابق الثاني (`Master Suite`, `2F Corridor`, `2F Study`) وشرفة قنص أمامية تطل على الفناء الخارجي المزود بـ 3 سيارات `Jeep Renegade 2016` بمصادمات دقيقة وحاويات ومصدات، مع إضاءة داخلية دافئة وتقسيم الاشتباك بين فريق داخلي (`SWAT` داخل غرف الطابقين والشرفة) وفريق مهاجم خارجي (`Hostile` في الفناء)، وشبكة `NavMeshSurface` موحدة تربط الساحة بالغرف الداخلية والطابق الثاني بالكامل.
+  - **ترقية تفاعل البوتات عند إطلاق النار (`SoldierBot.cs`):** عند تعرض البوت لإطلاق نار أو إصابة (`TakeDamage` / تحت النيران)، يبحث عن أقرب ساتر حقيقي يحجب خط الرؤية (`Physics.Linecast` + `NavMesh.CalculatePath`) عبر `TrySeekCoverFrom` و`HandleTacticalCoverBehavior`، ويركض للاحتماء ثم ينحني خلف الساتر (`UpdateCoverVisualCrouch`) ويطل مجدداً لإطلاق النار (`IsTakingCover` / `IsCrouchingInCover`).
+- **نتائج الفحص التلقائي والبصري (`VerifyHouseV29`, Win64 Standalone):** `PASS=8 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, التحقق من ظهور الخريطة السادسة في اللوبي والأونلاين، توزيع الفرق `playerIn=True swatIn=3 hostileOut=4`، اتصال الـ NavMesh بين الفناء وشرفة الطابق الثاني `PathComplete`، صعود السلم للطابق الثاني `y=3.46`، وتفاعل البوت بالاحتماء والانحناء `AI_REACTED_SEEK_COVER_ON_FIRE` و`AI_CROUCHED_BEHIND_COVER` مع مراجعة اللقطات البصرية السبع).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=559572312`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1738571225`, حجم ملف الـ APK: `246,494,041` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v29`.
 
 ---
 
@@ -181,6 +181,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v28 — إزالة الجدار الخفي أمام السيارات وتقليص نطاق تصادم اللاعب لـ 0.24m، وإضافة بندقية Steyr AUG A3 المموهة من نموذج FBX كامل في المتجر واللعب، إضافة لأنظمة v25–v27) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v29 — خريطة الفيلا التكتيكية متعددة الغرف TacticalHouse ذات الطابقين والقتال بين داخل المبنى وخارجه وذكاء اصطناعي يحتمي وينحني خلف السواتر عند إطلاق النار، إضافة لأنظمة v25–v28) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

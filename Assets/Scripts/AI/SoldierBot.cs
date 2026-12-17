@@ -88,6 +88,18 @@ namespace StrikeZone
         private float _nextZombieGroanTime;
         private Vector3 _rallyDestination;
         private float _rallyUntil;
+        private float _takingCoverUntil;
+        private float _coverEvaluateCd;
+        private float _underFireUntil;
+        private Vector3 _coverSpot;
+        private Vector3 _lastThreatPos;
+        private float _visualCrouchBlend;
+        private float _origVisualY;
+        private bool _hasOrigVisualY;
+        private UnityEngine.AI.NavMeshPath _coverPath;
+
+        public bool IsTakingCover => Time.time < _takingCoverUntil;
+        public bool IsCrouchingInCover => IsTakingCover && Vector3.Distance(transform.position, _coverSpot) < 1.85f;
         private static readonly int AttackParam = Animator.StringToHash("Attack");
         private static readonly int DeadParam = Animator.StringToHash("Dead");
         private readonly Dictionary<Renderer, Material[]> _origMats = new Dictionary<Renderer, Material[]>();
@@ -196,6 +208,9 @@ namespace StrikeZone
         {
             team = assignedTeam;
             _rallyUntil = 0f;
+            _takingCoverUntil = 0f;
+            _underFireUntil = 0f;
+            _visualCrouchBlend = 0f;
             _isZombie = zombie;
             _isBossZombie = zombie && (isBoss || isHorrorTitan);
             _isHorrorTitan = zombie && isHorrorTitan;
@@ -593,13 +608,24 @@ namespace StrikeZone
 
             if (HandleBombAndRallyMovement())
             {
+                UpdateCoverVisualCrouch(false);
                 if (_animator != null && _animator.enabled && _agent.isOnNavMesh)
                     _animator.SetFloat(SpeedParam, _agent.velocity.magnitude, 0.12f, Time.deltaTime);
                 return;
             }
 
+            if (!_isZombie && HandleTacticalCoverBehavior())
+            {
+                if (_animator != null && _animator.enabled && _agent.isOnNavMesh)
+                    _animator.SetFloat(SpeedParam, _agent.velocity.magnitude, 0.12f, Time.deltaTime);
+                return;
+            }
+            UpdateCoverVisualCrouch(false);
+
             if (_currentTarget != null)
             {
+                if (!_isZombie && Time.time < _underFireUntil && Time.time >= _coverEvaluateCd && Health < maxHealth * 0.85f)
+                    TrySeekCoverFrom(_currentTarget.position, false);
                 Vector3 toTarget = _currentTarget.position - transform.position;
                 float dist = toTarget.magnitude;
                 Vector3 flatDir = new Vector3(toTarget.x, 0f, toTarget.z);
@@ -729,6 +755,127 @@ namespace StrikeZone
                     }
                     return true;
                 }
+            }
+            return false;
+        }
+
+        private void UpdateCoverVisualCrouch(bool crouched)
+        {
+            _visualCrouchBlend = Mathf.MoveTowards(_visualCrouchBlend, crouched ? 1f : 0f, Time.deltaTime * 5.5f);
+            if (visualRoot == null || _isZombie) return;
+            if (!_hasOrigVisualY)
+            {
+                _origVisualY = visualRoot.transform.localPosition.y;
+                _hasOrigVisualY = true;
+            }
+            Vector3 lp = visualRoot.transform.localPosition;
+            lp.y = _origVisualY - 0.36f * _visualCrouchBlend;
+            visualRoot.transform.localPosition = lp;
+        }
+
+        private bool HandleTacticalCoverBehavior()
+        {
+            if (Time.time >= _takingCoverUntil || _agent == null || !_agent.isOnNavMesh)
+                return false;
+
+            float dCover = Vector3.Distance(transform.position, _coverSpot);
+            float coverTimeLeft = _takingCoverUntil - Time.time;
+            bool arrived = dCover <= 1.25f;
+
+            if (!arrived)
+            {
+                UpdateCoverVisualCrouch(false);
+                _agent.speed = _baseSpeed * 1.18f;
+                _agent.SetDestination(_coverSpot);
+                // Return suppressive fire while bounding into cover if enemy is close
+                if (_currentTarget != null && Vector3.Distance(transform.position, _currentTarget.position) < 12f
+                    && Time.time >= _nextFireTime && Time.time >= _reactionWaitUntil)
+                {
+                    Vector3 flat = _currentTarget.position - transform.position;
+                    flat.y = 0f;
+                    if (flat.sqrMagnitude > 0.01f)
+                        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(flat), Time.deltaTime * 8f);
+                    FireBurst(_currentTarget);
+                }
+                return true;
+            }
+
+            // At cover: crouch down briefly, then peek out in final 0.65s or counter-fire if flanked close
+            bool closeFlank = _currentTarget != null && Vector3.Distance(transform.position, _currentTarget.position) < 7.5f;
+            bool peekWindow = coverTimeLeft < 0.65f || closeFlank;
+            UpdateCoverVisualCrouch(!peekWindow);
+            if (_agent.hasPath) _agent.ResetPath();
+
+            Vector3 facePoint = _currentTarget != null ? _currentTarget.position : _lastThreatPos;
+            Vector3 lookFlat = facePoint - transform.position;
+            lookFlat.y = 0f;
+            if (lookFlat.sqrMagnitude > 0.05f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(lookFlat), Time.deltaTime * 9f);
+
+            if (peekWindow && _currentTarget != null && Time.time >= _nextFireTime && Time.time >= _reactionWaitUntil)
+                FireBurst(_currentTarget);
+
+            return true;
+        }
+
+        public bool TrySeekCoverFrom(Vector3 threatPos, bool forceImmediate)
+        {
+            if (_isZombie || IsDead || HoldInStandby || _agent == null || !_agent.isOnNavMesh)
+                return false;
+            if (!forceImmediate && Time.time < _coverEvaluateCd)
+                return false;
+
+            _coverEvaluateCd = Time.time + 2.0f;
+            _lastThreatPos = threatPos;
+            Vector3 away = transform.position - threatPos;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.04f) away = -transform.forward;
+            away.Normalize();
+
+            if (_coverPath == null) _coverPath = new NavMeshPath();
+            int mask = sightMask & ~(1 << 2);
+            Vector3 bestSpot = Vector3.zero;
+            float bestScore = float.MinValue;
+            Vector3 threatEye = threatPos + Vector3.up * 1.25f;
+
+            for (int i = 0; i < 10; i++)
+            {
+                float angleDeg = (i % 2 == 0 ? 1f : -1f) * (25f + (i / 2) * 32f);
+                float radius = (i < 6) ? 5.0f : 8.5f;
+                Vector3 dir = Quaternion.Euler(0f, angleDeg, 0f) * away;
+                Vector3 probe = transform.position + dir * radius;
+
+                if (!NavMesh.SamplePosition(probe, out NavMeshHit nh, 3.2f, NavMesh.AllAreas))
+                    continue;
+                if (Vector3.Distance(nh.position, transform.position) < 1.6f)
+                    continue;
+
+                // Must physically block line-of-sight to attacker (wall, doorframe, pillar, furniture, Jeep!)
+                Vector3 coverCrouchEye = nh.position + Vector3.up * 0.95f;
+                if (!Physics.Linecast(coverCrouchEye, threatEye, out RaycastHit hit, mask, QueryTriggerInteraction.Ignore))
+                    continue;
+                if (hit.collider.GetComponent<Hitbox>() != null || hit.transform.IsChildOf(transform))
+                    continue;
+
+                if (!NavMesh.CalculatePath(transform.position, nh.position, NavMesh.AllAreas, _coverPath)
+                    || _coverPath.status != NavMeshPathStatus.PathComplete)
+                    continue;
+
+                float dMove = Vector3.Distance(transform.position, nh.position);
+                float dThreat = Vector3.Distance(nh.position, threatPos);
+                float score = dThreat * 0.35f - dMove * 0.9f;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestSpot = nh.position;
+                }
+            }
+
+            if (bestScore > float.MinValue)
+            {
+                _coverSpot = bestSpot;
+                _takingCoverUntil = Time.time + UnityEngine.Random.Range(1.8f, 2.7f);
+                return true;
             }
             return false;
         }
@@ -978,6 +1125,14 @@ namespace StrikeZone
             {
                 Die(attackerName, attackerTeam, headshot, hitDirection, attackerIsPlayer, weaponOverride, killerClientId);
             }
+            else if (!_isZombie)
+            {
+                Vector3 threatPos = hitPoint - hitDirection * 12f;
+                if (attackerIsPlayer && GameLoop.Instance != null && GameLoop.Instance.Player != null)
+                    threatPos = GameLoop.Instance.Player.transform.position;
+                _underFireUntil = Time.time + 3.6f;
+                TrySeekCoverFrom(threatPos, Health < maxHealth * 0.78f);
+            }
             return true;
         }
 
@@ -1026,6 +1181,10 @@ namespace StrikeZone
             IsDead = false;
             _titanEnraged = false;
             _rallyUntil = 0f;
+            _takingCoverUntil = 0f;
+            _underFireUntil = 0f;
+            _visualCrouchBlend = 0f;
+            UpdateCoverVisualCrouch(false);
             if (_isZombie && GameLoop.Instance != null)
             {
                 int w = GameLoop.Instance.ZombieWave;

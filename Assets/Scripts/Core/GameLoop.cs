@@ -81,7 +81,7 @@ namespace StrikeZone
         private float _lastRallyCallTime = -10f;
         public bool CanTriggerRally => State == GameState.Playing && Player != null && !Player.IsDead && SelectedMode != GameModeType.StoryCampaign && Time.time - _lastRallyCallTime >= 3.5f;
 
-        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold" };
+        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "TacticalHouse" };
 
         public const int MaxRevivesPerMatch = 3;
         public const int PointsPerKill = 150;
