@@ -161,16 +161,14 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v26)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v27)
 
-- **تحديث `v26` — انفجار القنبلة لإنهاء الجولة + سيارات 3D عالية الجودة (`.fbx`) + تحسين مسكة المسدس العادي (`M1911`):**
-  - **انفجار القنبلة النهائي (`BombObjectiveController.cs`, `VfxPool.cs`, `GameLoop.cs`, `TacticalHUD.cs`):** تقليص مؤقت القنبلة إلى `25s` مع عرض عدّاد `C4 25s` و`BOOM!` على الشريط العلوي، وعند الوصول لصفر تنفجر القنبلة فعلياً بموجة صدمة ثلاثية الأبعاد وكتلة لهب وضوء انفجار وضرر محيطي (`15m`) مع مشهد حي مدته `2.3s` (`DetonationFinaleRoutine`) يظهر فيه الانفجار بوضوح قبل شاشة الفوز/الهزيمة (`VICTORY/DEFEAT`).
-  - **مجسمات سيارات 3D حقيقية (`Assets/Models/Vehicles/*.fbx`, `TacticalStrongholdBuilder.cs`, `EnvironmentRealismEnhancer.cs`):** استيراد 5 نماذج FBX مجانية CC0 (`police.fbx`, `suv.fbx`, `suv-luxury.fbx`, `truck.fbx`, `van.fbx` مع `colormap.png`) ودمج 6 مركبات في خريطة `TacticalStronghold` بمقاس موحّد ومحاذاة دقيقة على الأرض ومصادمات متعددة، مع حماية خامات السيارات أثناء تعزيز البيئة.
-  - **ضبط موضع المسدس العادي في اليد (`WeaponArsenal.cs`):** إنزال مجسم `Pistol_M1911_FPS` (`localPosition.y` من `-0.028f` إلى `-0.092f`) وضبط نقاط الإمساك `Pistol_RightGrip` (`y = -0.052f`) و`Pistol_LeftGrip` (`y = -0.066f`) وموازنة وضع التصويب `ComputeExactAdsOffset` لتجلس القبضة داخل اليدين بشكل طبيعي بدلاً من الطفو فوقها.
-- **نتائج الفحص التلقائي والبصري (`VerifyGameplayV26`, Win64 Standalone):** `PASS=8 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, شاملاً تحميل كل السيارات الست `6/6` والتحقق من `police/suv/truck` بصرياً، الجلوس الدقيق لـ `M1911` داخل اليدين في الوضع العادي والتصويب، وتفجير القنبلة حياً قبل انتهاء الجولة بانتصار فريق `Hostile`).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=544548860`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1716818463`, حجم ملف الـ APK: `239,653,993` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v26`.
+- **تحديث `v27` — استبدال السيارات بموديل `Jeep Renegade 2016` الحقيقي (`Jeep_Renegade_2016.obj`):**
+  - **سيارات 3D واقعية (`Assets/Models/Vehicles/JeepRenegade2016/`, `TacticalStrongholdBuilder.cs`):** استيراد ملف `.obj` المرفوع من المستخدم (`Jeep_Renegade_2016.obj` + `car_jeep_ren.jpg`)، وحذف نماذج الـ FBX الكرتونية السابقة، ودمج **6 سيارات Jeep Renegade 2016** في خريطة `TacticalStronghold` بـ 5 ألوان تكتيكية (`JeepSwatNavy`, `JeepDesert`, `JeepOlive`, `JeepCharcoal`, `JeepWhite` مع `JeepUnderbody` لأقواس العجلات) مع ضبط التلامس مع الأرض (`maxGroundOffset = 0.000m`) وتحديث [Map_4.png](Assets/Resources/LobbyUI/Map_4.png) بنجاح.
+- **نتائج الفحص التلقائي والبصري (`VerifyJeepV27`, Win64 Standalone):** `PASS=1 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `ok=6/6`, `maxGroundOffset=0.000m`) مع فحص اللقطات القريبة لـ SWAT Blue وDesert Sand وPearl White مع المسدس `M1911` داخل اليد.
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=548023756`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=15 Size=1721884155`, حجم ملف الـ APK: `241,526,953` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v27`.
 
 ---
 
@@ -182,6 +180,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v26 — انفجار القنبلة التفاعلي عند انتهاء الوقت، سيارات 3D من نماذج FBX، وضبط المسدس العادي `M1911` داخل اليد، إضافة لأنظمة `v25` للمهمات والزحف والحلفاء) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v27 — تركيب سيارات Jeep Renegade 2016 الحقيقية بـ 5 ألوان تكتيكية في خريطة TacticalStronghold، مع مزايا v26/v25 لانفجار القنبلة النهائي ومسكة M1911 والزحف والحلفاء) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

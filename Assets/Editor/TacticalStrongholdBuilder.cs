@@ -61,7 +61,6 @@ namespace StrikeZone
                 sun.intensity = 1.45f;
                 sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
             }
-            DynamicGI.UpdateEnvironment();
 
             GameObject oldGeo = GameObject.Find("ArenaGeometry");
             if (oldGeo != null) Object.DestroyImmediate(oldGeo);
@@ -100,16 +99,22 @@ namespace StrikeZone
             BuildSniperTower(arena.transform, "SniperTower_SW", new Vector3(-25f, 0f, -12f), -1f, concMat, armorMat, hazardMat, sandbagMat);
             BuildSniperTower(arena.transform, "SniperTower_NE", new Vector3(25f, 0f, 12f), 1f, concMat, armorMat, hazardMat, sandbagMat);
 
-            // 2. HIGH-DETAIL 3D TACTICAL VEHICLES / POLICE & SUVs FOR COVER
-            Texture2D carTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Vehicles/Textures/colormap.png");
-            Material fbxCarMat = MakeTexturedMat("Assets/Materials/Stronghold/VehicleFbxMat.mat", carTex, 0.28f, 0.56f);
+            // 2. HIGH-DETAIL 3D JEEP RENEGADE 2016 VEHICLES (USER-PROVIDED REALISTIC OBJ)
+            const string jeepObj = "Assets/Models/Vehicles/JeepRenegade2016/Jeep_Renegade_2016.obj";
+            Texture2D jeepTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Vehicles/JeepRenegade2016/Jeep_Renegade_2016/car_jeep_ren.jpg");
+            Material jeepUnderbody = MakeMat("Assets/Materials/Stronghold/JeepUnderbody.mat", new Color(0.13f, 0.14f, 0.16f), 0.12f, 0.22f);
+            Material jeepWhite = MakeTexturedMat("Assets/Materials/Stronghold/JeepWhite.mat", jeepTex, Color.white, 0.34f, 0.62f);
+            Material jeepSwat = MakeTexturedMat("Assets/Materials/Stronghold/JeepSwatNavy.mat", jeepTex, new Color(0.45f, 0.58f, 0.82f), 0.38f, 0.64f);
+            Material jeepOlive = MakeTexturedMat("Assets/Materials/Stronghold/JeepOlive.mat", jeepTex, new Color(0.60f, 0.68f, 0.50f), 0.30f, 0.54f);
+            Material jeepDesert = MakeTexturedMat("Assets/Materials/Stronghold/JeepDesert.mat", jeepTex, new Color(0.88f, 0.78f, 0.62f), 0.28f, 0.52f);
+            Material jeepCharcoal = MakeTexturedMat("Assets/Materials/Stronghold/JeepCharcoal.mat", jeepTex, new Color(0.42f, 0.45f, 0.48f), 0.42f, 0.66f);
 
-            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_MidW", "Assets/Models/Vehicles/police.fbx", 4.80f, new Vector3(-14.5f, 0f, 9.5f), 28f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_MidE", "Assets/Models/Vehicles/suv.fbx", 4.70f, new Vector3(14.5f, 0f, -9.5f), -152f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_South", "Assets/Models/Vehicles/van.fbx", 5.05f, new Vector3(-8.0f, 0f, -22.5f), -62f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_North", "Assets/Models/Vehicles/truck.fbx", 5.15f, new Vector3(8.0f, 0f, 22.5f), 118f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_FlankW", "Assets/Models/Vehicles/suv-luxury.fbx", 4.80f, new Vector3(-34f, 0f, 12f), 12f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
-            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_FlankE", "Assets/Models/Vehicles/police.fbx", 4.80f, new Vector3(34f, 0f, -12f), -168f, fbxCarMat, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_MidW", jeepObj, 4.65f, new Vector3(-14.5f, 0f, 9.5f), 28f, jeepSwat, jeepUnderbody, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_MidE", jeepObj, 4.65f, new Vector3(14.5f, 0f, -9.5f), -152f, jeepDesert, jeepUnderbody, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_South", jeepObj, 4.65f, new Vector3(-8.0f, 0f, -22.5f), -62f, jeepOlive, jeepUnderbody, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_North", jeepObj, 4.65f, new Vector3(8.0f, 0f, 22.5f), 118f, jeepCharcoal, jeepUnderbody, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_FlankW", jeepObj, 4.65f, new Vector3(-34f, 0f, 12f), 12f, jeepWhite, jeepUnderbody, tireMat, armorMat, glassMat, headlightMat, taillightMat);
+            CreateArmoredVehicleFbx(arena.transform, "ArmoredSUV_FlankE", jeepObj, 4.65f, new Vector3(34f, 0f, -12f), -168f, jeepOlive, jeepUnderbody, tireMat, armorMat, glassMat, headlightMat, taillightMat);
 
             // 3. MANDATORY PRONE CRAWL TUNNELS (0.88m vertical clearance — MUST crawl Z/C-cycle to enter!)
             CreateMandatoryCrawlTunnel(arena.transform, "CrawlTunnel_West", new Vector3(-11.5f, 0f, 0f), 0f, concMat, armorMat, hazardMat);
@@ -209,6 +214,7 @@ namespace StrikeZone
             }
 
             // Capture crisp Lobby Map_4.png preview thumbnail
+            AssetDatabase.SaveAssets();
             CaptureStrongholdThumbnail();
 
             EditorSceneManager.SaveScene(scene, outPath);
@@ -264,9 +270,9 @@ namespace StrikeZone
             SpawnLocalBlock(root.transform, "UnderSandbag", new Vector3(0f, 0.42f, -rampDirZ * 2.2f), new Vector3(3.6f, 0.84f, 0.7f), sandMat);
         }
 
-        private static Material MakeTexturedMat(string path, Texture2D albedo, float met, float sm)
+        private static Material MakeTexturedMat(string path, Texture2D albedo, Color tint, float met, float sm)
         {
-            Material m = MakeMat(path, Color.white, met, sm);
+            Material m = MakeMat(path, tint, met, sm);
             if (albedo != null)
             {
                 m.mainTexture = albedo;
@@ -276,7 +282,7 @@ namespace StrikeZone
             return m;
         }
 
-        private static void CreateArmoredVehicleFbx(Transform parent, string name, string fbxPath, float targetLength, Vector3 pos, float yaw, Material fbxMat, Material tireMat, Material metalMat, Material glassMat, Material headMat, Material tailMat)
+        private static void CreateArmoredVehicleFbx(Transform parent, string name, string fbxPath, float targetLength, Vector3 pos, float yaw, Material fbxMat, Material underbodyMat, Material tireMat, Material metalMat, Material glassMat, Material headMat, Material tailMat)
         {
             GameObject fbxAsset = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
             if (fbxAsset == null)
@@ -305,9 +311,14 @@ namespace StrikeZone
             {
                 if (mr == null) continue;
                 mr.gameObject.isStatic = true;
-                int matCount = Mathf.Max(1, mr.sharedMaterials.Length);
+                Material[] cur = mr.sharedMaterials;
+                int matCount = Mathf.Max(1, cur.Length);
                 Material[] mats = new Material[matCount];
-                for (int i = 0; i < matCount; i++) mats[i] = fbxMat;
+                for (int i = 0; i < matCount; i++)
+                {
+                    string slotName = i < cur.Length && cur[i] != null ? cur[i].name : "";
+                    mats[i] = slotName.Contains("FrontColor") && underbodyMat != null ? underbodyMat : fbxMat;
+                }
                 mr.sharedMaterials = mats;
                 comb = comb.HasValue ? MergeBounds(comb.Value, mr.bounds) : mr.bounds;
             }
@@ -506,8 +517,8 @@ namespace StrikeZone
             Camera cam = camObj.AddComponent<Camera>();
             cam.fieldOfView = 55f;
             cam.clearFlags = CameraClearFlags.Skybox;
-            cam.transform.position = new Vector3(-22f, 13f, -26f);
-            cam.transform.LookAt(new Vector3(4f, 1.2f, 2f));
+            cam.transform.position = new Vector3(-28f, 16f, -35f);
+            cam.transform.LookAt(new Vector3(0f, 1.5f, 2f));
 
             int w = 760, h = 360;
             RenderTexture rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
