@@ -81,7 +81,7 @@ namespace StrikeZone
         private float _lastRallyCallTime = -10f;
         public bool CanTriggerRally => State == GameState.Playing && Player != null && !Player.IsDead && SelectedMode != GameModeType.StoryCampaign && Time.time - _lastRallyCallTime >= 3.5f;
 
-        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "TacticalHouse" };
+        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "TacticalHouse", "IndustrialDistrict" };
 
         public const int MaxRevivesPerMatch = 3;
         public const int PointsPerKill = 150;
@@ -559,9 +559,9 @@ namespace StrikeZone
             }
 
             if (UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit nh, 10f, UnityEngine.AI.NavMesh.AllAreas))
-                spawnPos = new Vector3(nh.position.x, Mathf.Max(0.08f, nh.position.y + 0.05f), nh.position.z);
+                spawnPos = new Vector3(nh.position.x, nh.position.y + 0.06f, nh.position.z);
             else if (UnityEngine.AI.NavMesh.SamplePosition(primaryAnchor, out UnityEngine.AI.NavMeshHit fb, 10f, UnityEngine.AI.NavMesh.AllAreas))
-                spawnPos = new Vector3(fb.position.x, Mathf.Max(0.08f, fb.position.y + 0.05f), fb.position.z);
+                spawnPos = new Vector3(fb.position.x, fb.position.y + 0.06f, fb.position.z);
             else
                 spawnPos = new Vector3(candidate.x, Mathf.Max(0.08f, candidate.y), candidate.z);
         }

@@ -113,8 +113,8 @@ namespace StrikeZone
             else
                 probe = new Vector3(0f, 0.08f, 0f);
 
-            // Check downward ray so pedestal sits cleanly on solid floor
-            if (Physics.Raycast(probe + Vector3.up * 3f, Vector3.down, out RaycastHit rh, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+            // Short floor-snap ray from waist height so overhead bridges/pipes never pull the bomb site upward
+            if (Physics.Raycast(probe + Vector3.up * 0.65f, Vector3.down, out RaycastHit rh, 1.6f, ~(1 << 2), QueryTriggerInteraction.Ignore))
                 probe.y = rh.point.y + 0.04f;
 
             SitePosition = probe;

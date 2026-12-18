@@ -49,8 +49,10 @@ namespace StrikeZone
             bool isStory = sName == "StoryCampaign";
             bool isStronghold = sName == "TacticalStronghold";
             bool isHouse = sName == "TacticalHouse";
+            bool isIndustrial = sName == "IndustrialDistrict";
 
-            ApplyPbrSurfaceTextures(isMega, isDesert, isLab, isStory || isStronghold || isHouse);
+            if (!isIndustrial)
+                ApplyPbrSurfaceTextures(isMega, isDesert, isLab, isStory || isStronghold || isHouse);
 
             if (isMega)
             {
@@ -94,6 +96,10 @@ namespace StrikeZone
                 BuildHorizonMountains(root.transform, 72f, 138f, 225f, 34f, new Color(0.46f, 0.50f, 0.42f));
                 BuildDriftingCloudLayer(root.transform, anim, 64f);
                 ScatterOuterRocksAndSandbags(root.transform, 42f, 14);
+            }
+            else if (isIndustrial)
+            {
+                // IndustrialDistrict preserves its native coastal mountain skybox (Skybox_v5) and URP-converted textures cleanly
             }
             else if (!isLab && !isStory) // ArenaDepot
             {
@@ -163,7 +169,7 @@ namespace StrikeZone
         {
             while (t != null)
             {
-                if (t.name.StartsWith("ArmoredSUV") || t.name.StartsWith("TacticalVehicle") || t.name.StartsWith("VillaHouse"))
+                if (t.name.StartsWith("ArmoredSUV") || t.name.StartsWith("TacticalVehicle") || t.name.StartsWith("VillaHouse") || t.name.StartsWith("IndustrialWorld"))
                     return true;
                 t = t.parent;
             }

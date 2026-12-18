@@ -161,15 +161,18 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v29)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v30)
 
-- **تحديث `v29` — خريطة الفيلا التكتيكية متعددة الغرف (`TacticalHouse`) + ذكاء اصطناعي يتفاعل بالاحتماء والانحناء (`SoldierBot.cs`):**
-  - **بناء فيلا من طابقين قابلة للدخول بالكامل (`TacticalHouseBuilder.cs`, `GameLoop.cs`, `TacticalHUD.cs`, `BatchApkBuilder.cs`, `EnvironmentRealismEnhancer.cs`):** إضافة الخريطة السادسة `TacticalHouse` (`VILLA` في الأونلاين / `الفيلا التكتيكية (مبنى متعدد الغرف)` في اللوبي، مع صورة `Assets/Resources/LobbyUI/Map_5.png` وإدراجها في `BuildSettings` و`BatchApkBuilder`). تضم الفيلا طابقاً أرضياً بـ 5 غرف مترابطة (`Living Room`, `Foyer`, `Kitchen`, `Hallway/Stairwell`, `Security Office` + شرفة أمامية وأبواب ونوافذ مفتوحة للتغطية والقتال)، وسلّماً داخلياً بعرض `2.6m` وميل `23.7°` يربط بالطابق الثاني (`Master Suite`, `2F Corridor`, `2F Study`) وشرفة قنص أمامية تطل على الفناء الخارجي المزود بـ 3 سيارات `Jeep Renegade 2016` بمصادمات دقيقة وحاويات ومصدات، مع إضاءة داخلية دافئة وتقسيم الاشتباك بين فريق داخلي (`SWAT` داخل غرف الطابقين والشرفة) وفريق مهاجم خارجي (`Hostile` في الفناء)، وشبكة `NavMeshSurface` موحدة تربط الساحة بالغرف الداخلية والطابق الثاني بالكامل.
-  - **ترقية تفاعل البوتات عند إطلاق النار (`SoldierBot.cs`):** عند تعرض البوت لإطلاق نار أو إصابة (`TakeDamage` / تحت النيران)، يبحث عن أقرب ساتر حقيقي يحجب خط الرؤية (`Physics.Linecast` + `NavMesh.CalculatePath`) عبر `TrySeekCoverFrom` و`HandleTacticalCoverBehavior`، ويركض للاحتماء ثم ينحني خلف الساتر (`UpdateCoverVisualCrouch`) ويطل مجدداً لإطلاق النار (`IsTakingCover` / `IsCrouchingInCover`).
-- **نتائج الفحص التلقائي والبصري (`VerifyHouseV29`, Win64 Standalone):** `PASS=8 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, التحقق من ظهور الخريطة السادسة في اللوبي والأونلاين، توزيع الفرق `playerIn=True swatIn=3 hostileOut=4`، اتصال الـ NavMesh بين الفناء وشرفة الطابق الثاني `PathComplete`، صعود السلم للطابق الثاني `y=3.46`، وتفاعل البوت بالاحتماء والانحناء `AI_REACTED_SEEK_COVER_ON_FIRE` و`AI_CROUCHED_BEHIND_COVER` مع مراجعة اللقطات البصرية السبع).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=559572312`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1738571225`, حجم ملف الـ APK: `246,494,041` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v29`.
+- **تحديث `v30` — استيراد خريطة المجمع الصناعي الكاملة (`RPG_FPS_game_assets_industrial / Map_v2` -> `IndustrialDistrict`) وإصلاح الخامات الوردية للـ URP:**
+  - **استيراد الحزمة وتحويل جميع الخامات (`IndustrialMapImporter.cs`):** استيراد أصول حزمة `RPG/FPS Game Assets for PC/Mobile (Industrial Set v3.0)` بالكامل داخل `Assets/RPG_FPS_game_assets_industrial/`، وتحويل جميع الخامات الـ 43 (`38` خامة `Standard`، و`Lattice_v1` بخاصية `AlphaClip`، وخامتي الجسيمات لـ `URP/Particles/Unlit` مع إبقاء `Skybox_v5`/`Skybox_v9` كـ `Skybox/Cubemap`) إلى نظام **Universal Render Pipeline (`URP Lit`)** بدون أي خامات وردية (`PinkOrStdCount=0` عبر `863` مُظهر شبكي).
+  - **تجهيز الخريطة السابعة للعب (`IndustrialDistrict.unity`, `GameLoop.cs`, `TacticalHUD.cs`, `BatchApkBuilder.cs`, `EnvironmentRealismEnhancer.cs`, `BombObjectiveController.cs`):**
+    - دمج مشهد `Map_v2` (`830` مُظهر و`765` مصادم مدمج) مع توسيط التقاطع المركزي عند `(0, 0, 0)`، وخبز شبكة `NavMeshSurface` موحدة، والتحقق برمجياً من `PathComplete` لجميع نقاط البداية (`SWAT` بالجنوب/الجنوب الغربي و`Hostile` بالشمال) ونقاط القنبلة والـ Waypoints.
+    - تحسين التصاق القنبلة بالأرضية أسفل الجسور في `BombObjectiveController.ResolveSitePosition()` (`0.65m` بدل `3.0m`)، ودعم ارتفاعات الطوابق والطرق السفلية في `GameLoop.GetDeterministicTeamSpawn()`.
+    - إضافة الخريطة السابعة **`IndustrialDistrict`** (`INDUSTRIAL` في الأونلاين / `المجمع الصناعي (هناجر وجسور)` في اللوبي مع صورة `LobbyUI/Map_6.png` وإدراجها في `BuildSettings` و`BatchApkBuilder`)، ومنع `EnvironmentRealismEnhancer` من استبدال خاماتها.
+- **نتائج الفحص التلقائي والبصري (`VerifyIndustrialV30`, Win64 Standalone):** `PASS=8 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `ZERO_PINK_MATERIALS_RUNTIME renderers=863 pink=0`, `PLAYER_SPAWNED_ON_GROUND gap=0.02`, `BOMB_SITE_ON_ROAD_AND_PLAYER_AT_BASE playerDist=50.7`, `ALL_BOTS_CONNECTED_TO_BOMB_SITE navOk=5/5`, `BOT_ACTIVE_IN_INDUSTRIAL cover=True`).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=629925340`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1854198747`, حجم ملف الـ APK: `292,709,586` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v30`.
 
 ---
 
@@ -181,6 +184,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v29 — خريطة الفيلا التكتيكية متعددة الغرف TacticalHouse ذات الطابقين والقتال بين داخل المبنى وخارجه وذكاء اصطناعي يحتمي وينحني خلف السواتر عند إطلاق النار، إضافة لأنظمة v25–v28) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v30 — استيراد خريطة المجمع الصناعي الكاملة Map_v2 كخريطة سابعة IndustrialDistrict مع تحويل جميع خاماتها الـ 43 للـ URP بدون أي خامات وردية وربط كامل لشبكة الـ NavMesh والقتال والقنبلة، إضافة لأنظمة v25–v29) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

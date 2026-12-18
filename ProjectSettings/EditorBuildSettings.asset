@@ -26,6 +26,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/TacticalHouse.unity
     guid: 3024d1c5d17552848b21516735c7794a
+  - enabled: 1
+    path: Assets/Scenes/IndustrialDistrict.unity
+    guid: 8aec14e7194af224d97ac87b7b8eee7c
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
