@@ -63,6 +63,10 @@ namespace StrikeZone
         private void Awake()
         {
             _netTransform = GetComponent<NetworkTransform>();
+            foreach (SkinnedMeshRenderer smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (smr != null) smr.updateWhenOffscreen = true;
+            }
             if (rifleProp != null)
             {
                 foreach (Renderer r in rifleProp.GetComponentsInChildren<Renderer>(true))

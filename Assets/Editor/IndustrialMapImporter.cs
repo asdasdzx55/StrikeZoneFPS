@@ -87,7 +87,7 @@ namespace StrikeZone
                 float mode = mat.HasProperty("_Mode") ? mat.GetFloat("_Mode") : 0f;
                 float cutoff = mat.HasProperty("_Cutoff") ? mat.GetFloat("_Cutoff") : 0.35f;
 
-                if (lowerPath.Contains("particles") || lowerPath.Contains("dust") || lowerPath.Contains("smoke") || oldShader.Contains("Particles"))
+                if (lowerPath.Contains("/particles/") || lowerPath.Contains("/dust/") || lowerPath.Contains("/smoke/") || oldShader.Contains("Particles"))
                 {
                     if (urpParticles != null)
                     {
@@ -184,9 +184,14 @@ namespace StrikeZone
                     {
                         if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 0f);
                         if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 0f);
+                        if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 1f);
+                        if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 2f);
+                        mat.SetOverrideTag("RenderType", "Opaque");
+                        mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                        mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
                         mat.DisableKeyword("_ALPHATEST_ON");
                         mat.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                        mat.renderQueue = -1;
+                        mat.renderQueue = 2000;
                     }
 
                     EditorUtility.SetDirty(mat);
@@ -387,39 +392,74 @@ namespace StrikeZone
                 mainSun.transform.rotation = sunRot;
             }
 
+            foreach (Camera cam in UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsSortMode.None))
+            {
+                cam.useOcclusionCulling = false;
+                if (cam.farClipPlane < 1500f) cam.farClipPlane = 1500f;
+            }
+
             // Center Map_v2's open main crossroads (68, 2.09, -32.5) at (0, 0, 0)
             Transform worldTr = arena.transform.Find("IndustrialWorld");
             if (worldTr != null)
             {
                 worldTr.position += new Vector3(-68f, -2.09f, 32.5f);
 
-                // Ensure static geometry flags & verify zero pink shaders
-                int pinkCount = 0;
+                // Ensure static geometry flags, zero pink/transparent buildings, and solid colliders on uncollided buildings/gates
+                int pinkOrTransCount = 0;
+                int addedColliders = 0;
                 foreach (MeshRenderer mr in worldTr.GetComponentsInChildren<MeshRenderer>(true))
                 {
                     if (!mr.transform.parent.name.Contains("Dynamic"))
                         mr.gameObject.isStatic = true;
+
                     foreach (Material m in mr.sharedMaterials)
                     {
-                        if (m == null || m.shader == null || m.shader.name.Contains("Error") || m.shader.name.Contains("Standard"))
-                            pinkCount++;
+                        if (m == null || m.shader == null || m.shader.name.Contains("Error") || m.shader.name.Contains("Standard")
+                            || (m.shader.name.Contains("Particles") && !m.name.Contains("Dust") && !m.name.Contains("New Material")))
+                            pinkOrTransCount++;
+                    }
+
+                    string ln = mr.gameObject.name.ToLowerInvariant();
+                    if (ln.Contains("bb") || ln.Contains("blade") || ln.Contains("dust") || ln.Contains("smoke") || ln.Contains("particle"))
+                        continue;
+
+                    bool hasCol = mr.GetComponent<Collider>() != null
+                        || mr.GetComponentInParent<Collider>() != null
+                        || mr.GetComponentInChildren<Collider>() != null;
+                    if (!hasCol && mr.bounds.size.magnitude > 0.7f)
+                    {
+                        MeshFilter mf = mr.GetComponent<MeshFilter>();
+                        if (mf != null && mf.sharedMesh != null)
+                        {
+                            MeshCollider mc = mr.gameObject.AddComponent<MeshCollider>();
+                            mc.sharedMesh = mf.sharedMesh;
+                            mc.convex = false;
+                            addedColliders++;
+                        }
                     }
                 }
-                Debug.Log($"[IndustrialBuild] Centered IndustrialWorld. PinkOrStdCount={pinkCount}");
+                Debug.Log($"[IndustrialBuild] Centered IndustrialWorld. PinkOrTransCount={pinkOrTransCount} AddedMeshColliders={addedColliders}");
             }
 
-            // Bake unified multi-elevation NavMesh across roads, ramps, bridges & hangars
+            // Bake unified NavMesh AFTER solidifying building/gate colliders so bots cannot enter hollow uncollided shells
             NavMeshSurface nav = arena.AddComponent<NavMeshSurface>();
             nav.collectObjects = CollectObjects.All;
             nav.BuildNavMesh();
 
-            // Resolve center BombSite NavMesh hub near (0,0,0) first so every spawn guarantees PathComplete!
+            // Resolve center BombSite NavMesh hub near (0,0,0)
             Vector3 centerNav = new Vector3(0f, -0.14f, 0f);
             if (UnityEngine.AI.NavMesh.SamplePosition(Vector3.zero, out UnityEngine.AI.NavMeshHit cHit, 6f, UnityEngine.AI.NavMesh.AllAreas))
                 centerNav = cHit.position;
 
-            // Place Player & SWAT on South/East avenue, Hostile on North/West-North yard (all verified PathComplete to centerNav)
-            Vector3 playerPos = PickConnectedSpot(new Vector3(-14f, 0f, -34f), centerNav, 36f, 12f);
+            // Ensure 4 SWAT bots (+ Player = 5 anchors) and 5 Hostile bots (= 5 anchors) exist in scene
+            EnsureTeamBotCountsInScene(4, 5);
+
+            var placedSpots = new List<Vector3>();
+            List<Vector3> swatSpots = SelectOpenTeamFormation(isSwatSide: true, count: 5, centerNav: centerNav);
+            List<Vector3> hostileSpots = SelectOpenTeamFormation(isSwatSide: false, count: 5, centerNav: centerNav);
+
+            Vector3 playerPos = swatSpots[0];
+            placedSpots.Add(playerPos);
             var player = UnityEngine.Object.FindFirstObjectByType<PlayerFPSController>();
             if (player != null)
             {
@@ -429,28 +469,15 @@ namespace StrikeZone
                 player.transform.rotation = Quaternion.LookRotation((centerNav - playerPos).ZeroY().normalized);
                 if (cc != null) cc.enabled = true;
             }
+            Debug.Log($"[IndustrialSpawn] PLAYER team=Swat pos={playerPos} distToCenter={Vector3.Distance(playerPos, centerNav):F1}");
 
-            Vector3[] swatWanted = {
-                new Vector3(-24f, 0f, -40f),
-                new Vector3(16f, 0f, -28f),
-                new Vector3(14f, 0f, -12f),
-                new Vector3(-18f, 0f, -24f)
-            };
-            Vector3[] hostileWanted = {
-                new Vector3(2f, 0f, 30f),
-                new Vector3(-14f, 0f, 28f),
-                new Vector3(12f, 0f, 22f),
-                new Vector3(-4f, 0f, 40f),
-                new Vector3(18f, 0f, 12f)
-            };
-
-            int si = 0, hi = 0;
+            int si = 1, hi = 0;
             foreach (var bot in UnityEngine.Object.FindObjectsByType<SoldierBot>(FindObjectsSortMode.None))
             {
-                Vector3 target = bot.Team == TeamSide.Swat
-                    ? swatWanted[si++ % swatWanted.Length]
-                    : hostileWanted[hi++ % hostileWanted.Length];
-                Vector3 sp = PickConnectedSpot(target, centerNav, 34f, 10f);
+                Vector3 sp = bot.Team == TeamSide.Swat
+                    ? swatSpots[Mathf.Clamp(si++, 1, swatSpots.Count - 1)]
+                    : hostileSpots[Mathf.Clamp(hi++, 0, hostileSpots.Count - 1)];
+                placedSpots.Add(sp);
                 Vector3 lookDir = (centerNav - sp);
                 lookDir.y = 0f;
                 bot.transform.position = sp;
@@ -458,7 +485,7 @@ namespace StrikeZone
 
                 var testP = new UnityEngine.AI.NavMeshPath();
                 UnityEngine.AI.NavMesh.CalculatePath(sp, centerNav, UnityEngine.AI.NavMesh.AllAreas, testP);
-                Debug.Log($"[IndustrialSpawn] {bot.name} team={bot.Team} pos={sp} pathToCenter={testP.status}");
+                Debug.Log($"[IndustrialSpawn] {bot.name} team={bot.Team} pos={sp} dist={Vector3.Distance(sp, centerNav):F1} pathToCenter={testP.status}");
             }
 
             GameObject wpRoot = GameObject.Find("Waypoints");
@@ -466,19 +493,24 @@ namespace StrikeZone
             {
                 Vector3[] wpWanted = {
                     new Vector3(0f, 0f, 0f),
-                    new Vector3(4f, 0f, -20f),
-                    new Vector3(-20f, 0f, -10f),
-                    new Vector3(18f, 0f, -10f),
-                    new Vector3(0f, 0f, 24f),
-                    new Vector3(-16f, 0f, 24f),
-                    new Vector3(16f, 0f, 24f),
-                    new Vector3(-14f, 0f, -32f)
+                    new Vector3(0f, 0f, -14f),
+                    new Vector3(-16f, 0f, -10f),
+                    new Vector3(16f, 0f, -10f),
+                    new Vector3(0f, 0f, 16f),
+                    hostileSpots[0],
+                    swatSpots[1],
+                    hostileSpots[Mathf.Min(1, hostileSpots.Count - 1)]
                 };
+                var wpUsed = new List<Vector3>();
                 for (int i = 0; i < wpRoot.transform.childCount && i < wpWanted.Length; i++)
-                    wpRoot.transform.GetChild(i).position = PickConnectedSpot(wpWanted[i], centerNav, 22f);
+                {
+                    Vector3 wp = PickOpenTacticalSpot(wpWanted[i], centerNav, wpUsed, 14f, requireForwardSight: false);
+                    wpUsed.Add(wp);
+                    wpRoot.transform.GetChild(i).position = wp;
+                }
             }
 
-            Vector3 enemySample = PickConnectedSpot(hostileWanted[0], centerNav, 24f);
+            Vector3 enemySample = hostileSpots[0];
             var p2c = new UnityEngine.AI.NavMeshPath();
             var c2e = new UnityEngine.AI.NavMeshPath();
             UnityEngine.AI.NavMesh.CalculatePath(playerPos, centerNav, UnityEngine.AI.NavMesh.AllAreas, p2c);
@@ -501,30 +533,148 @@ namespace StrikeZone
             Debug.Log("[IndustrialBuild] Saved " + TargetScenePath + " and Assets/Resources/LobbyUI/Map_6.png");
         }
 
-        private static Vector3 PickConnectedSpot(Vector3 desired, Vector3 connectTarget, float maxSearchRadius, float minDistFromConnect = 0f)
+        private static void EnsureTeamBotCountsInScene(int minSwatBots, int minHostileBots)
+        {
+            SoldierBot swatTpl = null, hostileTpl = null;
+            int swatCnt = 0, hostileCnt = 0;
+            foreach (var b in UnityEngine.Object.FindObjectsByType<SoldierBot>(FindObjectsSortMode.None))
+            {
+                if (b.Team == TeamSide.Swat) { swatCnt++; swatTpl = swatTpl ?? b; }
+                else if (b.Team == TeamSide.Hostile) { hostileCnt++; hostileTpl = hostileTpl ?? b; }
+            }
+            for (int i = swatCnt; i < minSwatBots && swatTpl != null; i++)
+            {
+                GameObject copy = UnityEngine.Object.Instantiate(swatTpl.gameObject, swatTpl.transform.parent);
+                copy.name = $"SWAT-RESERVE-{i + 1:D2}";
+            }
+            for (int i = hostileCnt; i < minHostileBots && hostileTpl != null; i++)
+            {
+                GameObject copy = UnityEngine.Object.Instantiate(hostileTpl.gameObject, hostileTpl.transform.parent);
+                copy.name = $"HOSTILE-{i + 1:D2}";
+            }
+        }
+
+        private static List<Vector3> SelectOpenTeamFormation(bool isSwatSide, int count, Vector3 centerNav)
+        {
+            var candidates = new List<(Vector3 pos, float score)>();
+            var path = new UnityEngine.AI.NavMeshPath();
+            int mask = ~(1 << 2);
+
+            float zStart = isSwatSide ? -56f : 22f;
+            float zEnd = isSwatSide ? -22f : 56f;
+
+            for (float z = zStart; z <= zEnd; z += 4f)
+            {
+                for (float x = -44f; x <= 44f; x += 4f)
+                {
+                    Vector3 probe = new Vector3(x, 0f, z);
+                    if (!UnityEngine.AI.NavMesh.SamplePosition(probe, out UnityEngine.AI.NavMeshHit hit, 1.4f, UnityEngine.AI.NavMesh.AllAreas))
+                        continue;
+                    if (hit.position.y < -0.5f || hit.position.y > 0.5f)
+                        continue;
+
+                    Vector3 pt = hit.position + Vector3.up * 0.06f;
+                    float distCenter = Vector3.Distance(pt, centerNav);
+                    if (distCenter < 24f || distCenter > 56f)
+                        continue;
+
+                    if (Physics.CheckCapsule(pt + Vector3.up * 0.50f, pt + Vector3.up * 1.75f, 0.85f, mask, QueryTriggerInteraction.Ignore))
+                        continue;
+
+                    // Must be open-sky / high ceiling (not trapped inside a low shed)
+                    if (Physics.Raycast(pt + Vector3.up * 1.8f, Vector3.up, 4.2f, mask, QueryTriggerInteraction.Ignore))
+                        continue;
+
+                    // 4-way clearance >= 2.2m + forward sightline >= 7.5m toward center
+                    Vector3 fwd = (centerNav - pt).ZeroY().normalized;
+                    if (Physics.Raycast(pt + Vector3.up * 1.35f, fwd, 7.5f, mask, QueryTriggerInteraction.Ignore))
+                        continue;
+                    if (Physics.Raycast(pt + Vector3.up * 1.15f, Vector3.left, 2.2f, mask, QueryTriggerInteraction.Ignore)
+                        || Physics.Raycast(pt + Vector3.up * 1.15f, Vector3.right, 2.2f, mask, QueryTriggerInteraction.Ignore)
+                        || Physics.Raycast(pt + Vector3.up * 1.15f, -fwd, 2.0f, mask, QueryTriggerInteraction.Ignore))
+                        continue;
+
+                    if (!UnityEngine.AI.NavMesh.CalculatePath(pt, centerNav, UnityEngine.AI.NavMesh.AllAreas, path)
+                        || path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete)
+                        continue;
+
+                    // Prefer well-centered avenue positions at ~35m distance from BombSite
+                    float score = -Mathf.Abs(distCenter - 35f) * 1.2f - Mathf.Abs(pt.x) * 0.35f;
+                    candidates.Add((pt, score));
+                }
+            }
+
+            candidates.Sort((a, b) => b.score.CompareTo(a.score));
+            var chosen = new List<Vector3>();
+            foreach (var c in candidates)
+            {
+                bool farEnough = true;
+                for (int i = 0; i < chosen.Count; i++)
+                {
+                    if (Vector3.Distance(c.pos, chosen[i]) < 4.5f) { farEnough = false; break; }
+                }
+                if (farEnough)
+                {
+                    chosen.Add(c.pos);
+                    if (chosen.Count >= count) break;
+                }
+            }
+
+            Debug.Log($"[IndustrialFormation] side={(isSwatSide ? "SWAT" : "Hostile")} candidates={candidates.Count} picked={chosen.Count}");
+            while (chosen.Count < count)
+            {
+                Vector3 fallback = candidates.Count > 0
+                    ? candidates[Mathf.Min(chosen.Count, candidates.Count - 1)].pos
+                    : centerNav + (isSwatSide ? Vector3.back : Vector3.forward) * 30f;
+                chosen.Add(fallback);
+            }
+            return chosen;
+        }
+
+        private static Vector3 PickOpenTacticalSpot(Vector3 desired, Vector3 connectTarget, List<Vector3> usedSpots, float maxSearchRadius, bool requireForwardSight = true)
         {
             var path = new UnityEngine.AI.NavMeshPath();
-            float[] radii = { 0f, 3f, 6f, 10f, 14f, 18f, 22f, 26f, 30f, 34f };
-            for (int r = 0; r < radii.Length; r++)
+            float[] radii = { 0f, 3f, 6f, 9f, 13f, 17f, 21f, 25f, 30f };
+            for (int pass = 0; pass < 2; pass++)
             {
-                float rad = radii[r];
-                if (rad > maxSearchRadius) break;
-                int steps = rad < 0.5f ? 1 : 12;
-                for (int s = 0; s < steps; s++)
+                bool checkFwd = requireForwardSight && pass == 0;
+                for (int r = 0; r < radii.Length; r++)
                 {
-                    float ang = (s / (float)steps) * Mathf.PI * 2f;
-                    Vector3 probe = desired + new Vector3(Mathf.Cos(ang) * rad, 0f, Mathf.Sin(ang) * rad);
-                    if (!UnityEngine.AI.NavMesh.SamplePosition(probe, out UnityEngine.AI.NavMeshHit hit, 3.5f, UnityEngine.AI.NavMesh.AllAreas))
-                        continue;
-                    if (hit.position.y < -1.2f || hit.position.y > 1.5f)
-                        continue;
-                    if (minDistFromConnect > 0f && Vector3.Distance(hit.position, connectTarget) < minDistFromConnect)
-                        continue;
-                    Vector3 candidate = hit.position + Vector3.up * 0.06f;
-                    if (Physics.CheckCapsule(candidate + Vector3.up * 0.45f, candidate + Vector3.up * 1.65f, 0.42f, ~(1 << 2), QueryTriggerInteraction.Ignore))
-                        continue;
-                    if (UnityEngine.AI.NavMesh.CalculatePath(candidate, connectTarget, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete)
-                        return candidate;
+                    float rad = radii[r];
+                    if (rad > maxSearchRadius) break;
+                    int steps = rad < 0.5f ? 1 : 12;
+                    for (int s = 0; s < steps; s++)
+                    {
+                        float ang = (s / (float)steps) * Mathf.PI * 2f;
+                        Vector3 probe = desired + new Vector3(Mathf.Cos(ang) * rad, 0f, Mathf.Sin(ang) * rad);
+                        if (!UnityEngine.AI.NavMesh.SamplePosition(probe, out UnityEngine.AI.NavMeshHit hit, 3.0f, UnityEngine.AI.NavMesh.AllAreas))
+                            continue;
+                        if (hit.position.y < -0.6f || hit.position.y > 0.7f)
+                            continue;
+                        if (usedSpots != null)
+                        {
+                            bool tooClose = false;
+                            for (int u = 0; u < usedSpots.Count; u++)
+                                if (Vector3.Distance(hit.position, usedSpots[u]) < 3.4f) { tooClose = true; break; }
+                            if (tooClose) continue;
+                        }
+                        if (requireForwardSight && Vector3.Distance(hit.position, connectTarget) < 16f)
+                            continue;
+
+                        Vector3 candidate = hit.position + Vector3.up * 0.06f;
+                        if (Physics.CheckCapsule(candidate + Vector3.up * 0.5f, candidate + Vector3.up * 1.75f, 0.75f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                            continue;
+
+                        if (checkFwd)
+                        {
+                            Vector3 fwd = (connectTarget - candidate).ZeroY().normalized;
+                            if (Physics.Raycast(candidate + Vector3.up * 1.35f, fwd, 6.5f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                                continue;
+                        }
+
+                        if (UnityEngine.AI.NavMesh.CalculatePath(candidate, connectTarget, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete)
+                            return candidate;
+                    }
                 }
             }
             return connectTarget + Vector3.up * 0.06f;
@@ -567,6 +717,71 @@ namespace StrikeZone
                 if (list[i].path == scenePath) return;
             list.Add(new EditorBuildSettingsScene(scenePath, true));
             EditorBuildSettings.scenes = list.ToArray();
+        }
+
+        public static void DiagnoseIndustrialIssues()
+        {
+            Scene sc = EditorSceneManager.OpenScene(TargetScenePath, OpenSceneMode.Single);
+
+            foreach (Camera cam in UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsSortMode.None))
+            {
+                Debug.Log($"[DiagCam] {cam.name} near={cam.nearClipPlane} far={cam.farClipPlane} occ={cam.useOcclusionCulling} layerCulls={string.Join(",", cam.layerCullDistances)}");
+            }
+            foreach (var mb in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+            {
+                if (mb != null && mb.GetType().Name == "CinemachineCamera")
+                {
+                    var p = mb.GetType().GetProperty("Lens");
+                    if (p != null) Debug.Log($"[DiagCine] {mb.name} Lens={p.GetValue(mb)}");
+                }
+            }
+
+            // 1. Check Materials renderQueue / Surface / Mode / AlphaClip
+            foreach (string g in AssetDatabase.FindAssets("t:Material", new[] { PackRoot }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(g);
+                Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (m == null) continue;
+                float surf = m.HasProperty("_Surface") ? m.GetFloat("_Surface") : -1f;
+                float clip = m.HasProperty("_AlphaClip") ? m.GetFloat("_AlphaClip") : -1f;
+                float cull = m.HasProperty("_Cull") ? m.GetFloat("_Cull") : -1f;
+                if (surf > 0.1f || clip > 0.1f || m.renderQueue >= 2450)
+                    Debug.Log($"[DiagMat] {m.name} shader={(m.shader != null ? m.shader.name : "null")} rq={m.renderQueue} surf={surf} clip={clip} cull={cull}");
+            }
+
+            // 2. Check Negative Scales, Renderers without Colliders, and MeshRenderer Lightmaps / LODs
+            int noColBig = 0, negScale = 0, lodCount = UnityEngine.Object.FindObjectsByType<LODGroup>(FindObjectsSortMode.None).Length;
+            int bakedLmCount = 0;
+            foreach (MeshRenderer mr in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            {
+                Vector3 ls = mr.transform.lossyScale;
+                if (ls.x < 0f || ls.y < 0f || ls.z < 0f)
+                {
+                    negScale++;
+                    Debug.Log($"[DiagNegScale] {mr.name} scale={ls}");
+                }
+                if (mr.lightmapIndex >= 0 && mr.lightmapIndex < 65000) bakedLmCount++;
+
+                bool hasCol = mr.GetComponent<Collider>() != null
+                    || mr.GetComponentInParent<Collider>() != null
+                    || mr.GetComponentInChildren<Collider>() != null;
+                if (!hasCol && mr.bounds.size.magnitude > 1.5f)
+                {
+                    noColBig++;
+                    if (noColBig <= 30)
+                        Debug.Log($"[DiagNoCollider] {mr.name} pos={mr.transform.position} size={mr.bounds.size} parent={mr.transform.parent?.name}");
+                }
+            }
+            Debug.Log($"[DiagSummary] LODGroups={lodCount} NegScales={negScale} NoColBig={noColBig} BakedLightmapRenderers={bakedLmCount}");
+
+            // 3. Check SoldierBots: SkinnedMeshRenderers, updateWhenOffscreen, positions
+            foreach (var bot in UnityEngine.Object.FindObjectsByType<SoldierBot>(FindObjectsSortMode.None))
+            {
+                var smrs = bot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                string smrInfo = "";
+                foreach (var s in smrs) smrInfo += $"{s.name}(offscreen={s.updateWhenOffscreen},enabled={s.enabled}) ";
+                Debug.Log($"[DiagBot] {bot.name} team={bot.Team} pos={bot.transform.position} smrs=[{smrInfo}]");
+            }
         }
     }
 }

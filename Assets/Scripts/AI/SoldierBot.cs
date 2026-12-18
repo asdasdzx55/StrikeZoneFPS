@@ -173,6 +173,16 @@ namespace StrikeZone
             if (_healthBar == null) _healthBar = gameObject.AddComponent<BotHealthBar>();
             _healthBar.Initialize(team);
             _healthBar.SetHealthRatio(1f, true);
+
+            EnsureSkinnedMeshesAlwaysVisible();
+        }
+
+        private void EnsureSkinnedMeshesAlwaysVisible()
+        {
+            foreach (SkinnedMeshRenderer smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (smr != null) smr.updateWhenOffscreen = true;
+            }
         }
 
         private void OnEnable()
@@ -211,6 +221,13 @@ namespace StrikeZone
             _takingCoverUntil = 0f;
             _underFireUntil = 0f;
             _visualCrouchBlend = 0f;
+            if (visualRoot != null && _hasOrigVisualY)
+            {
+                Vector3 lp = visualRoot.transform.localPosition;
+                lp.y = _origVisualY;
+                visualRoot.transform.localPosition = lp;
+            }
+            EnsureSkinnedMeshesAlwaysVisible();
             _isZombie = zombie;
             _isBossZombie = zombie && (isBoss || isHorrorTitan);
             _isHorrorTitan = zombie && isHorrorTitan;
@@ -999,7 +1016,7 @@ namespace StrikeZone
             if (len < 0.6f) return true;
             Vector3 rayDir = dir / len;
             int mask = sightMask & ~(1 << 2);
-            RaycastHit[] hits = Physics.RaycastAll(from + rayDir * 0.45f, rayDir, len - 0.45f, mask, QueryTriggerInteraction.Ignore);
+            RaycastHit[] hits = Physics.RaycastAll(from + rayDir * 0.10f, rayDir, len - 0.10f, mask, QueryTriggerInteraction.Ignore);
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
             for (int i = 0; i < hits.Length; i++)
@@ -1015,7 +1032,15 @@ namespace StrikeZone
         {
             _nextFireTime = Time.time + fireInterval + UnityEngine.Random.Range(0.05f, 0.22f);
 
+            Vector3 chest = transform.position + Vector3.up * 1.32f;
             Vector3 origin = muzzlePoint != null ? muzzlePoint.position : (transform.position + Vector3.up * 1.40f + transform.forward * 0.7f);
+            int wallMask = sightMask & ~(1 << 2);
+            if (Physics.Linecast(chest, origin, out RaycastHit muzzleBlock, wallMask, QueryTriggerInteraction.Ignore)
+                && !muzzleBlock.transform.IsChildOf(transform)
+                && muzzleBlock.collider.GetComponent<Hitbox>() == null)
+            {
+                origin = Vector3.Lerp(chest, muzzleBlock.point, 0.65f);
+            }
             Vector3 aimPoint = target.position + Vector3.up * 1.25f;
             Vector3 dir = (aimPoint - origin).normalized;
             Vector2 spread = UnityEngine.Random.insideUnitCircle * aimSpread;

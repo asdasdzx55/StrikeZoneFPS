@@ -558,7 +558,9 @@ namespace StrikeZone
                 candidate = primaryAnchor + rightDir * laneOffsets[lIdx] + fwdDir * (depthStagger[lIdx] - tier * 3.5f);
             }
 
-            if (UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit nh, 10f, UnityEngine.AI.NavMesh.AllAreas))
+            if (UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit nh, 10f, UnityEngine.AI.NavMesh.AllAreas)
+                && Mathf.Abs(nh.position.y - primaryAnchor.y) < 3.5f
+                && !Physics.CheckCapsule(nh.position + Vector3.up * 0.50f, nh.position + Vector3.up * 1.65f, 0.30f, ~(1 << 2), QueryTriggerInteraction.Ignore))
                 spawnPos = new Vector3(nh.position.x, nh.position.y + 0.06f, nh.position.z);
             else if (UnityEngine.AI.NavMesh.SamplePosition(primaryAnchor, out UnityEngine.AI.NavMeshHit fb, 10f, UnityEngine.AI.NavMesh.AllAreas))
                 spawnPos = new Vector3(fb.position.x, fb.position.y + 0.06f, fb.position.z);
@@ -884,7 +886,7 @@ namespace StrikeZone
                 desired = -desired;
 
             if (UnityEngine.AI.NavMesh.SamplePosition(desired, out UnityEngine.AI.NavMeshHit hit, 10f, UnityEngine.AI.NavMesh.AllAreas))
-                pos = new Vector3(hit.position.x, Mathf.Max(0.08f, hit.position.y + 0.05f), hit.position.z);
+                pos = new Vector3(hit.position.x, hit.position.y + 0.06f, hit.position.z);
             else
                 pos = desired;
 
