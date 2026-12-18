@@ -161,19 +161,16 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v31)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v32)
 
-- **تحديث `v31` — إصلاح شفافية/تقطع المباني في `IndustrialDistrict` + منع الاختفاء أو إطلاق النار عبر الجدران + تنظيم توزيع الـ 5 ضد 5:**
-  - **إصلاح خطأ تحويل الشادرات الشفاف (`IndustrialMapImporter.cs`, `43` خامة):** في `v30` كانت كلمة `"industrial"` تتطابق مع فحص `"dust"`، ما حوّل جميع خامات المباني والطرق الـ 41 بالخطأ إلى `URP/Particles/Unlit` الشفاف بدون `ZWrite` (مسبباً تقطع المباني واكتمال أجزائها مع الاقتراب وتداخلها مع الجنود). تم استرجاع الخامات الأصلية وإعادة تحويلها بدقة إلى `URP/Lit` مع `Opaque` و`_ZWrite = 1` و`renderQueue = 2000` (وحصر الشفافية على `/Particles/` و`AlphaClip` على السياج الشبكي `Lattice_v1`).
-  - **إغلاق المباني غير المصادمة ومنع الرؤية/الرمي عبر الجدران (`IndustrialMapImporter.cs`, `SoldierBot.cs`, `NetworkPlayerAvatar.cs`):**
-    - إضافة `30` `MeshCollider` لجميع الهناجر والمباني والأبواب والبوابات التي كانت بلا مصادمات (`AddedMeshColliders=30`) وإعادة خبز `NavMeshSurface` مع تعطيل `useOcclusionCulling` على الكاميرا.
-    - تفعيل `updateWhenOffscreen = true` لجميع مجسمات `SkinnedMeshRenderer` في `SoldierBot` و`NetworkPlayerAvatar` لمنع اختفاء الجنود قرب الحواف أو عند الانحناء، وإرجاع موضع الجذع عند إعادة التوزيع.
-    - تقليص إزاحة بدء شعاع الرؤية في `SoldierBot.HasLineOfSight` من `0.45m` إلى `0.10m` والتحقق في `FireBurst` من عدم اختراق فوهة البندقية للجدران.
-  - **تنظيم توزيع الفرق 5 ضد 5 (`SelectOpenTeamFormation` في `IndustrialMapImporter.cs`, `GameLoop.cs`):** توفير `5` نقاط متزنة لفريق `SWAT` (اللاعب + 4 بوتات في الساحة الجنوبية المفتوحة برؤية أمامية واضحة >= `7.5m` بدون جدران بالوجه) مقابل `5` نقاط لفريق `Hostile` في الساحة الشمالية، جميعها `PathComplete` نحو القنبلة بمسافة فاصلة `64.6m` بين الفريقين.
-- **نتائج الفحص التلقائي والبصري (`VerifyIndustrialV31`, Win64 Standalone — 5v5):** `PASS=5 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `OPAQUE_URP_LIT_ZWRITE_FIXED meshes=830 bad=0`, `PLAYER_CLEAR_OPEN_SPAWN bombDist=43.1 fwdBlocked=False`, `ALL_9_BOTS_VISIBLE_5V5 visible=9/9`, `ALL_9_BOTS_FORMATION_AND_NAVMESH nav=9/9 teamSep=64.6` مع فحص 6 لقطات قريبة وبعيدة).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=630778620`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1858033669`, حجم ملف الـ APK: `294,204,075` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v31`.
+- **تحديث `v32` — إغلاق حدود المجمع الصناعي (`96m × 96m`) + إضافة حلقة القصة `EP 07` + منع الزومبي/الفرق من النزول فوق الأسطح أو محبوسين:**
+  - **إحكام حدود `IndustrialDistrict` (`IndustrialMapImporter.cs`):** إضافة أسوار خرسانية محكمة (`IndustrialPerimeter`: `X ∈ [-48,+48]`, `Z ∈ [-46,+50]`, ارتفاع `5.6m`) لتقليص المساحة الميتة الخارجية وتركيز القتال حول الهناجر والجسور والتقاطع المركزي، مع حصر خبز الـ `NavMeshSurface` ضمن حجم أرضي مغلق (`CollectObjects.Volume`, `center=(0,1.5,2)`, `size=(94,5.2,94)`) وتحديث صورة `Assets/Resources/LobbyUI/Map_6.png` بلقطة جوية حية من داخل اللعبة.
+  - **إصلاح توزيع الزومبي والفرق والقصة جذرياً (`GameLoop.cs`, `StoryMissionManager.cs`):** إضافة الدالة الموحدة `TryFindReachableGroundSpawn()` التي تفرض مطابقة مستوى الأرض (`maxHeightDelta`), فحص الفراغ بالكبسولة (`Physics.CheckCapsule`), و**ضمان اتصال المسار الكامل (`NavMeshPathStatus.PathComplete`)** للاعب/الهدف لمنع ظهور أي زومبي أو جندي فوق الأسطح أو محبوساً خلف سياج في جميع الخرائط (بما في ذلك `ZombieSurvival`، `TDM`/`Bomb`، و`StoryCampaign`).
+  - **إدماج المجمع الصناعي في طور القصة (`StoryMissionManager.cs`, `TacticalHUD.cs`):** إضافة الحلقة الجديدة **`EP 07: INDUSTRIAL OUTBREAK` (`المجمع الصناعي المحاصر`)** (إجمالي `11` حلقة متسلسلة حتى النهاية `EP 11: LAB CORE: THE ANTIDOTE`) مع ضبط عرض شريط الحلقات وإصلاح `NullReferenceException` كان يحدث داخل `TMP_Text.set_outlineWidth` في `SetButtonAccentColor`.
+- **نتائج الفحص التلقائي والبصري (`VerifyV32`, Win64 Standalone):** `PASS=6 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `STORY_EP07_INDUSTRIAL_DEFINED total=11`, `PERIMETER_WALLS_PRESENT`, `ZOMBIES_ALL_GROUNDED_AND_REACHABLE total=10 ground=10 path=10 inside=10`, `ZOMBIE_ALLIES_REACHABLE allies=3 path=3`, `STORY_EP07_STARTED_LIVE`, `STORY_EP07_ENEMIES_GROUNDED_REACHABLE total=7 ground=7 path=7`).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=630589532`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1857769140`, حجم ملف الـ APK: `294,194,982` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v32`.
 
 ---
 
@@ -185,6 +182,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v31 — إصلاح خامات المجمع الصناعي IndustrialDistrict لتكون Opaque URP/Lit بعمق ZWrite، وإضافة MeshColliders للمباني، ومنع اختفاء البوتات أو إطلاق النار عبر الجدران، وتنظيم نقاط النزول 5v5 المفتوحة، إضافة لأنظمة v25–v30) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v32 — إغلاق حدود المجمع الصناعي IndustrialDistrict بسور 96×96م مع NavMesh أرضي محصور، وإضافة حلقة القصة EP 07 المجمع الصناعي المحاصر، وإصلاح توزيع الزومبي والفرق والقصة جذرياً عبر TryFindReachableGroundSpawn لمنع النزول فوق الأسطح أو حبس الأعداء، وإصلاح خطأ TMP outlineWidth، إضافة لأنظمة v25–v31) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

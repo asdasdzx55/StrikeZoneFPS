@@ -32,9 +32,9 @@ namespace StrikeZone
     }
 
     /// <summary>
-    /// Controls all 10 sequential unlockable Story Campaign Episodes across corridor &amp; arena maps,
+    /// Controls all 11 sequential unlockable Story Campaign Episodes across corridor &amp; arena maps,
     /// with connected narrative briefings, mixed Soldiers, ground-emerging Zombies, the Omega Hammer Titan Boss,
-    /// NavMesh-carved Blast Gates, and the Episode 10 Antidote Serum finale.
+    /// NavMesh-carved Blast Gates, and the Episode 11 Antidote Serum finale.
     /// </summary>
     public class StoryMissionManager : MonoBehaviour
     {
@@ -97,16 +97,25 @@ namespace StrikeZone
                 storyNarrativeAr = "ببطاقة الأفعى تتبعت إشارة الهنجر الرئيسي، وهناك أطلق المرتزقة المتحولين لتدمير سيرفرات البحث قبل وصول الدعم. أوقف المذبحة وطهّر المكان."
             },
             new StoryEpisodeDef {
-                index = 6, code = "EP 07", title = "BLACK-SITE AIRFIELD", titleAr = "مطار الموقع الأسود", sceneName = "MegaOutpost", isCorridorSectors = false,
+                index = 6, code = "EP 07", title = "INDUSTRIAL OUTBREAK", titleAr = "المجمع الصناعي المحاصر", sceneName = "IndustrialDistrict", isCorridorSectors = false,
+                soldiers = 6, zombies = 5, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
+                enemyHpScale = 1.14f, enemySpeedScale = 1.05f, completionBonusCash = 650,
+                shortDesc = "FACTORY COMPLEX • 6 GUARDS + 5 ZOMBIES + BOSS",
+                shortDescAr = "المجمع الصناعي • 6 مرتزقة + 5 زومبي + زعيم",
+                storyNarrative = "Viper's manifest points to an abandoned coastal factory processing Omega shipments. Fight past mercenaries and surging infected to secure the route to the Black-Site Airfield.",
+                storyNarrativeAr = "كشفت خرائط الأفعى الحمراء مصنعاً ساحلياً مغلقاً يشحن عينات أوميجا. اقتحم المجمع الصناعي بين الهناجر والجسور، واقضِ على المرتزقة والمتحولين لفتح طريق المطار العسكري."
+            },
+            new StoryEpisodeDef {
+                index = 7, code = "EP 08", title = "BLACK-SITE AIRFIELD", titleAr = "مطار الموقع الأسود", sceneName = "MegaOutpost", isCorridorSectors = false,
                 soldiers = 10, zombies = 0, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
-                enemyHpScale = 1.15f, enemySpeedScale = 1.06f, completionBonusCash = 650,
+                enemyHpScale = 1.16f, enemySpeedScale = 1.06f, completionBonusCash = 700,
                 shortDesc = "220x220 BASE • 10 TOWER PATROLS + EXTRACT",
                 shortDescAr = "قاعدة 220×220 • 10 دوريات وأبراج + إخلاء",
                 storyNarrative = "You breach the massive 220x220 Black-Site Airfield concealing the Secret Lab Core elevator.",
                 storyNarrativeAr = "اقتحمت المطار العسكري الضخم الذي يخفي بوابة المعمل السري أسفل المدرج. دمّر دوريات الأبراج واعبر الساحة للوصول لمصعد المعمل."
             },
             new StoryEpisodeDef {
-                index = 7, code = "EP 08", title = "BIO-LAB BREACH", titleAr = "خرق المعمل البيولوجي", sceneName = "SecretLabCore", isCorridorSectors = false,
+                index = 8, code = "EP 09", title = "BIO-LAB BREACH", titleAr = "خرق المعمل البيولوجي", sceneName = "SecretLabCore", isCorridorSectors = false,
                 soldiers = 0, zombies = 11, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
                 enemyHpScale = 1.20f, enemySpeedScale = 1.10f, completionBonusCash = 750,
                 shortDesc = "SECRET LAB • 11 ZOMBIES + 1 MUTANT BOSS",
@@ -115,7 +124,7 @@ namespace StrikeZone
                 storyNarrativeAr = "صفارات الإنذار تدوي داخل المعمل السري! أنابيب الاحتواء تنفجر والمتحولون الفاشلون ينهضون من الأرض لمحاصرتك. انجُ من الهجوم وافتح بوابة القلب."
             },
             new StoryEpisodeDef {
-                index = 8, code = "EP 09", title = "INNER LAB GAUNTLET", titleAr = "ممر التجارب الأخير", sceneName = "StoryCampaign", isCorridorSectors = true,
+                index = 9, code = "EP 10", title = "INNER LAB GAUNTLET", titleAr = "ممر التجارب الأخير", sceneName = "StoryCampaign", isCorridorSectors = true,
                 soldiers = 8, zombies = 6, bosses = 1, useHorrorTitanBoss = true, requiresExtraction = true,
                 enemyHpScale = 1.25f, enemySpeedScale = 1.10f, completionBonusCash = 850,
                 shortDesc = "ELITE ROUTE • ARMORED GUARDS + HORROR TITAN",
@@ -124,7 +133,7 @@ namespace StrikeZone
                 storyNarrativeAr = "في الممر المحصن المؤدي لغرفة الترياق، أطلق الأعداء نموذجهم المرعب الأول — وحش عملاق بقرون ومطرقة حديدية ثقيلة — لإيقافك قبل النهاية."
             },
             new StoryEpisodeDef {
-                index = 9, code = "EP 10", title = "LAB CORE: THE ANTIDOTE", titleAr = "قلب المعمل: الترياق", sceneName = "SecretLabCore", isCorridorSectors = false,
+                index = 10, code = "EP 11", title = "LAB CORE: THE ANTIDOTE", titleAr = "قلب المعمل: الترياق", sceneName = "SecretLabCore", isCorridorSectors = false,
                 soldiers = 4, zombies = 6, bosses = 1, useHorrorTitanBoss = true, requiresExtraction = true, isAntidoteFinale = true, staggerReinforcements = true,
                 enemyHpScale = 1.32f, enemySpeedScale = 1.12f, completionBonusCash = 1200,
                 shortDesc = "FINALE • DEFEAT HAMMER TITAN & CLAIM ANTIDOTE",
@@ -289,6 +298,8 @@ namespace StrikeZone
         private void SetupArenaMission()
         {
             _extractionPos = new Vector3(0f, 0.1f, 0f);
+            if (NavMesh.SamplePosition(Vector3.zero, out NavMeshHit extHit, 6f, NavMesh.AllAreas))
+                _extractionPos = new Vector3(extHit.position.x, extHit.position.y + 0.05f, extHit.position.z);
             if (ActiveEpisode.requiresExtraction)
                 EnsureArenaExtractionPad();
             EnsureBeaconVisual(false);
@@ -331,6 +342,7 @@ namespace StrikeZone
                 spawnPoints.Add(new Vector3(0f, 0f, 22f));
 
             Vector3 playerPos = GameLoop.Instance?.Player != null ? GameLoop.Instance.Player.transform.position : Vector3.zero;
+            var usedStorySpawns = new List<Vector3>();
             int sLeft = ActiveEpisode.soldiers;
             int zLeft = ActiveEpisode.zombies;
             int bLeft = ActiveEpisode.bosses;
@@ -346,12 +358,24 @@ namespace StrikeZone
                 else sLeft--;
 
                 Vector3 anchor = spawnPoints[i % spawnPoints.Count];
-                Vector2 jitter = UnityEngine.Random.insideUnitCircle * 5.0f;
-                Vector3 candidate = makeBoss ? new Vector3(0f, 0f, 34f) : (anchor + new Vector3(jitter.x, 0f, jitter.y));
-                if (!makeBoss && Vector3.Distance(candidate, playerPos) < 24f)
-                    candidate = playerPos + (candidate - playerPos).normalized * 26f;
-                if (NavMesh.SamplePosition(candidate, out NavMeshHit nh, 10f, NavMesh.AllAreas))
-                    bot.SetSpawnPoint(nh.position, Quaternion.LookRotation((playerPos - nh.position).normalized));
+                Vector2 jitter = UnityEngine.Random.insideUnitCircle * 4.5f;
+                Vector3 candidate = makeBoss ? new Vector3(0f, playerPos.y, 28f) : (anchor + new Vector3(jitter.x, 0f, jitter.y));
+                if (!makeBoss && Vector3.Distance(candidate, playerPos) < 18f)
+                    candidate = playerPos + (candidate - playerPos).normalized * 22f;
+
+                Vector3 chosen = candidate;
+                if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(candidate, playerPos, playerPos.y, 2.5f, 10f, makeBoss ? 14f : 11f, usedStorySpawns, out Vector3 okPos))
+                    chosen = okPos;
+                else if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(anchor, playerPos, playerPos.y, 2.8f, 12f, 8f, usedStorySpawns, out Vector3 fbPos))
+                    chosen = fbPos;
+                else if (NavMesh.SamplePosition(anchor, out NavMeshHit nh, 8f, NavMesh.AllAreas))
+                    chosen = new Vector3(nh.position.x, nh.position.y + 0.06f, nh.position.z);
+
+                usedStorySpawns.Add(chosen);
+                Vector3 lookDir = playerPos - chosen;
+                lookDir.y = 0f;
+                Quaternion lookRot = lookDir.sqrMagnitude > 0.05f ? Quaternion.LookRotation(lookDir.normalized) : Quaternion.identity;
+                bot.SetSpawnPoint(chosen, lookRot);
 
                 bool isWave2 = i >= wave1Limit;
                 bot.DisableRespawn = true;

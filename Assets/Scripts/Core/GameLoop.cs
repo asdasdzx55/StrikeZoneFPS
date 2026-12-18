@@ -558,14 +558,88 @@ namespace StrikeZone
                 candidate = primaryAnchor + rightDir * laneOffsets[lIdx] + fwdDir * (depthStagger[lIdx] - tier * 3.5f);
             }
 
-            if (UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit nh, 10f, UnityEngine.AI.NavMesh.AllAreas)
-                && Mathf.Abs(nh.position.y - primaryAnchor.y) < 3.5f
-                && !Physics.CheckCapsule(nh.position + Vector3.up * 0.50f, nh.position + Vector3.up * 1.65f, 0.30f, ~(1 << 2), QueryTriggerInteraction.Ignore))
-                spawnPos = new Vector3(nh.position.x, nh.position.y + 0.06f, nh.position.z);
-            else if (UnityEngine.AI.NavMesh.SamplePosition(primaryAnchor, out UnityEngine.AI.NavMeshHit fb, 10f, UnityEngine.AI.NavMesh.AllAreas))
+            bool usingExplicitAnchor = safeSlot < pool.Count && (safeSlot == 0 || Vector3.Distance(pool[safeSlot], primaryAnchor) >= 3.2f);
+            float floorRefY = usingExplicitAnchor ? candidate.y : primaryAnchor.y;
+            Vector3 playerRef = Player != null ? Player.InitialSceneSpawnPos : primaryAnchor;
+            if (TryFindReachableGroundSpawn(candidate, enemyRef, floorRefY, 2.5f, 10f, 0f, null, out Vector3 foundPos))
+                spawnPos = foundPos;
+            else if (TryFindReachableGroundSpawn(primaryAnchor, playerRef, primaryAnchor.y, 2.8f, 10f, 0f, null, out Vector3 fbPos))
+                spawnPos = fbPos;
+            else if (UnityEngine.AI.NavMesh.SamplePosition(primaryAnchor, out UnityEngine.AI.NavMeshHit fb, 8f, UnityEngine.AI.NavMesh.AllAreas))
                 spawnPos = new Vector3(fb.position.x, fb.position.y + 0.06f, fb.position.z);
             else
                 spawnPos = new Vector3(candidate.x, Mathf.Max(0.08f, candidate.y), candidate.z);
+        }
+
+        private readonly List<Vector3> _usedMatchSpawns = new List<Vector3>();
+        private UnityEngine.AI.NavMeshPath _spawnCheckPath;
+
+        public bool TryFindReachableGroundSpawn(
+            Vector3 desired,
+            Vector3 reachableTarget,
+            float targetFloorY,
+            float maxHeightDelta,
+            float maxSearchRadius,
+            float minDistFromTarget,
+            List<Vector3> avoidSpots,
+            out Vector3 validPos)
+        {
+            validPos = desired;
+            if (_spawnCheckPath == null) _spawnCheckPath = new UnityEngine.AI.NavMeshPath();
+            int mask = ~(1 << 2);
+
+            bool hasReachTarget = UnityEngine.AI.NavMesh.SamplePosition(reachableTarget, out UnityEngine.AI.NavMeshHit tgtHit, 5.0f, UnityEngine.AI.NavMesh.AllAreas);
+            Vector3 navTarget = hasReachTarget ? tgtHit.position : reachableTarget;
+
+            float[] radii = { 0f, 2.5f, 5.0f, 7.5f, 10.5f, 14f };
+            for (int r = 0; r < radii.Length; r++)
+            {
+                float rad = radii[r];
+                if (rad > maxSearchRadius && r > 0) break;
+                int steps = rad < 0.5f ? 1 : 10;
+                for (int s = 0; s < steps; s++)
+                {
+                    float ang = (s / (float)steps) * Mathf.PI * 2f;
+                    Vector3 probe = new Vector3(desired.x + Mathf.Cos(ang) * rad, targetFloorY, desired.z + Mathf.Sin(ang) * rad);
+                    if (!UnityEngine.AI.NavMesh.SamplePosition(probe, out UnityEngine.AI.NavMeshHit hit, 3.2f, UnityEngine.AI.NavMesh.AllAreas))
+                        continue;
+
+                    // Reject rooftops, containers, oil tanks, and deep pits!
+                    if (Mathf.Abs(hit.position.y - targetFloorY) > maxHeightDelta)
+                        continue;
+
+                    // Keep minimum distance from target (e.g. player in Zombie Survival)
+                    if (minDistFromTarget > 0f && Vector3.Distance(hit.position, reachableTarget) < minDistFromTarget)
+                        continue;
+
+                    // Reject points right on top of other spawns
+                    if (avoidSpots != null)
+                    {
+                        bool tooClose = false;
+                        for (int i = 0; i < avoidSpots.Count; i++)
+                        {
+                            if (Vector3.Distance(hit.position, avoidSpots[i]) < 2.2f) { tooClose = true; break; }
+                        }
+                        if (tooClose) continue;
+                    }
+
+                    Vector3 candidate = hit.position + Vector3.up * 0.06f;
+                    if (Physics.CheckCapsule(candidate + Vector3.up * 0.48f, candidate + Vector3.up * 1.65f, 0.34f, mask, QueryTriggerInteraction.Ignore))
+                        continue;
+
+                    // Guarantee bot is NOT trapped on an isolated NavMesh island or fenced pocket!
+                    if (hasReachTarget)
+                    {
+                        if (!UnityEngine.AI.NavMesh.CalculatePath(hit.position, navTarget, UnityEngine.AI.NavMesh.AllAreas, _spawnCheckPath)
+                            || _spawnCheckPath.status != UnityEngine.AI.NavMeshPathStatus.PathComplete)
+                            continue;
+                    }
+
+                    validPos = candidate;
+                    return true;
+                }
+            }
+            return false;
         }
 
         public void ApplyOnlineAssignedTeam(TeamSide assigned, int slotIndex = -1)
@@ -592,6 +666,7 @@ namespace StrikeZone
             SelectedMapIndex = Mathf.Clamp(mapIndex, 0, MapSceneNames.Length - 1);
             if (SelectedMode == GameModeType.ZombieSurvival)
             {
+                _usedMatchSpawns.Clear();
                 PlayerTeam = TeamSide.Swat;
             }
             else if (authoritativeTeam.HasValue)
@@ -879,17 +954,53 @@ namespace StrikeZone
         private void GetDistributedZombiePerimeterSpawn(int index, int totalZombies, out Vector3 pos, out Quaternion rot)
         {
             Vector3 playerPos = Player != null ? Player.transform.position : Vector3.zero;
-            float angle = ((index / (float)Mathf.Max(1, totalZombies)) * Mathf.PI * 2f) + 0.45f;
-            float radius = 25f + (index % 3) * 5.5f;
-            Vector3 desired = new Vector3(Mathf.Cos(angle) * radius, 0.1f, Mathf.Sin(angle) * radius);
-            if (Vector3.Distance(desired, playerPos) < 18f)
-                desired = -desired;
+            float baseFloorY = playerPos.y;
+            float baseAngle = ((index / (float)Mathf.Max(1, totalZombies)) * Mathf.PI * 2f) + 0.45f;
 
-            if (UnityEngine.AI.NavMesh.SamplePosition(desired, out UnityEngine.AI.NavMeshHit hit, 10f, UnityEngine.AI.NavMesh.AllAreas))
-                pos = new Vector3(hit.position.x, hit.position.y + 0.06f, hit.position.z);
-            else
-                pos = desired;
+            // Try concentric perimeter rings around player & center first (strictly ground-level + PathComplete to player!)
+            bool found = false;
+            pos = playerPos;
+            float[] ringRadii = { 22f, 28f, 17f, 34f, 14f };
+            for (int r = 0; r < ringRadii.Length && !found; r++)
+            {
+                for (int aTry = 0; aTry < 6 && !found; aTry++)
+                {
+                    float ang = baseAngle + aTry * (Mathf.PI / 3f);
+                    float rad = ringRadii[r] + (index % 2) * 3.0f;
+                    Vector3 centerBias = Vector3.Lerp(Vector3.zero, playerPos, 0.35f);
+                    Vector3 desired = new Vector3(centerBias.x + Mathf.Cos(ang) * rad, baseFloorY, centerBias.z + Mathf.Sin(ang) * rad);
+                    if (TryFindReachableGroundSpawn(desired, playerPos, baseFloorY, 2.2f, 8f, 11.5f, _usedMatchSpawns, out Vector3 okPos))
+                    {
+                        pos = okPos;
+                        found = true;
+                    }
+                }
+            }
 
+            // Fallback to verified scene Waypoints (e.g. tight arenas or IndustrialDistrict)
+            if (!found)
+            {
+                GameObject wpRoot = GameObject.Find("Waypoints");
+                if (wpRoot != null && wpRoot.transform.childCount > 0)
+                {
+                    for (int w = 0; w < wpRoot.transform.childCount && !found; w++)
+                    {
+                        Vector3 wp = wpRoot.transform.GetChild((index + w) % wpRoot.transform.childCount).position;
+                        if (TryFindReachableGroundSpawn(wp, playerPos, baseFloorY, 2.4f, 10f, 8.5f, _usedMatchSpawns, out Vector3 wpOk))
+                        {
+                            pos = wpOk;
+                            found = true;
+                        }
+                    }
+                }
+            }
+
+            if (!found && TryFindReachableGroundSpawn(Vector3.zero, playerPos, baseFloorY, 2.5f, 14f, 8.0f, null, out Vector3 finalOk))
+                pos = finalOk;
+            else if (!found && UnityEngine.AI.NavMesh.SamplePosition(playerPos + Vector3.forward * 14f, out UnityEngine.AI.NavMeshHit lastHit, 10f, UnityEngine.AI.NavMesh.AllAreas))
+                pos = new Vector3(lastHit.position.x, lastHit.position.y + 0.06f, lastHit.position.z);
+
+            _usedMatchSpawns.Add(pos);
             Vector3 look = playerPos - pos;
             look.y = 0f;
             rot = look.sqrMagnitude > 0.25f ? Quaternion.LookRotation(look.normalized) : Quaternion.identity;
@@ -943,6 +1054,7 @@ namespace StrikeZone
 
             if (SelectedMode == GameModeType.ZombieSurvival)
             {
+                _usedMatchSpawns.Clear();
                 PlayerTeam = TeamSide.Swat;
                 if (Player != null)
                 {

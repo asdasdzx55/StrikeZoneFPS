@@ -441,9 +441,14 @@ namespace StrikeZone
                 Debug.Log($"[IndustrialBuild] Centered IndustrialWorld. PinkOrTransCount={pinkOrTransCount} AddedMeshColliders={addedColliders}");
             }
 
-            // Bake unified NavMesh AFTER solidifying building/gate colliders so bots cannot enter hollow uncollided shells
+            // Seal off the outer sprawling factory into a crisp ~96m x 96m tactical compound (X in [-48,+48], Z in [-46,+50])
+            BuildIndustrialPerimeter(arena.transform);
+
+            // Bake unified NavMesh STRICTLY inside the playable ground volume so roofs/tanks/containers & outer dead yards are never baked!
             NavMeshSurface nav = arena.AddComponent<NavMeshSurface>();
-            nav.collectObjects = CollectObjects.All;
+            nav.collectObjects = CollectObjects.Volume;
+            nav.center = new Vector3(0f, 1.5f, 2f);
+            nav.size = new Vector3(94f, 5.2f, 94f);
             nav.BuildNavMesh();
 
             // Resolve center BombSite NavMesh hub near (0,0,0)
@@ -554,18 +559,84 @@ namespace StrikeZone
             }
         }
 
+        private static void BuildIndustrialPerimeter(Transform arenaParent)
+        {
+            GameObject peri = new GameObject("IndustrialPerimeter");
+            peri.transform.SetParent(arenaParent, false);
+
+            Material wallMat = AssetDatabase.LoadAssetAtPath<Material>(PackRoot + "/Textures/Concrete_wall/UNIConcrete_walls/UNIConcrete_wall_v1/UNIConcrete_wall_v1.mat");
+            if (wallMat == null)
+            {
+                wallMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+                wallMat.color = new Color(0.42f, 0.42f, 0.40f);
+            }
+            Material trimMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/House/TrimDark.mat");
+            if (trimMat == null) trimMat = wallMat;
+
+            // X in [-48, +48] (96m wide), Z in [-46, +50] (96m deep), Height 5.6m
+            const float minX = -48f, maxX = 48f, minZ = -46f, maxZ = 50f;
+            const float wallH = 5.6f, thick = 1.6f;
+            float midX = (minX + maxX) * 0.5f;
+            float midZ = (minZ + maxZ) * 0.5f;
+            float widthX = (maxX - minX) + thick;
+            float depthZ = (maxZ - minZ) + thick;
+
+            SpawnPerimeterSegment(peri.transform, "PeriWall_North", new Vector3(midX, wallH * 0.5f - 0.6f, maxZ), new Vector3(widthX, wallH, thick), wallMat, trimMat);
+            SpawnPerimeterSegment(peri.transform, "PeriWall_South", new Vector3(midX, wallH * 0.5f - 0.6f, minZ), new Vector3(widthX, wallH, thick), wallMat, trimMat);
+            SpawnPerimeterSegment(peri.transform, "PeriWall_East", new Vector3(maxX, wallH * 0.5f - 0.6f, midZ), new Vector3(thick, wallH, depthZ), wallMat, trimMat);
+            SpawnPerimeterSegment(peri.transform, "PeriWall_West", new Vector3(minX, wallH * 0.5f - 0.6f, midZ), new Vector3(thick, wallH, depthZ), wallMat, trimMat);
+
+            // Corner pillars for clean tactical framing
+            Vector3[] corners = {
+                new Vector3(minX, wallH * 0.5f - 0.3f, minZ),
+                new Vector3(maxX, wallH * 0.5f - 0.3f, minZ),
+                new Vector3(minX, wallH * 0.5f - 0.3f, maxZ),
+                new Vector3(maxX, wallH * 0.5f - 0.3f, maxZ)
+            };
+            for (int i = 0; i < corners.Length; i++)
+            {
+                GameObject p = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                p.name = $"PeriPillar_{i}";
+                p.transform.SetParent(peri.transform, false);
+                p.transform.position = corners[i];
+                p.transform.localScale = new Vector3(2.8f, wallH + 1.0f, 2.8f);
+                p.isStatic = true;
+                p.GetComponent<Renderer>().sharedMaterial = trimMat;
+            }
+            Debug.Log("[IndustrialBuild] Built 96m x 96m IndustrialPerimeter containment walls.");
+        }
+
+        private static void SpawnPerimeterSegment(Transform parent, string name, Vector3 pos, Vector3 scale, Material wallMat, Material trimMat)
+        {
+            GameObject w = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            w.name = name;
+            w.transform.SetParent(parent, false);
+            w.transform.position = pos;
+            w.transform.localScale = scale;
+            w.isStatic = true;
+            w.GetComponent<Renderer>().sharedMaterial = wallMat;
+
+            GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cap.name = name + "_Cap";
+            cap.transform.SetParent(parent, false);
+            cap.transform.position = new Vector3(pos.x, pos.y + scale.y * 0.5f + 0.16f, pos.z);
+            cap.transform.localScale = new Vector3(scale.x + 0.15f, 0.32f, scale.z + 0.15f);
+            cap.isStatic = true;
+            cap.GetComponent<Renderer>().sharedMaterial = trimMat;
+        }
+
         private static List<Vector3> SelectOpenTeamFormation(bool isSwatSide, int count, Vector3 centerNav)
         {
             var candidates = new List<(Vector3 pos, float score)>();
             var path = new UnityEngine.AI.NavMeshPath();
             int mask = ~(1 << 2);
 
-            float zStart = isSwatSide ? -56f : 22f;
-            float zEnd = isSwatSide ? -22f : 56f;
+            float zStart = isSwatSide ? -43f : 20f;
+            float zEnd = isSwatSide ? -20f : 44f;
 
             for (float z = zStart; z <= zEnd; z += 4f)
             {
-                for (float x = -44f; x <= 44f; x += 4f)
+                for (float x = -42f; x <= 42f; x += 4f)
                 {
                     Vector3 probe = new Vector3(x, 0f, z);
                     if (!UnityEngine.AI.NavMesh.SamplePosition(probe, out UnityEngine.AI.NavMeshHit hit, 1.4f, UnityEngine.AI.NavMesh.AllAreas))
@@ -585,9 +656,9 @@ namespace StrikeZone
                     if (Physics.Raycast(pt + Vector3.up * 1.8f, Vector3.up, 4.2f, mask, QueryTriggerInteraction.Ignore))
                         continue;
 
-                    // 4-way clearance >= 2.2m + forward sightline >= 7.5m toward center
+                    // 4-way clearance >= 2.2m + forward sightline >= 12.0m toward center (avoid spawning staring at oil tanks!)
                     Vector3 fwd = (centerNav - pt).ZeroY().normalized;
-                    if (Physics.Raycast(pt + Vector3.up * 1.35f, fwd, 7.5f, mask, QueryTriggerInteraction.Ignore))
+                    if (Physics.Raycast(pt + Vector3.up * 1.35f, fwd, 12.0f, mask, QueryTriggerInteraction.Ignore))
                         continue;
                     if (Physics.Raycast(pt + Vector3.up * 1.15f, Vector3.left, 2.2f, mask, QueryTriggerInteraction.Ignore)
                         || Physics.Raycast(pt + Vector3.up * 1.15f, Vector3.right, 2.2f, mask, QueryTriggerInteraction.Ignore)
@@ -598,25 +669,31 @@ namespace StrikeZone
                         || path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete)
                         continue;
 
-                    // Prefer well-centered avenue positions at ~35m distance from BombSite
-                    float score = -Mathf.Abs(distCenter - 35f) * 1.2f - Mathf.Abs(pt.x) * 0.35f;
+                    // Prefer open South-West hangar avenue for SWAT & centered lanes at ~35m from BombSite
+                    float swBonus = (isSwatSide && pt.x < -10f) ? 8.0f : 0f;
+                    float score = swBonus - Mathf.Abs(distCenter - 36f) * 1.1f - Mathf.Abs(pt.x) * 0.25f;
                     candidates.Add((pt, score));
                 }
             }
 
             candidates.Sort((a, b) => b.score.CompareTo(a.score));
             var chosen = new List<Vector3>();
-            foreach (var c in candidates)
+            float[] minSpacings = { 4.5f, 3.0f, 1.8f };
+            foreach (float minSp in minSpacings)
             {
-                bool farEnough = true;
-                for (int i = 0; i < chosen.Count; i++)
+                if (chosen.Count >= count) break;
+                foreach (var c in candidates)
                 {
-                    if (Vector3.Distance(c.pos, chosen[i]) < 4.5f) { farEnough = false; break; }
-                }
-                if (farEnough)
-                {
-                    chosen.Add(c.pos);
-                    if (chosen.Count >= count) break;
+                    bool farEnough = true;
+                    for (int i = 0; i < chosen.Count; i++)
+                    {
+                        if (Vector3.Distance(c.pos, chosen[i]) < minSp) { farEnough = false; break; }
+                    }
+                    if (farEnough)
+                    {
+                        chosen.Add(c.pos);
+                        if (chosen.Count >= count) break;
+                    }
                 }
             }
 
@@ -685,9 +762,11 @@ namespace StrikeZone
         private static void CaptureIndustrialThumbnail()
         {
             Directory.CreateDirectory("Assets/Resources/LobbyUI");
+            DynamicGI.UpdateEnvironment();
             GameObject camObj = new GameObject("IndustrialThumbCam");
             Camera cam = camObj.AddComponent<Camera>();
             cam.fieldOfView = 58f;
+            cam.allowHDR = false;
             cam.clearFlags = CameraClearFlags.Skybox;
             cam.transform.position = new Vector3(28f, 18f, -38f);
             cam.transform.LookAt(new Vector3(-8f, 3.5f, 2f));

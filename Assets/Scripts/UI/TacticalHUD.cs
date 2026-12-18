@@ -2434,8 +2434,8 @@ namespace StrikeZone
                     Destroy(_mapStripRoot.GetChild(i).gameObject);
                 _mapStripBtns.Clear();
 
-                float w = storyMode ? 132f : 184f;
-                float gap = 12f;
+                float w = storyMode ? 120f : 184f;
+                float gap = storyMode ? 8f : 12f;
                 float totalW = count * w + (count - 1) * gap;
                 float startX = -totalW * 0.5f + w * 0.5f;
 
@@ -3296,10 +3296,7 @@ namespace StrikeZone
             btn.colors = cols;
             var lbl = btn.GetComponentInChildren<TMP_Text>();
             if (lbl != null)
-            {
                 lbl.color = textCol;
-                lbl.outlineWidth = textCol == Palette.Shadow ? 0f : 0.16f;
-            }
         }
 
         private UnityEngine.UI.Text CreateArabicText(RectTransform parent, string name, int fontSize, Color color, TextAnchor align, FontStyle style = FontStyle.Bold)
