@@ -31,6 +31,9 @@ namespace StrikeZone
         private AudioClip _bodyHitClip;
         private AudioClip _zombieGrowlClip;
         private AudioClip _zombieGrowlAltClip;
+        private readonly List<AudioClip> _zombieGroanClips = new List<AudioClip>();
+        private readonly List<AudioClip> _zombieAttackClips = new List<AudioClip>();
+        private readonly List<AudioClip> _zombieDeathClips = new List<AudioClip>();
         private AudioClip _bossRoarClip;
         private AudioClip _zombieAttackClip;
         private AudioClip _zombieDeathClip;
@@ -42,8 +45,23 @@ namespace StrikeZone
         private readonly Dictionary<string, AudioClip> _weaponShots = new Dictionary<string, AudioClip>();
         private AudioClip _winStingClip;
         private AudioClip _loseStingClip;
+        private AudioClip _menuIntroTheme;
+        private AudioClip _combatTheme;
+        private AudioClip _startupStingClip;
         private AudioClip _ambientClip;
         private AudioClip _uiClickClip;
+
+        private static bool _sessionIntroPlayed;
+        private float _lastZombieGroanTime = -10f;
+        private float _lastZombieAttackTime = -10f;
+        private float _targetMusicGain = 0.50f;
+        private bool _subscribedToGameLoop;
+
+        public int RealZombieClipCount => _zombieGroanClips.Count + _zombieAttackClips.Count + _zombieDeathClips.Count + (_bossRoarClip != null && _bossRoarClip.name.Contains("zombie") ? 1 : 0);
+        public bool HasRealMenuTheme => _menuIntroTheme != null;
+        public bool HasRealCombatTheme => _combatTheme != null;
+        public bool IsMusicPlaying => _ambientSource != null && _ambientSource.isPlaying;
+        public string CurrentMusicClipName => _ambientSource != null && _ambientSource.clip != null ? _ambientSource.clip.name : "";
 
         private void Awake()
         {
@@ -65,11 +83,28 @@ namespace StrikeZone
             _reloadClip = AudioSynth.CreateReloadClick();
             _dryFireClip = AudioSynth.CreateDryFireClick();
             _bodyHitClip = AudioSynth.CreateBodyHitThump();
-            _zombieGrowlClip = AudioSynth.CreateZombieGrowl(0);
-            _zombieGrowlAltClip = AudioSynth.CreateZombieGrowl(1);
-            _bossRoarClip = AudioSynth.CreateBossZombieRoar();
-            _zombieAttackClip = AudioSynth.CreateZombieAttackBite();
-            _zombieDeathClip = AudioSynth.CreateZombieDeathGroan();
+
+            // Load real CC0 human-recorded zombie audio files from Resources/Audio (with synth fallbacks)
+            for (int i = 0; i < 4; i++)
+            {
+                AudioClip g = Resources.Load<AudioClip>($"Audio/zombie_groan_{i}");
+                if (g != null) _zombieGroanClips.Add(g);
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                AudioClip a = Resources.Load<AudioClip>($"Audio/zombie_attack_{i}");
+                if (a != null) _zombieAttackClips.Add(a);
+                AudioClip d = Resources.Load<AudioClip>($"Audio/zombie_death_{i}");
+                if (d != null) _zombieDeathClips.Add(d);
+            }
+            AudioClip realBoss = Resources.Load<AudioClip>("Audio/zombie_boss_roar");
+
+            _zombieGrowlClip = _zombieGroanClips.Count > 0 ? _zombieGroanClips[0] : AudioSynth.CreateZombieGrowl(0);
+            _zombieGrowlAltClip = _zombieGroanClips.Count > 1 ? _zombieGroanClips[1] : AudioSynth.CreateZombieGrowl(1);
+            _bossRoarClip = realBoss != null ? realBoss : AudioSynth.CreateBossZombieRoar();
+            _zombieAttackClip = _zombieAttackClips.Count > 0 ? _zombieAttackClips[0] : AudioSynth.CreateZombieAttackBite();
+            _zombieDeathClip = _zombieDeathClips.Count > 0 ? _zombieDeathClips[0] : AudioSynth.CreateZombieDeathGroan();
+
             _grenadeThrowClip = AudioSynth.CreateGrenadeThrow();
             _explosionClip = AudioSynth.CreateExplosionBoom();
             _shotgunClip = AudioSynth.CreateShotgunBlast();
@@ -80,14 +115,20 @@ namespace StrikeZone
                 _weaponShots[ids[i]] = AudioSynth.CreateWeaponProfileShot(ids[i]);
             _winStingClip = AudioSynth.CreateMilestoneSting(true);
             _loseStingClip = AudioSynth.CreateMilestoneSting(false);
-            _ambientClip = AudioSynth.CreateAmbientDepotLoop();
+            _startupStingClip = AudioSynth.CreateMilestoneSting(true);
+
+            // Load real CC0 game-start/menu intro theme & combat track
+            _menuIntroTheme = Resources.Load<AudioClip>("Audio/menu_intro_theme");
+            _combatTheme = Resources.Load<AudioClip>("Audio/combat_theme");
+            _ambientClip = _menuIntroTheme != null ? _menuIntroTheme : AudioSynth.CreateAmbientDepotLoop();
             _uiClickClip = AudioSynth.CreateUiClick();
 
             _ambientSource = gameObject.AddComponent<AudioSource>();
             _ambientSource.clip = _ambientClip;
             _ambientSource.loop = true;
             _ambientSource.spatialBlend = 0f;
-            _ambientSource.volume = 0.25f * musicVol;
+            _targetMusicGain = 0.50f;
+            _ambientSource.volume = _targetMusicGain * musicVol;
             _ambientSource.Play();
 
             _uiSource = gameObject.AddComponent<AudioSource>();
@@ -104,14 +145,91 @@ namespace StrikeZone
                 src.rolloffMode = AudioRolloffMode.Linear;
                 _worldPool.Add(src);
             }
+
+            if (!_sessionIntroPlayed)
+            {
+                _sessionIntroPlayed = true;
+                PlayStartupIntroSound();
+            }
         }
+
+        private void Start()
+        {
+            TryBindGameLoop();
+            if (GameLoop.Instance != null)
+                ApplyMusicForState(GameLoop.Instance.State);
+        }
+
+        private void OnDestroy()
+        {
+            if (_subscribedToGameLoop && GameLoop.Instance != null)
+                GameLoop.Instance.StateChanged -= ApplyMusicForState;
+            _subscribedToGameLoop = false;
+        }
+
+        private void Update()
+        {
+            if (!_subscribedToGameLoop) TryBindGameLoop();
+            if (_ambientSource != null)
+            {
+                float want = _targetMusicGain * musicVol;
+                if (Mathf.Abs(_ambientSource.volume - want) > 0.004f)
+                    _ambientSource.volume = Mathf.MoveTowards(_ambientSource.volume, want, Time.unscaledDeltaTime * 0.55f);
+            }
+        }
+
+        private void TryBindGameLoop()
+        {
+            if (_subscribedToGameLoop || GameLoop.Instance == null) return;
+            GameLoop.Instance.StateChanged += ApplyMusicForState;
+            _subscribedToGameLoop = true;
+        }
+
+        public void ApplyMusicForState(GameState state)
+        {
+            if (_ambientSource == null) return;
+            AudioClip desiredClip = _menuIntroTheme != null ? _menuIntroTheme : _ambientClip;
+            float desiredGain = 0.50f;
+
+            if (state == GameState.Playing)
+            {
+                GameModeType mode = GameLoop.Instance != null ? GameLoop.Instance.SelectedMode : GameModeType.StoryCampaign;
+                bool useBattle = (mode == GameModeType.TeamDeathmatch || mode == GameModeType.BombDefusal) && _combatTheme != null;
+                desiredClip = useBattle ? _combatTheme : (_menuIntroTheme != null ? _menuIntroTheme : _ambientClip);
+                desiredGain = useBattle ? 0.14f : 0.18f;
+            }
+            else if (state == GameState.Paused)
+            {
+                desiredGain = 0.10f;
+            }
+            else if (state == GameState.Ended)
+            {
+                desiredClip = _menuIntroTheme != null ? _menuIntroTheme : _ambientClip;
+                desiredGain = 0.24f;
+            }
+
+            _targetMusicGain = desiredGain;
+            if (desiredClip != null && _ambientSource.clip != desiredClip)
+            {
+                _ambientSource.clip = desiredClip;
+                _ambientSource.loop = true;
+                _ambientSource.volume = desiredGain * musicVol * 0.35f;
+                _ambientSource.Play();
+            }
+            else if (!_ambientSource.isPlaying && desiredClip != null)
+            {
+                _ambientSource.Play();
+            }
+        }
+
+        public void PlayStartupIntroSound() => Play2D(_startupStingClip, 0.52f * Mathf.Max(0.35f, musicVol), 0.96f);
 
         public void SetMusicVolume(float value)
         {
             musicVol = Mathf.Clamp01(value);
             PlayerPrefs.SetFloat("StrikeZone_MusicVol", musicVol);
             if (_ambientSource != null)
-                _ambientSource.volume = 0.25f * musicVol;
+                _ambientSource.volume = _targetMusicGain * musicVol;
         }
 
         public void SetSfxVolume(float value)
@@ -128,9 +246,34 @@ namespace StrikeZone
         public void PlayFootstep(float speedNorm) => Play2D(_footstepClip, Mathf.Lerp(0.18f, 0.34f, speedNorm), Random.Range(0.90f, 1.12f));
         public void PlayDryFire() => Play2D(_dryFireClip, 0.78f, Random.Range(0.96f, 1.04f));
         public void PlayBodyHit() => Play2D(_bodyHitClip, 0.85f, Random.Range(0.92f, 1.08f));
-        public void PlayZombieGroan(Vector3 pos, bool boss) => Play3D(boss ? _bossRoarClip : (Random.value > 0.5f ? _zombieGrowlClip : _zombieGrowlAltClip), pos, boss ? 0.92f : 0.68f, boss ? Random.Range(0.86f, 0.98f) : Random.Range(0.85f, 1.12f));
-        public void PlayZombieAttack(Vector3 pos, bool boss = false) => Play3D(boss ? _bossRoarClip : _zombieAttackClip, pos, boss ? 0.96f : 0.82f, boss ? 0.92f : Random.Range(0.88f, 1.10f));
-        public void PlayZombieDeath(Vector3 pos, bool boss) => Play3D(_zombieDeathClip, pos, boss ? 0.95f : 0.72f, boss ? 0.74f : Random.Range(0.88f, 1.08f));
+
+        public void PlayZombieGroan(Vector3 pos, bool boss)
+        {
+            if (!boss && Time.time - _lastZombieGroanTime < 0.75f) return;
+            _lastZombieGroanTime = Time.time;
+            AudioClip clip = boss
+                ? _bossRoarClip
+                : (_zombieGroanClips.Count > 0 ? _zombieGroanClips[Random.Range(0, _zombieGroanClips.Count)] : (Random.value > 0.5f ? _zombieGrowlClip : _zombieGrowlAltClip));
+            Play3D(clip, pos, boss ? 0.96f : 0.78f, boss ? Random.Range(0.64f, 0.76f) : Random.Range(0.84f, 1.08f));
+        }
+
+        public void PlayZombieAttack(Vector3 pos, bool boss = false)
+        {
+            if (!boss && Time.time - _lastZombieAttackTime < 0.18f) return;
+            _lastZombieAttackTime = Time.time;
+            AudioClip clip = boss
+                ? _bossRoarClip
+                : (_zombieAttackClips.Count > 0 ? _zombieAttackClips[Random.Range(0, _zombieAttackClips.Count)] : _zombieAttackClip);
+            Play3D(clip, pos, boss ? 0.98f : 0.88f, boss ? 0.70f : Random.Range(0.86f, 1.08f));
+        }
+
+        public void PlayZombieDeath(Vector3 pos, bool boss)
+        {
+            AudioClip clip = boss
+                ? _bossRoarClip
+                : (_zombieDeathClips.Count > 0 ? _zombieDeathClips[Random.Range(0, _zombieDeathClips.Count)] : _zombieDeathClip);
+            Play3D(clip, pos, boss ? 0.98f : 0.82f, boss ? 0.58f : Random.Range(0.84f, 1.04f));
+        }
         public void PlayGrenadeThrow() => Play2D(_grenadeThrowClip, 0.8f, Random.Range(0.95f, 1.06f));
         public void PlayExplosion(Vector3 pos) => Play3D(_explosionClip, pos, 1.0f, Random.Range(0.92f, 1.06f));
         public void PlayMilestone(bool victory) => Play2D(victory ? _winStingClip : _loseStingClip, 0.85f, 1f);

@@ -291,7 +291,13 @@ namespace StrikeZone
             if (_siteVisualRoot != null && !_siteVisualRoot.activeSelf)
                 _siteVisualRoot.SetActive(true);
 
-            if (GameLoop.Instance.State != GameState.Playing) return;
+            if (GameLoop.Instance.State != GameState.Playing)
+            {
+                IsPlanting = false;
+                IsDefusing = false;
+                ActiveOperatorLabel = "";
+                return;
+            }
 
             UpdateLocalPrompt();
 
@@ -473,6 +479,8 @@ namespace StrikeZone
             State = BombSiteState.Defused;
             ActionProgress = 1f;
             IsDefusing = false;
+            IsPlanting = false;
+            ActiveOperatorLabel = "";
             if (_c4PulseLight != null) _c4PulseLight.color = Palette.HealthGreen;
             UpdateVisualColors();
             AudioManager.Instance?.PlayBuyConfirm();

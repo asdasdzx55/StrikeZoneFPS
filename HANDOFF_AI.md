@@ -161,16 +161,20 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v32)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v33)
 
-- **تحديث `v32` — إغلاق حدود المجمع الصناعي (`96m × 96m`) + إضافة حلقة القصة `EP 07` + منع الزومبي/الفرق من النزول فوق الأسطح أو محبوسين:**
-  - **إحكام حدود `IndustrialDistrict` (`IndustrialMapImporter.cs`):** إضافة أسوار خرسانية محكمة (`IndustrialPerimeter`: `X ∈ [-48,+48]`, `Z ∈ [-46,+50]`, ارتفاع `5.6m`) لتقليص المساحة الميتة الخارجية وتركيز القتال حول الهناجر والجسور والتقاطع المركزي، مع حصر خبز الـ `NavMeshSurface` ضمن حجم أرضي مغلق (`CollectObjects.Volume`, `center=(0,1.5,2)`, `size=(94,5.2,94)`) وتحديث صورة `Assets/Resources/LobbyUI/Map_6.png` بلقطة جوية حية من داخل اللعبة.
-  - **إصلاح توزيع الزومبي والفرق والقصة جذرياً (`GameLoop.cs`, `StoryMissionManager.cs`):** إضافة الدالة الموحدة `TryFindReachableGroundSpawn()` التي تفرض مطابقة مستوى الأرض (`maxHeightDelta`), فحص الفراغ بالكبسولة (`Physics.CheckCapsule`), و**ضمان اتصال المسار الكامل (`NavMeshPathStatus.PathComplete`)** للاعب/الهدف لمنع ظهور أي زومبي أو جندي فوق الأسطح أو محبوساً خلف سياج في جميع الخرائط (بما في ذلك `ZombieSurvival`، `TDM`/`Bomb`، و`StoryCampaign`).
-  - **إدماج المجمع الصناعي في طور القصة (`StoryMissionManager.cs`, `TacticalHUD.cs`):** إضافة الحلقة الجديدة **`EP 07: INDUSTRIAL OUTBREAK` (`المجمع الصناعي المحاصر`)** (إجمالي `11` حلقة متسلسلة حتى النهاية `EP 11: LAB CORE: THE ANTIDOTE`) مع ضبط عرض شريط الحلقات وإصلاح `NullReferenceException` كان يحدث داخل `TMP_Text.set_outlineWidth` في `SetButtonAccentColor`.
-- **نتائج الفحص التلقائي والبصري (`VerifyV32`, Win64 Standalone):** `PASS=6 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `STORY_EP07_INDUSTRIAL_DEFINED total=11`, `PERIMETER_WALLS_PRESENT`, `ZOMBIES_ALL_GROUNDED_AND_REACHABLE total=10 ground=10 path=10 inside=10`, `ZOMBIE_ALLIES_REACHABLE allies=3 path=3`, `STORY_EP07_STARTED_LIVE`, `STORY_EP07_ENEMIES_GROUNDED_REACHABLE total=7 ground=7 path=7`).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=630589532`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1857769140`, حجم ملف الـ APK: `294,194,982` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v32`.
+- **تحديث `v33` — توحيد قواعد الأطوار ومنع التضارب (إعادة نزول مفتوحة في القنبلة وTDM) + استيراد أصوات زومبي حقيقية وموسيقى بداية اللعبة + تحسينات اللوبي و`IndustrialDistrict`:**
+  - **إزالة تضارب القواعد والأرواح الـ 3 (`GameLoop.cs`, `PlayerFPSController.cs`, `BombObjectiveController.cs`, `TacticalHUD.cs`):**
+    - إضافة خاصية `UsesLimitedRevives`: تقتصر الأرواح الـ 3 فقط على **طور القصة (`StoryCampaign`)** و**طور الزومبي (`ZombieSurvival`)**، بينما أصبحت **القنبلة (`BombDefusal`)** و**قتال الفرق (`TDM`)** و**الأونلاين** بإعادة نزول **غير محدودة** (`3.5s` في القنبلة و`2.5s` في TDM) حتى تنتهي المباراة بالهدف الحقيقي فقط (انفجار/تفكيك القنبلة أو بلوغ `15` قتلة أو الوقت).
+    - في القصة والزومبي: إصلاح نص شاشة الموت وتفعيل زر إعلان الفرصة الأخيرة **`LAST CHANCE (+1 REVIVE)`** عند نفاد الأرواح (`GrantBonusRevive`, مهلة `3.2s`)، وإضافة شارة الدور/الهدف بأسفل الشاشة (`DEFEND C4 (∞)` / `PLANT C4 (∞)` / `GOAL: 15 (∞)` / `REVIVES: X/3`)، وشرح قانون الطور بالعربية أسفل المعاينة، وتحديث زر القصة إلى **`STORY CAMPAIGN (11 EP)`** واتساع شارة اسم الخريطة، وإلغاء بدء اللعب بالخطأ بزر `Space` في اللوبي.
+  - **استيراد أصوات زومبي حقيقية وموسيقى بداية اللعبة والقتال (`Assets/Resources/Audio/`, `AudioManager.cs`):**
+    - استيراد **9 ملفات WAV حقيقية للزومبي** (CC0 *Zombies Sound Pack* by artisticdude: `zombie_groan_0..3`, `zombie_attack_0..1`, `zombie_death_0..1`, `zombie_boss_roar`) مع مانع تكدّس صوتي.
+    - استيراد موسيقى البداية **`menu_intro_theme.ogg`** (CC0 *Tragic Ambient Main Menu*) + صوت إقلاع عند فتح اللعبة (`PlayStartupIntroSound`) وموسيقى القتال **`combat_theme.mp3`** (CC0 *Battle Theme A*) مع تبديل وتخفيض تدريجي للصوت عند الدخول للعب أو الإيقاف المؤقت.
+  - **تصحيح زاوية نزول اللاعب في `IndustrialDistrict` (`IndustrialMapImporter.cs`):** نقل نقطة البداية إلى الجادة الجنوبية الغربية المفتوحة `(-32, 0.13, -28)` برؤية صافية نحو الهناجر (`fwdHit15m=False CLEAR`) بدل خزان الوقود.
+- **نتائج الفحص التلقائي والبصري (`VerifyV33`, Win64 Standalone):** `PASS=9 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `REAL_ZOMBIE_AUDIO_LOADED count=9`, `REAL_MENU_AND_COMBAT_THEMES_LOADED`, `GAME_START_THEME_PLAYING_AT_TITLE`, `COMBAT_THEME_SWITCHED_IN_BOMB`, `BOMB_DEFUSAL_USES_UNLIMITED_REVIVES`, `TDM_USES_UNLIMITED_REVIVES`, `ZOMBIE_USES_LIMITED_REVIVES_3`, `INDUSTRIAL_SPAWN_CLEAR_WEST_AVENUE`, `BOMB_DEFUSAL_SURVIVES_4_DEATHS deaths=4`).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=635064652`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1866987451`, حجم ملف الـ APK: `298,682,764` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v33`.
 
 ---
 
@@ -182,6 +186,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v32 — إغلاق حدود المجمع الصناعي IndustrialDistrict بسور 96×96م مع NavMesh أرضي محصور، وإضافة حلقة القصة EP 07 المجمع الصناعي المحاصر، وإصلاح توزيع الزومبي والفرق والقصة جذرياً عبر TryFindReachableGroundSpawn لمنع النزول فوق الأسطح أو حبس الأعداء، وإصلاح خطأ TMP outlineWidth، إضافة لأنظمة v25–v31) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v33 — توحيد قواعد الأطوار بحيث تكون إعادة النزول غير محدودة في القنبلة وTDM و3 أرواح مع فرصة إعلان أخيرة في القصة والزومبي، واستيراد 9 أصوات زومبي حقيقية WAV وموسيقى بداية اللعبة والقتال OGG/MP3 بنظام CC0، وتصحيح زاوية نزول اللاعب في IndustrialDistrict وتحسين اللوبي والـ HUD، إضافة لأنظمة v25–v32) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

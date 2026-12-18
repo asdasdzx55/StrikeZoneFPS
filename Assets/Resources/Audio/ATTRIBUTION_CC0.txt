@@ -1,0 +1,16 @@
+All audio files in this folder are Public Domain / CC0 1.0 Universal from OpenGameArt.org:
+
+- zombie_groan_0..3.wav, zombie_attack_0..1.wav, zombie_death_0..1.wav, zombie_boss_roar.wav
+  Source: Zombies Sound Pack by artisticdude
+  URL: https://opengameart.org/content/zombies-sound-pack
+  License: CC0 1.0 (Public Domain)
+
+- menu_intro_theme.ogg
+  Source: Tragic Ambient Main Menu
+  URL: https://opengameart.org/content/tragic-ambient-main-menu
+  License: CC0 1.0 (Public Domain)
+
+- combat_theme.mp3
+  Source: Battle Theme A
+  URL: https://opengameart.org/content/battle-theme-a
+  License: CC0 1.0 (Public Domain)

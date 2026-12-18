@@ -84,6 +84,7 @@ namespace StrikeZone
         public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "TacticalHouse", "IndustrialDistrict" };
 
         public const int MaxRevivesPerMatch = 3;
+        public bool UsesLimitedRevives => !NetworkSessionService.IsOnlineActive && (SelectedMode == GameModeType.StoryCampaign || SelectedMode == GameModeType.ZombieSurvival);
         public const int PointsPerKill = 150;
         public const int PointsPerHeadshot = 75;
 
@@ -1331,10 +1332,17 @@ namespace StrikeZone
 
         public bool TryConsumeRevive()
         {
+            if (!UsesLimitedRevives) return true;
             if (RevivesRemaining <= 0) return false;
             RevivesRemaining--;
             ScoresChanged?.Invoke();
             return true;
+        }
+
+        public void GrantBonusRevive(int amount = 1)
+        {
+            RevivesRemaining = Mathf.Clamp(RevivesRemaining + Mathf.Max(1, amount), 0, MaxRevivesPerMatch + 2);
+            ScoresChanged?.Invoke();
         }
 
         public void NotifyPickup(string msg, Color color)

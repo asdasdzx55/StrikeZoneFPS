@@ -580,12 +580,19 @@ namespace StrikeZone
                     {
                         _deathTimerText.text = $"ELIMINATED — RESPAWNING AT TEAM BASE ({player.RespawnTimeRemaining:F1}s)";
                     }
+                    else if (!GameLoop.Instance.UsesLimitedRevives)
+                    {
+                        string sub = GameLoop.Instance.SelectedMode == GameModeType.BombDefusal
+                            ? "YOUR TEAM IS STILL PLAYING THE BOMB!"
+                            : "UNLIMITED RESPAWNS — GET BACK IN THE FIGHT!";
+                        _deathTimerText.text = $"ELIMINATED — RESPAWNING IN {player.RespawnTimeRemaining:F1}s\n{sub}";
+                    }
                     else
                     {
                         int revives = GameLoop.Instance.RevivesRemaining;
                         _deathTimerText.text = revives > 0
                             ? $"ELIMINATED — RESPAWNING IN {player.RespawnTimeRemaining:F1}s\nREVIVES LEFT: {revives} / {GameLoop.MaxRevivesPerMatch}"
-                            : "NO REVIVES REMAINING!\nRESTARTING MISSION...";
+                            : $"NO REVIVES LEFT — FAILS IN {player.RespawnTimeRemaining:F1}s\nWATCH AD TO CONTINUE!";
                     }
                 }
 
@@ -866,10 +873,13 @@ namespace StrikeZone
                         ? $"ZOMBIES KILLED: {gl.ZombieKills}    FINAL WAVE: {gl.ZombieWave}"
                         : $"TEAM SCORE   SWAT {gl.SwatScore}  :  {gl.HostileScore} HOSTILE");
 
+                string tailMetric = gl.UsesLimitedRevives
+                    ? $"REVIVES USED: {GameLoop.MaxRevivesPerMatch - gl.RevivesRemaining}/{GameLoop.MaxRevivesPerMatch}"
+                    : $"DEATHS: {gl.PlayerDeaths}";
                 _endStatsText.text =
                     $"{topLine}\n" +
                     $"KILLS: {gl.PlayerKills}    HEADSHOTS: {gl.PlayerHeadshots}    BONUS: {gl.BonusPoints} PTS\n" +
-                    $"ACCURACY: {gl.AccuracyPercent:F0}%    REVIVES USED: {GameLoop.MaxRevivesPerMatch - gl.RevivesRemaining}/{GameLoop.MaxRevivesPerMatch}";
+                    $"ACCURACY: {gl.AccuracyPercent:F0}%    {tailMetric}";
 
                 if (_endCashConvertText != null)
                 {
@@ -953,12 +963,30 @@ namespace StrikeZone
             GameLoop gl = GameLoop.Instance;
 
             if (_revivesBadgeBg != null)
-                _revivesBadgeBg.SetActive(!NetworkSessionService.IsOnlineActive);
+                _revivesBadgeBg.SetActive(true);
 
             if (_revivesBadgeText != null)
             {
-                _revivesBadgeText.text = $"REVIVES: {gl.RevivesRemaining} / {GameLoop.MaxRevivesPerMatch}";
-                _revivesBadgeText.color = gl.RevivesRemaining >= 2 ? Palette.HealthGreen : (gl.RevivesRemaining == 1 ? Palette.Accent : Palette.DangerRed);
+                if (NetworkSessionService.IsOnlineActive)
+                {
+                    _revivesBadgeText.text = "ONLINE: ∞ RESPAWN";
+                    _revivesBadgeText.color = Palette.ArmorBlue;
+                }
+                else if (gl.UsesLimitedRevives)
+                {
+                    _revivesBadgeText.text = $"REVIVES: {gl.RevivesRemaining} / {GameLoop.MaxRevivesPerMatch}";
+                    _revivesBadgeText.color = gl.RevivesRemaining >= 2 ? Palette.HealthGreen : (gl.RevivesRemaining == 1 ? Palette.Accent : Palette.DangerRed);
+                }
+                else if (gl.SelectedMode == GameModeType.BombDefusal)
+                {
+                    _revivesBadgeText.text = gl.PlayerTeam == TeamSide.Swat ? "DEFEND C4  (∞)" : "PLANT C4  (∞)";
+                    _revivesBadgeText.color = gl.PlayerTeam == TeamSide.Swat ? Palette.ArmorBlue : Palette.DangerRed;
+                }
+                else
+                {
+                    _revivesBadgeText.text = $"GOAL: {gl.TargetKills}  (∞)";
+                    _revivesBadgeText.color = Palette.Accent;
+                }
             }
 
             if (gl.SelectedMode == GameModeType.StoryCampaign)
@@ -1065,7 +1093,18 @@ namespace StrikeZone
             bool dead = GameLoop.Instance.Player.IsDead;
             _deathOverlayRoot.SetActive(dead);
             if (dead && _deathAdReviveBtn != null)
-                _deathAdReviveBtn.gameObject.SetActive(!NetworkSessionService.IsOnlineActive && GameLoop.Instance.RevivesRemaining > 0);
+            {
+                bool showAdRevive = GameLoop.Instance.UsesLimitedRevives;
+                _deathAdReviveBtn.gameObject.SetActive(showAdRevive);
+                if (showAdRevive)
+                {
+                    var adTxt = _deathAdReviveBtn.GetComponentInChildren<TMP_Text>();
+                    if (adTxt != null)
+                        adTxt.text = GameLoop.Instance.RevivesRemaining > 0
+                            ? "WATCH AD  —  INSTANT REVIVE"
+                            : "WATCH AD  —  LAST CHANCE (+1 REVIVE)";
+                }
+            }
         }
 
         private void RefreshWeaponHud()
@@ -1372,7 +1411,7 @@ namespace StrikeZone
             TMP_Text mHdr = CreateText(leftCard.rectTransform, "MHdr", "SELECT OPERATION MODE", 18, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
             SetRect(mHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(650f, 26f));
 
-            _modeStoryBtn = CreateButton(leftCard.rectTransform, "ModeStoryBtn", "STORY CAMPAIGN (10 EP)", new Vector2(0f, 246f), new Vector2(650f, 48f), () =>
+            _modeStoryBtn = CreateButton(leftCard.rectTransform, "ModeStoryBtn", "STORY CAMPAIGN (11 EP)", new Vector2(0f, 246f), new Vector2(650f, 48f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 _draftMode = GameModeType.StoryCampaign;
@@ -1552,7 +1591,7 @@ namespace StrikeZone
 
             _playPreviewImg = CreateSpriteImg(rightCard.rectTransform, "PlayPreviewImg", _whiteSprite, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -172f), new Vector2(760f, 300f), Color.white);
             _playPreviewImg.preserveAspect = false;
-            var tagPill = CreatePanel(rightCard.rectTransform, "TagPill", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(180f, -44f), new Vector2(300f, 34f), new Color(0.04f, 0.06f, 0.09f, 0.88f));
+            var tagPill = CreatePanel(rightCard.rectTransform, "TagPill", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(218f, -44f), new Vector2(376f, 34f), new Color(0.04f, 0.06f, 0.09f, 0.88f));
             _playPreviewTagText = CreateText(tagPill.rectTransform, "PlayPreviewTag", "EP 01  •  STORY", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_playPreviewTagText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
@@ -2256,9 +2295,15 @@ namespace StrikeZone
                 int mi = Mathf.Clamp(_draftMap, 0, ArenaTitlesAr.Length - 1);
                 if (_playPreviewImg != null) _playPreviewImg.sprite = LoadLobbySprite($"LobbyUI/Map_{mi}");
                 string modeLabel = _draftMode == GameModeType.ZombieSurvival ? "ZOMBIE" : (_draftMode == GameModeType.BombDefusal ? "BOMB DEFUSAL" : "TEAM MATCH");
-                if (_playPreviewTagText != null) _playPreviewTagText.text = $"{modeLabel}  •  {GameLoop.MapSceneNames[mi].ToUpperInvariant()}";
+                if (_playPreviewTagText != null) _playPreviewTagText.text = $"{modeLabel}  •  {GameLoop.MapSceneNames[mi].Replace("District", "").ToUpperInvariant()}";
                 if (_playStageTitleAr != null) _playStageTitleAr.text = ArabicShaper.Shape(ArenaTitlesAr[mi]);
-                if (_playStageDescAr != null) _playStageDescAr.text = ArabicShaper.ShapeParagraph(ArenaDescsAr[mi], 50);
+                string modeRuleAr = _draftMode switch
+                {
+                    GameModeType.BombDefusal => "القانون: الفوز بزرع/انفجار القنبلة أو فكّها — إعادة النزول مفتوحة بدون حد موت!",
+                    GameModeType.ZombieSurvival => "القانون: اصمد أمام الموجات حتى نهاية الوقت — لديك 3 محاولات إحياء.",
+                    _ => "القانون: أول فريق يصل لـ 15 قتلة يفوز — إعادة النزول مفتوحة بدون حد موت!"
+                };
+                if (_playStageDescAr != null) _playStageDescAr.text = ArabicShaper.ShapeParagraph(ArenaDescsAr[mi] + "\n" + modeRuleAr, 50);
             }
 
             if (_playLoadoutText != null && GameLoop.Instance != null)
@@ -2730,12 +2775,14 @@ namespace StrikeZone
             _deathOverlayRoot = deathBg.gameObject;
             _deathTimerText = CreateText(deathBg.rectTransform, "DeathTimer", "ELIMINATED — RESPAWNING", 22, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_deathTimerText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -44f), new Vector2(540f, 66f));
-            _deathAdReviveBtn = CreateButton(deathBg.rectTransform, "AdReviveBtn", "WATCH AD  —  INSTANT REVIVE", new Vector2(0f, -44f), new Vector2(360f, 44f), () =>
+            _deathAdReviveBtn = CreateButton(deathBg.rectTransform, "AdReviveBtn", "WATCH AD  —  INSTANT REVIVE", new Vector2(0f, -44f), new Vector2(390f, 44f), () =>
             {
-                if (GameLoop.Instance == null || GameLoop.Instance.RevivesRemaining <= 0) return;
+                if (GameLoop.Instance == null || !GameLoop.Instance.UsesLimitedRevives) return;
                 AudioManager.Instance?.PlayUiClick();
                 AdManager.EnsureExists().ShowRewarded("INSTANT REVIVE + 50 ARMOR", () =>
                 {
+                    if (GameLoop.Instance != null && GameLoop.Instance.RevivesRemaining <= 0)
+                        GameLoop.Instance.GrantBonusRevive(1);
                     GameLoop.Instance?.Player?.ReviveInPlace();
                 });
             });

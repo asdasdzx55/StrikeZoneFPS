@@ -176,7 +176,7 @@ namespace StrikeZone
                     titleOrbitCamera.transform.RotateAround(Vector3.zero, Vector3.up, 5.2f * Time.unscaledDeltaTime);
                     titleOrbitCamera.transform.LookAt(new Vector3(0f, 1.5f, 0f));
                 }
-                if (kb != null && !TacticalHUD.IsAnyInputFieldFocused && !TacticalHUD.IsModalOverlayOpen && !TacticalHUD.IsOnOnlineTab && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+                if (kb != null && !TacticalHUD.IsAnyInputFieldFocused && !TacticalHUD.IsModalOverlayOpen && !TacticalHUD.IsOnOnlineTab && kb.enterKey.wasPressedThisFrame)
                 {
                     AudioManager.Instance?.PlayUiClick();
                     GameLoop.Instance.StartRun();
@@ -562,9 +562,13 @@ namespace StrikeZone
                 _isScoped = false;
                 MobileTouchInput.Instance?.ResetTransientInputs();
                 bool online = NetworkSessionService.IsOnlineActive;
-                bool canRevive = online || GameLoop.Instance.TryConsumeRevive();
-                _noRevivesDefeatPending = !canRevive;
-                _respawnTimer = canRevive ? 2.5f : 1.35f;
+                bool limitedRevives = GameLoop.Instance.UsesLimitedRevives;
+                bool canRevive = online || !limitedRevives || GameLoop.Instance.TryConsumeRevive();
+                _noRevivesDefeatPending = limitedRevives && !canRevive;
+                float respawnDelay = !limitedRevives
+                    ? (GameLoop.Instance.SelectedMode == GameModeType.BombDefusal ? 3.5f : 2.5f)
+                    : (canRevive ? 2.5f : 3.2f);
+                _respawnTimer = respawnDelay;
                 _deathRoll = 0f;
                 if (online && NetworkSessionService.IsHostOrServer && NetworkPlayerAvatar.LocalAvatar != null)
                     NetworkPlayerAvatar.LocalAvatar.ScheduleHostDeathOnServer();

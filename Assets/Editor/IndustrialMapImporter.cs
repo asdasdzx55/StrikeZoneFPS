@@ -798,6 +798,47 @@ namespace StrikeZone
             EditorBuildSettings.scenes = list.ToArray();
         }
 
+        public static void FixIndustrialPlayerSpawnWestAvenue()
+        {
+            Scene sc = EditorSceneManager.OpenScene(TargetScenePath, OpenSceneMode.Single);
+            var player = UnityEngine.Object.FindFirstObjectByType<PlayerFPSController>();
+            if (player == null) return;
+
+            Vector3 centerNav = new Vector3(0f, -0.10f, 0f);
+            if (UnityEngine.AI.NavMesh.SamplePosition(Vector3.zero, out UnityEngine.AI.NavMeshHit cHit, 6f, UnityEngine.AI.NavMesh.AllAreas))
+                centerNav = cHit.position;
+
+            // Place Player on the scenic wide-open South-West hangar avenue (zero oil tanks in front!)
+            Vector3 desired = new Vector3(-32f, 0.13f, -28f);
+            if (UnityEngine.AI.NavMesh.SamplePosition(desired, out UnityEngine.AI.NavMeshHit nh, 5f, UnityEngine.AI.NavMesh.AllAreas))
+                desired = nh.position + Vector3.up * 0.06f;
+
+            // Swap with any SWAT bot too close to (-32,-28) so no two characters overlap
+            Vector3 oldPlayerPos = player.transform.position;
+            foreach (var b in UnityEngine.Object.FindObjectsByType<SoldierBot>(FindObjectsSortMode.None))
+            {
+                if (b.Team == TeamSide.Swat && Vector3.Distance(b.transform.position, desired) < 5.0f)
+                {
+                    b.transform.position = oldPlayerPos;
+                    Vector3 bLook = (centerNav - oldPlayerPos).ZeroY().normalized;
+                    b.transform.rotation = bLook.sqrMagnitude > 0.05f ? Quaternion.LookRotation(bLook) : Quaternion.identity;
+                    Debug.Log($"[IndustrialSpawnFix] Swapped {b.name} -> {oldPlayerPos}");
+                    break;
+                }
+            }
+
+            var cc = player.GetComponent<CharacterController>();
+            if (cc != null) cc.enabled = false;
+            player.transform.position = desired;
+            Vector3 pLook = (centerNav - desired).ZeroY().normalized;
+            player.transform.rotation = pLook.sqrMagnitude > 0.05f ? Quaternion.LookRotation(pLook) : Quaternion.identity;
+            if (cc != null) cc.enabled = true;
+
+            bool fwdHit = Physics.Raycast(desired + Vector3.up * 1.35f, pLook, out RaycastHit rh, 15f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            Debug.Log($"[IndustrialSpawnFix] PLAYER -> {desired} fwdHit15m={fwdHit} {(fwdHit ? rh.collider.name + "@" + rh.distance.ToString("F1") : "CLEAR")}");
+            EditorSceneManager.SaveScene(sc, TargetScenePath);
+        }
+
         public static void DiagnoseIndustrialIssues()
         {
             Scene sc = EditorSceneManager.OpenScene(TargetScenePath, OpenSceneMode.Single);
