@@ -13,6 +13,8 @@ namespace StrikeZone
 
         private Material _particleMat;
         private Material _tracerMat;
+        private Material[] _muzzleStarMats;
+        private Material _muzzlePlumeMat;
         private Texture2D _softGlowTex;
         private Material _copperMat;
         private Material _brassMat;
@@ -21,11 +23,28 @@ namespace StrikeZone
         private Mesh _spitzerBulletMesh;
         private Mesh _cylinderMesh;
         private Mesh _sphereMesh;
+        private Mesh _frontQuadMesh;
+        private Mesh _plumeQuadMesh;
         private ObjectPool<ParticleSystem> _sparkPool;
+        private ObjectPool<ParticleSystem> _smokePool;
+        private ObjectPool<MuzzleFlashRig> _muzzlePool;
         private ObjectPool<LineRenderer> _tracerPool;
         private ObjectPool<BulletProjectile> _bulletPool;
         private ObjectPool<ShellCasing> _casingPool;
         private ParticleSystem _ambientMotes;
+
+        private class MuzzleFlashRig
+        {
+            public GameObject root;
+            public Transform starPivot;
+            public MeshRenderer starRenderer;
+            public Transform plumeH;
+            public Transform plumeV;
+            public MeshRenderer plumeHRenderer;
+            public MeshRenderer plumeVRenderer;
+        }
+
+        public bool HasRealisticMuzzleFlash => _muzzleStarMats != null && _muzzleStarMats.Length > 0 && _muzzleStarMats[0] != null && _muzzlePlumeMat != null;
 
         private class BulletProjectile
         {
@@ -57,6 +76,18 @@ namespace StrikeZone
             _particleMat = new Material(spriteShader) { mainTexture = _softGlowTex };
             _tracerMat = new Material(spriteShader);
 
+            Texture2D star0 = Resources.Load<Texture2D>("VFX/muzzle_star_0");
+            Texture2D star1 = Resources.Load<Texture2D>("VFX/muzzle_star_1");
+            Texture2D plumeTex = Resources.Load<Texture2D>("VFX/muzzle_side_plume");
+            _muzzleStarMats = new[]
+            {
+                new Material(spriteShader) { mainTexture = star0 != null ? star0 : _softGlowTex },
+                new Material(spriteShader) { mainTexture = star1 != null ? star1 : (star0 != null ? star0 : _softGlowTex) }
+            };
+            _muzzlePlumeMat = new Material(spriteShader) { mainTexture = plumeTex != null ? plumeTex : _softGlowTex };
+            _frontQuadMesh = BuildDoubleSidedFrontQuad();
+            _plumeQuadMesh = BuildCrossedPlumeQuad();
+
             Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             _copperMat = MakeMetalMat(litShader, new Color(0.86f, 0.50f, 0.20f, 1f), 0.90f, 0.80f, new Color(1.0f, 0.58f, 0.14f) * 0.65f);
             _brassMat = MakeMetalMat(litShader, new Color(0.90f, 0.72f, 0.24f, 1f), 0.92f, 0.82f, Color.black);
@@ -78,6 +109,24 @@ namespace StrikeZone
                 actionOnDestroy: ps => { if (ps != null) Destroy(ps.gameObject); },
                 defaultCapacity: 12,
                 maxSize: 32
+            );
+
+            _smokePool = new ObjectPool<ParticleSystem>(
+                createFunc: CreateWispySmokeSystem,
+                actionOnGet: ps => ps.gameObject.SetActive(true),
+                actionOnRelease: ps => { ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); ps.gameObject.SetActive(false); },
+                actionOnDestroy: ps => { if (ps != null) Destroy(ps.gameObject); },
+                defaultCapacity: 8,
+                maxSize: 20
+            );
+
+            _muzzlePool = new ObjectPool<MuzzleFlashRig>(
+                createFunc: CreateMuzzleFlashRig,
+                actionOnGet: m => m.root.SetActive(true),
+                actionOnRelease: m => m.root.SetActive(false),
+                actionOnDestroy: m => { if (m?.root != null) Destroy(m.root); },
+                defaultCapacity: 10,
+                maxSize: 24
             );
 
             _tracerPool = new ObjectPool<LineRenderer>(
@@ -117,8 +166,12 @@ namespace StrikeZone
             ps.transform.rotation = Quaternion.LookRotation(normal.sqrMagnitude > 0.01f ? normal : Vector3.up);
             var main = ps.main;
             main.startColor = isCharacterHit ? Palette.DangerRed : Palette.Accent;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.20f, 0.38f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3.5f, 7.5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.075f);
+            main.gravityModifier = 0.7f;
             ps.Play();
-            StartCoroutine(ReleaseAfter(ps, 0.55f));
+            StartCoroutine(ReleaseAfter(ps, 0.50f));
         }
 
         public void SpawnShieldDeflect(Vector3 pos, Vector3 normal)
@@ -128,28 +181,66 @@ namespace StrikeZone
             ps.transform.rotation = Quaternion.LookRotation(normal.sqrMagnitude > 0.01f ? normal : Vector3.up);
             var main = ps.main;
             main.startColor = Palette.ArmorBlue;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.32f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(4.0f, 8.0f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.065f);
+            main.gravityModifier = 0.55f;
             ps.Emit(14);
-            StartCoroutine(ReleaseAfter(ps, 0.45f));
+            StartCoroutine(ReleaseAfter(ps, 0.42f));
         }
 
-        public void SpawnMuzzleBurst(Vector3 pos, Vector3 forward)
+        public void SpawnMuzzleBurst(Vector3 pos, Vector3 forward, string weaponId = null)
         {
-            ParticleSystem ps = _sparkPool.Get();
-            ps.transform.position = pos;
-            ps.transform.rotation = Quaternion.LookRotation(forward);
-            var main = ps.main;
-            main.startColor = Palette.MuzzleFlash;
-            ps.Play();
-            StartCoroutine(ReleaseAfter(ps, 0.35f));
+            if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
+            forward.Normalize();
 
-            // Light barrel smoke puff drifting gently upward for gunfire atmosphere
-            ParticleSystem smoke = _sparkPool.Get();
-            smoke.transform.position = pos + forward * 0.08f;
-            smoke.transform.rotation = Quaternion.LookRotation((forward + Vector3.up * 0.65f).normalized);
-            var sm = smoke.main;
-            sm.startColor = new Color(0.75f, 0.78f, 0.82f, 0.24f);
-            smoke.Emit(3);
-            StartCoroutine(ReleaseAfter(smoke, 0.45f));
+            bool isSuppressed = weaponId == "smg_mp";
+            bool isHeavy = weaponId == "shotgun_m870" || weaponId == "awp_sniper" || weaponId == "m249_lmg";
+            bool isMagnum = weaponId == "deagle_gold";
+            bool isSmallPistol = weaponId == "m1911" || weaponId == "glock18_auto";
+
+            float starScale = isSuppressed ? 0.048f : (isSmallPistol ? 0.092f : (isMagnum ? 0.145f : (isHeavy ? 0.195f : 0.130f)));
+            float plumeLen  = isSuppressed ? 0.085f : (isSmallPistol ? 0.145f : (isMagnum ? 0.220f : (isHeavy ? 0.290f : 0.195f)));
+            float plumeWid  = isSuppressed ? 0.032f : (isSmallPistol ? 0.056f : (isMagnum ? 0.084f : (isHeavy ? 0.105f : 0.072f)));
+            float peakAlpha = isSuppressed ? 0.34f  : (isSmallPistol ? 0.86f  : 0.96f);
+            float duration  = isSuppressed ? 0.030f : (isHeavy ? 0.055f : 0.042f);
+
+            // 1. Realistic multi-layer directional star + crossed flame plume (zero popcorn blobs!)
+            MuzzleFlashRig rig = _muzzlePool.Get();
+            rig.root.transform.position = pos;
+            rig.root.transform.rotation = Quaternion.LookRotation(forward);
+            int starIdx = UnityEngine.Random.Range(0, _muzzleStarMats.Length);
+            rig.starRenderer.sharedMaterial = _muzzleStarMats[starIdx];
+            rig.starPivot.localPosition = new Vector3(0f, 0f, 0.012f);
+            rig.starPivot.localRotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+            rig.plumeH.localRotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(-18f, 18f));
+            rig.plumeV.localRotation = rig.plumeH.localRotation * Quaternion.Euler(0f, 0f, 90f);
+            StartCoroutine(MuzzleFlashRoutine(rig, starScale, plumeLen, plumeWid, peakAlpha, duration));
+
+            // 2. Subtle hairline ember spark (only 1-2 tiny fast streaks, never round drooping balls)
+            if (!isSuppressed)
+            {
+                ParticleSystem sp = _sparkPool.Get();
+                sp.transform.position = pos + forward * 0.02f;
+                sp.transform.rotation = Quaternion.LookRotation(forward);
+                var main = sp.main;
+                main.startColor = new Color(1f, 0.84f, 0.45f, 0.92f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.010f, 0.020f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(5.5f, 11f);
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.04f, 0.08f);
+                main.gravityModifier = 0.05f;
+                sp.Emit(isHeavy ? 4 : 2);
+                StartCoroutine(ReleaseAfter(sp, 0.14f));
+            }
+
+            // 3. Faint pale gunsmoke wisp drifting gently upward from muzzle
+            ParticleSystem sm = _smokePool.Get();
+            sm.transform.position = pos + forward * 0.06f;
+            sm.transform.rotation = Quaternion.LookRotation((forward * 0.55f + Vector3.up * 0.85f).normalized);
+            var smMain = sm.main;
+            smMain.startColor = new Color(0.84f, 0.86f, 0.90f, isSuppressed ? 0.06f : 0.10f);
+            sm.Emit(isHeavy ? 2 : 1);
+            StartCoroutine(ReleaseSmokeAfter(sm, 0.42f));
         }
 
         public void SpawnTracer(Vector3 start, Vector3 end, bool isPlayer, string weaponId = null)
@@ -412,6 +503,170 @@ namespace StrikeZone
             yield return new WaitForSeconds(delay);
             if (ps != null && ps.gameObject.activeSelf)
                 _sparkPool.Release(ps);
+        }
+
+        private IEnumerator ReleaseSmokeAfter(ParticleSystem ps, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (ps != null && ps.gameObject.activeSelf)
+                _smokePool.Release(ps);
+        }
+
+        private IEnumerator MuzzleFlashRoutine(MuzzleFlashRig rig, float starScale, float plumeLen, float plumeWid, float peakAlpha, float duration)
+        {
+            float elapsed = 0f;
+            MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+            Color starCol = new Color(1f, 0.95f, 0.80f, peakAlpha);
+            Color plumeCol = new Color(1f, 0.88f, 0.62f, peakAlpha * 0.88f);
+            while (elapsed < duration)
+            {
+                float t = Mathf.Clamp01(elapsed / Mathf.Max(0.01f, duration));
+                float fade = 1f - (t * t);
+                float sz = Mathf.Lerp(1.06f, 0.58f, t);
+
+                rig.starPivot.localScale = Vector3.one * (starScale * sz);
+                rig.plumeH.localScale = new Vector3(plumeWid * sz, plumeWid * sz, plumeLen * Mathf.Lerp(1.0f, 0.65f, t));
+                rig.plumeV.localScale = rig.plumeH.localScale;
+
+                starCol.a = peakAlpha * fade;
+                mpb.SetColor("_Color", starCol);
+                rig.starRenderer.SetPropertyBlock(mpb);
+
+                plumeCol.a = peakAlpha * 0.88f * fade;
+                mpb.SetColor("_Color", plumeCol);
+                rig.plumeHRenderer.SetPropertyBlock(mpb);
+                rig.plumeVRenderer.SetPropertyBlock(mpb);
+
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            if (rig?.root != null && rig.root.activeSelf)
+                _muzzlePool.Release(rig);
+        }
+
+        private ParticleSystem CreateWispySmokeSystem()
+        {
+            GameObject go = new GameObject("PooledGunSmoke");
+            go.transform.SetParent(transform);
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = 0.40f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.38f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.3f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.11f);
+            main.gravityModifier = -0.18f;
+            main.maxParticles = 12;
+
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 18f;
+            shape.radius = 0.015f;
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.65f, 1f, 2.2f));
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            Gradient g = new Gradient();
+            g.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.7f, 0.72f, 0.76f), 1f) },
+                new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0f, 1f) }
+            );
+            colOverLife.color = g;
+
+            var rend = ps.GetComponent<ParticleSystemRenderer>();
+            rend.material = _particleMat;
+            return ps;
+        }
+
+        private MuzzleFlashRig CreateMuzzleFlashRig()
+        {
+            GameObject root = new GameObject("PooledMuzzleFlash");
+            root.transform.SetParent(transform);
+
+            GameObject starGo = new GameObject("StarFront");
+            starGo.transform.SetParent(root.transform, false);
+            starGo.AddComponent<MeshFilter>().sharedMesh = _frontQuadMesh;
+            MeshRenderer starMr = starGo.AddComponent<MeshRenderer>();
+            starMr.sharedMaterial = _muzzleStarMats[0];
+            starMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            starMr.receiveShadows = false;
+
+            GameObject phGo = new GameObject("PlumeH");
+            phGo.transform.SetParent(root.transform, false);
+            phGo.AddComponent<MeshFilter>().sharedMesh = _plumeQuadMesh;
+            MeshRenderer phMr = phGo.AddComponent<MeshRenderer>();
+            phMr.sharedMaterial = _muzzlePlumeMat;
+            phMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            phMr.receiveShadows = false;
+
+            GameObject pvGo = new GameObject("PlumeV");
+            pvGo.transform.SetParent(root.transform, false);
+            pvGo.AddComponent<MeshFilter>().sharedMesh = _plumeQuadMesh;
+            MeshRenderer pvMr = pvGo.AddComponent<MeshRenderer>();
+            pvMr.sharedMaterial = _muzzlePlumeMat;
+            pvMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            pvMr.receiveShadows = false;
+
+            return new MuzzleFlashRig
+            {
+                root = root,
+                starPivot = starGo.transform,
+                starRenderer = starMr,
+                plumeH = phGo.transform,
+                plumeV = pvGo.transform,
+                plumeHRenderer = phMr,
+                plumeVRenderer = pvMr
+            };
+        }
+
+        private static Mesh BuildDoubleSidedFrontQuad()
+        {
+            Vector3[] verts =
+            {
+                new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f),   new Vector3(-0.5f, 0.5f, 0f),
+                new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f),   new Vector3(-0.5f, 0.5f, 0f)
+            };
+            Vector2[] uvs =
+            {
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f)
+            };
+            int[] tris = { 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7 };
+            Mesh m = new Mesh { name = "MuzzleStarQuad", vertices = verts, uv = uvs, triangles = tris };
+            m.RecalculateBounds();
+            return m;
+        }
+
+        private static Mesh BuildCrossedPlumeQuad()
+        {
+            // Double-sided quad running from z=0 (muzzle exit, u=0) to z=1 (tip, u=1)
+            Vector3[] verts =
+            {
+                new Vector3(0f, -0.5f, 0f), new Vector3(0f, -0.5f, 1f),
+                new Vector3(0f,  0.5f, 1f), new Vector3(0f,  0.5f, 0f),
+                new Vector3(0f, -0.5f, 0f), new Vector3(0f, -0.5f, 1f),
+                new Vector3(0f,  0.5f, 1f), new Vector3(0f,  0.5f, 0f)
+            };
+            Vector2[] uvs =
+            {
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f)
+            };
+            int[] tris = { 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7 };
+            Mesh m = new Mesh { name = "MuzzlePlumeQuad", vertices = verts, uv = uvs, triangles = tris };
+            m.RecalculateBounds();
+            return m;
         }
 
         private IEnumerator FadeTracerRoutine(LineRenderer lr, Color baseColor)

@@ -27,8 +27,14 @@ namespace StrikeZone
         private AudioClip _knifeLightClip;
         private AudioClip _knifeHeavyClip;
         private AudioClip _reloadClip;
+        private AudioClip _reloadMagInClip;
         private AudioClip _dryFireClip;
         private AudioClip _bodyHitClip;
+        private AudioClip _playerHitGruntClip;
+        private AudioClip _weaponDrawClip;
+        private AudioClip _killConfirmClip;
+        private AudioClip _headshotKillConfirmClip;
+        private readonly List<AudioClip> _enemyDeathClips = new List<AudioClip>();
         private AudioClip _zombieGrowlClip;
         private AudioClip _zombieGrowlAltClip;
         private readonly List<AudioClip> _zombieGroanClips = new List<AudioClip>();
@@ -54,10 +60,15 @@ namespace StrikeZone
         private static bool _sessionIntroPlayed;
         private float _lastZombieGroanTime = -10f;
         private float _lastZombieAttackTime = -10f;
+        private float _lastPlayerGruntTime = -10f;
         private float _targetMusicGain = 0.50f;
         private bool _subscribedToGameLoop;
 
         public int RealZombieClipCount => _zombieGroanClips.Count + _zombieAttackClips.Count + _zombieDeathClips.Count + (_bossRoarClip != null && _bossRoarClip.name.Contains("zombie") ? 1 : 0);
+        public bool HasRealReloadClips => _reloadClip != null && _reloadClip.name.Contains("reload_") && _reloadMagInClip != null && _reloadRackClip != null && _reloadRackClip.name.Contains("reload_");
+        public bool HasRealKillConfirm => _killConfirmClip != null && _headshotKillConfirmClip != null;
+        public int RealEnemyDeathClipCount => _enemyDeathClips.Count;
+        public bool HasRealHitmarker => _hitmarkerClip != null && _hitmarkerClip.name.Contains("hitmarker_");
         public bool HasRealMenuTheme => _menuIntroTheme != null;
         public bool HasRealCombatTheme => _combatTheme != null;
         public bool IsMusicPlaying => _ambientSource != null && _ambientSource.isPlaying;
@@ -77,10 +88,30 @@ namespace StrikeZone
 
             _blipClip = AudioSynth.CreateBlip();
             _headshotClip = AudioSynth.CreateHeadshotDink();
-            _hitmarkerClip = AudioSynth.CreateHitmarker();
+            AudioClip realHitmarker = Resources.Load<AudioClip>("Audio/hitmarker_real");
+            _hitmarkerClip = realHitmarker != null ? realHitmarker : AudioSynth.CreateHitmarker();
             _knifeLightClip = AudioSynth.CreateKnifeSlash(false);
             _knifeHeavyClip = AudioSynth.CreateKnifeSlash(true);
-            _reloadClip = AudioSynth.CreateReloadClick();
+
+            // Load real studio weapon reload / rack / draw / hit / kill / enemy death clips
+            AudioClip realMagOut = Resources.Load<AudioClip>("Audio/reload_mag_out");
+            AudioClip realMagIn = Resources.Load<AudioClip>("Audio/reload_mag_in");
+            AudioClip realRack = Resources.Load<AudioClip>("Audio/reload_rack");
+            AudioClip realDraw = Resources.Load<AudioClip>("Audio/weapon_draw");
+            AudioClip realGrunt = Resources.Load<AudioClip>("Audio/player_hit_grunt");
+            _reloadClip = realMagOut != null ? realMagOut : AudioSynth.CreateReloadClick();
+            _reloadMagInClip = realMagIn != null ? realMagIn : _reloadClip;
+            _reloadRackClip = realRack != null ? realRack : AudioSynth.CreateReloadRack();
+            _weaponDrawClip = realDraw != null ? realDraw : AudioSynth.CreateReloadRack();
+            _playerHitGruntClip = realGrunt;
+            _killConfirmClip = Resources.Load<AudioClip>("Audio/kill_confirm") ?? _headshotClip;
+            _headshotKillConfirmClip = Resources.Load<AudioClip>("Audio/headshot_kill_confirm") ?? _headshotClip;
+            for (int i = 0; i < 2; i++)
+            {
+                AudioClip ed = Resources.Load<AudioClip>($"Audio/enemy_death_{i}");
+                if (ed != null) _enemyDeathClips.Add(ed);
+            }
+
             _dryFireClip = AudioSynth.CreateDryFireClick();
             _bodyHitClip = AudioSynth.CreateBodyHitThump();
 
@@ -108,9 +139,8 @@ namespace StrikeZone
             _grenadeThrowClip = AudioSynth.CreateGrenadeThrow();
             _explosionClip = AudioSynth.CreateExplosionBoom();
             _shotgunClip = AudioSynth.CreateShotgunBlast();
-            _reloadRackClip = AudioSynth.CreateReloadRack();
             _footstepClip = AudioSynth.CreateFootstepClip();
-            string[] ids = { "hk416", "ak_heavy", "smg_mp", "awp_sniper", "m1911", "deagle_gold" };
+            string[] ids = { "hk416", "ak_heavy", "smg_mp", "awp_sniper", "m1911", "deagle_gold", "nf8_tactical", "m249_lmg", "glock18_auto" };
             for (int i = 0; i < ids.Length; i++)
                 _weaponShots[ids[i]] = AudioSynth.CreateWeaponProfileShot(ids[i]);
             _winStingClip = AudioSynth.CreateMilestoneSting(true);
@@ -240,12 +270,33 @@ namespace StrikeZone
 
         public void PlayUiClick() => Play2D(_uiClickClip, 0.7f, 1.0f);
         public void PlayBuyConfirm() => Play2D(_blipClip, 0.75f, Random.Range(0.95f, 1.06f));
-        public void PlayHitmarker(bool headshot) => Play2D(headshot ? _headshotClip : _hitmarkerClip, headshot ? 0.9f : 0.7f, Random.Range(0.96f, 1.04f));
-        public void PlayReload() => Play2D(_reloadClip, 0.72f, Random.Range(0.95f, 1.05f));
-        public void PlayReloadRack() => Play2D(_reloadRackClip, 0.76f, Random.Range(0.96f, 1.04f));
+        public void PlayHitmarker(bool headshot) => Play2D(headshot ? _headshotClip : _hitmarkerClip, headshot ? 0.90f : 0.78f, Random.Range(0.96f, 1.05f));
+        public void PlayKillConfirm(bool headshot, bool boss = false)
+        {
+            AudioClip clip = headshot ? _headshotKillConfirmClip : _killConfirmClip;
+            Play2D(clip, boss ? 1.0f : (headshot ? 0.96f : 0.88f), boss ? 0.90f : Random.Range(0.98f, 1.03f));
+        }
+        public void PlaySoldierDeath(Vector3 pos)
+        {
+            if (_enemyDeathClips.Count == 0) return;
+            AudioClip clip = _enemyDeathClips[Random.Range(0, _enemyDeathClips.Count)];
+            Play3D(clip, pos, 0.82f, Random.Range(0.90f, 1.06f));
+        }
+        public void PlayReload() => Play2D(_reloadClip, 0.86f, Random.Range(0.96f, 1.04f));
+        public void PlayReloadMagIn() => Play2D(_reloadMagInClip, 0.88f, Random.Range(0.96f, 1.04f));
+        public void PlayReloadRack() => Play2D(_reloadRackClip, 0.84f, Random.Range(0.96f, 1.04f));
+        public void PlayWeaponDraw() => Play2D(_weaponDrawClip, 0.52f, Random.Range(0.96f, 1.06f));
         public void PlayFootstep(float speedNorm) => Play2D(_footstepClip, Mathf.Lerp(0.18f, 0.34f, speedNorm), Random.Range(0.90f, 1.12f));
         public void PlayDryFire() => Play2D(_dryFireClip, 0.78f, Random.Range(0.96f, 1.04f));
-        public void PlayBodyHit() => Play2D(_bodyHitClip, 0.85f, Random.Range(0.92f, 1.08f));
+        public void PlayBodyHit()
+        {
+            Play2D(_bodyHitClip, 0.80f, Random.Range(0.92f, 1.08f));
+            if (_playerHitGruntClip != null && Time.unscaledTime - _lastPlayerGruntTime > 0.65f)
+            {
+                _lastPlayerGruntTime = Time.unscaledTime;
+                Play2D(_playerHitGruntClip, 0.42f, Random.Range(0.92f, 1.06f));
+            }
+        }
 
         public void PlayZombieGroan(Vector3 pos, bool boss)
         {
@@ -292,8 +343,8 @@ namespace StrikeZone
             }
             if (!string.IsNullOrEmpty(weaponId) && _weaponShots.TryGetValue(weaponId, out AudioClip profileClip) && profileClip != null)
             {
-                float pVol = (weaponId == "smg_mp" ? 0.56f : (weaponId == "awp_sniper" ? 0.90f : 0.74f)) * volMult;
-                float pPitch = Random.Range(0.96f, 1.04f);
+                float pVol = (weaponId == "smg_mp" ? 0.56f : (weaponId == "awp_sniper" ? 0.90f : (weaponId == "m249_lmg" ? 0.82f : (weaponId == "glock18_auto" ? 0.62f : 0.74f)))) * volMult;
+                float pPitch = Random.Range(0.96f, 1.04f) * pitchMult;
                 if (isPlayer) Play2D(profileClip, pVol, pPitch);
                 else Play3D(profileClip, pos, pVol * 0.74f, pPitch);
                 return;

@@ -42,6 +42,12 @@ namespace StrikeZone
             },
             new MenuWeaponEntry
             {
+                id = "glock18_auto", title = "G18C AUTO PISTOL", category = "SECONDARY • AUTO", spritePath = "LobbyUI/Wep_G18C",
+                arabicDesc = "مسدس أوتوماتيك سريع بمخزن 24 طلقة ممتاز للاشتباك المفاجئ والزومبي",
+                factory = WeaponConfig.CreateGlock18Auto
+            },
+            new MenuWeaponEntry
+            {
                 id = "smg_mp", title = "SPECTRE SUPPRESSED SMG", category = "PRIMARY • SMG", spritePath = "LobbyUI/Wep_SMG",
                 arabicDesc = "رشاش كاتم للصوت بمعدل إطلاق عالٍ وحركة سريعة جداً",
                 factory = WeaponConfig.CreateCompactSmg
@@ -72,9 +78,21 @@ namespace StrikeZone
             },
             new MenuWeaponEntry
             {
+                id = "nf8_tactical", title = "NF-8 TACTICAL RIFLE", category = "PRIMARY • TACTICAL 3D", spritePath = "LobbyUI/Wep_NF8",
+                arabicDesc = "بندقية تكتيكية حديثة بمجسم ثلاثي الأبعاد كامل ودقة ومعدل إطلاق ممتاز",
+                factory = WeaponConfig.CreateNF8Tactical
+            },
+            new MenuWeaponEntry
+            {
                 id = "ak_heavy", title = "VANGUARD AK-47", category = "PRIMARY • HEAVY RIFLE", spritePath = "LobbyUI/Wep_AK47",
                 arabicDesc = "قوة نارية هائلة لإسقاط الجنود المدرعين والزعماء بسرعة",
                 factory = WeaponConfig.CreateHeavyRifle
+            },
+            new MenuWeaponEntry
+            {
+                id = "m249_lmg", title = "M249 SAW LMG", category = "PRIMARY • HEAVY LMG", spritePath = "LobbyUI/Wep_M249",
+                arabicDesc = "رشاش ثقيل بمخزن 100 طلقة يمطر الزومبي ويحمي موقع القنبلة",
+                factory = WeaponConfig.CreateM249Lmg
             },
             new MenuWeaponEntry
             {
@@ -200,7 +218,7 @@ namespace StrikeZone
         private UnityEngine.UI.Button _wepActionBtn;
         private TMP_Text _wepActionBtnText;
         private TMP_Text _wepStatusFeedbackText;
-        private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[8];
+        private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[11];
 
         // Tab 2 (Maps / Story Carousel) Controls
         private UnityEngine.UI.Image _mapCarImg;
@@ -420,7 +438,8 @@ namespace StrikeZone
                     }
                 }
             }
-            _weaponCarouselIndex = (GameLoop.Instance.SelectedSecondaryIndex == 1 && GameLoop.Instance.IsWeaponUnlocked("deagle_gold")) ? 2 : 0;
+            int sec = GameLoop.Instance.SelectedSecondaryIndex;
+            _weaponCarouselIndex = (sec == 1 && GameLoop.Instance.IsWeaponUnlocked("deagle_gold")) ? 3 : ((sec == 2 && GameLoop.Instance.IsWeaponUnlocked("glock18_auto")) ? 1 : 0);
         }
 
         private void BindPlayer(PlayerFPSController player)
@@ -1682,11 +1701,11 @@ namespace StrikeZone
             _wepStatusFeedbackText = CreateText(card.rectTransform, "WepFeedback", "", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_wepStatusFeedbackText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-375f, 24f), new Vector2(630f, 24f));
 
-            // Bottom Strip of all 8 Weapons
+            // Bottom Strip of all 11 Weapons
             for (int i = 0; i < MenuWeapons.Length; i++)
             {
                 int idx = i;
-                var b = CreateButton(rt, $"WepStrip_{i}", MenuWeapons[i].title.Split(' ')[0], new Vector2(-616f + i * 176f, -276f), new Vector2(164f, 88f), () =>
+                var b = CreateButton(rt, $"WepStrip_{i}", MenuWeapons[i].title.Split(' ')[0], new Vector2(-650f + i * 130f, -276f), new Vector2(122f, 88f), () =>
                 {
                     AudioManager.Instance?.PlayUiClick();
                     _weaponCarouselIndex = idx;
@@ -1695,10 +1714,10 @@ namespace StrikeZone
                 var lbl = b.GetComponentInChildren<TMP_Text>();
                 if (lbl != null)
                 {
-                    lbl.fontSize = 12;
+                    lbl.fontSize = 11;
                     SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 18f), new Vector2(0f, 34f));
                 }
-                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuWeapons[i].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(124f, 44f), Color.white);
+                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuWeapons[i].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(96f, 42f), Color.white);
                 thumb.preserveAspect = true;
                 thumb.raycastTarget = false;
                 _wepStripBtns[i] = b;
@@ -2311,7 +2330,9 @@ namespace StrikeZone
                 string pName = GameLoop.Instance.HasUnlockedAnyPrimary
                     ? GameLoop.Instance.CreateSelectedPrimary().displayName
                     : "PISTOL ONLY (UNLOCK RIFLES IN ARMORY)";
-                string sName = GameLoop.Instance.IsWeaponUnlocked("deagle_gold") && _draftSecondary == 1 ? "DESERT EAGLE" : "M1911";
+                string sName = (GameLoop.Instance.IsWeaponUnlocked("deagle_gold") && _draftSecondary == 1)
+                    ? "DESERT EAGLE"
+                    : ((GameLoop.Instance.IsWeaponUnlocked("glock18_auto") && _draftSecondary == 2) ? "G18C AUTO" : "M1911");
                 _playLoadoutText.text = $"EQUIPPED:  {pName}   +   {sName}";
             }
 
@@ -2408,7 +2429,10 @@ namespace StrikeZone
         {
             if (cfg == null) return false;
             if (cfg.slotIndex == 1)
-                return (cfg.id == "deagle_gold" && _draftSecondary == 1) || (cfg.id == "m1911" && _draftSecondary == 0);
+            {
+                int expSec = cfg.id switch { "deagle_gold" => 1, "glock18_auto" => 2, _ => 0 };
+                return _draftSecondary == expSec;
+            }
             int expectedIdx = cfg.id switch
             {
                 "ak_heavy" => 1,
@@ -2416,6 +2440,8 @@ namespace StrikeZone
                 "awp_sniper" => 3,
                 "shotgun_m870" => 4,
                 "aug_bullpup" => 5,
+                "nf8_tactical" => 6,
+                "m249_lmg" => 7,
                 _ => 0
             };
             return _draftPrimary == expectedIdx;

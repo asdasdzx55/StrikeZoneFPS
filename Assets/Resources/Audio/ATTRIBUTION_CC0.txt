@@ -14,3 +14,11 @@ All audio files in this folder are Public Domain / CC0 1.0 Universal from OpenGa
   Source: Battle Theme A
   URL: https://opengameart.org/content/battle-theme-a
   License: CC0 1.0 (Public Domain)
+
+Additional assets from user-owned Unity Asset Store package "Easy FPS" (locally cached):
+- reload_mag_out.wav, reload_mag_in.wav, reload_rack.wav, weapon_draw.wav
+- hitmarker_real.wav, enemy_death_0.wav, enemy_death_1.wav, player_hit_grunt.wav
+- kill_confirm.wav, headshot_kill_confirm.wav (layered Easy FPS hitMarker transient + tactical chime)
+- Assets/Resources/VFX/muzzle_star_0.png, muzzle_star_1.png (alpha-processed from Easy FPS Muzzle02/03)
+- Assets/Resources/VFX/muzzle_side_plume.png (procedural directional flame plume)
+- Assets/Models/Weapons/NF8/NF8_Source.fbx + PBR textures (Easy FPS weapon mesh)

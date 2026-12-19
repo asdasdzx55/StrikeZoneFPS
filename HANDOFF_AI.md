@@ -161,20 +161,22 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v33)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v34)
 
-- **تحديث `v33` — توحيد قواعد الأطوار ومنع التضارب (إعادة نزول مفتوحة في القنبلة وTDM) + استيراد أصوات زومبي حقيقية وموسيقى بداية اللعبة + تحسينات اللوبي و`IndustrialDistrict`:**
-  - **إزالة تضارب القواعد والأرواح الـ 3 (`GameLoop.cs`, `PlayerFPSController.cs`, `BombObjectiveController.cs`, `TacticalHUD.cs`):**
-    - إضافة خاصية `UsesLimitedRevives`: تقتصر الأرواح الـ 3 فقط على **طور القصة (`StoryCampaign`)** و**طور الزومبي (`ZombieSurvival`)**، بينما أصبحت **القنبلة (`BombDefusal`)** و**قتال الفرق (`TDM`)** و**الأونلاين** بإعادة نزول **غير محدودة** (`3.5s` في القنبلة و`2.5s` في TDM) حتى تنتهي المباراة بالهدف الحقيقي فقط (انفجار/تفكيك القنبلة أو بلوغ `15` قتلة أو الوقت).
-    - في القصة والزومبي: إصلاح نص شاشة الموت وتفعيل زر إعلان الفرصة الأخيرة **`LAST CHANCE (+1 REVIVE)`** عند نفاد الأرواح (`GrantBonusRevive`, مهلة `3.2s`)، وإضافة شارة الدور/الهدف بأسفل الشاشة (`DEFEND C4 (∞)` / `PLANT C4 (∞)` / `GOAL: 15 (∞)` / `REVIVES: X/3`)، وشرح قانون الطور بالعربية أسفل المعاينة، وتحديث زر القصة إلى **`STORY CAMPAIGN (11 EP)`** واتساع شارة اسم الخريطة، وإلغاء بدء اللعب بالخطأ بزر `Space` في اللوبي.
-  - **استيراد أصوات زومبي حقيقية وموسيقى بداية اللعبة والقتال (`Assets/Resources/Audio/`, `AudioManager.cs`):**
-    - استيراد **9 ملفات WAV حقيقية للزومبي** (CC0 *Zombies Sound Pack* by artisticdude: `zombie_groan_0..3`, `zombie_attack_0..1`, `zombie_death_0..1`, `zombie_boss_roar`) مع مانع تكدّس صوتي.
-    - استيراد موسيقى البداية **`menu_intro_theme.ogg`** (CC0 *Tragic Ambient Main Menu*) + صوت إقلاع عند فتح اللعبة (`PlayStartupIntroSound`) وموسيقى القتال **`combat_theme.mp3`** (CC0 *Battle Theme A*) مع تبديل وتخفيض تدريجي للصوت عند الدخول للعب أو الإيقاف المؤقت.
-  - **تصحيح زاوية نزول اللاعب في `IndustrialDistrict` (`IndustrialMapImporter.cs`):** نقل نقطة البداية إلى الجادة الجنوبية الغربية المفتوحة `(-32, 0.13, -28)` برؤية صافية نحو الهناجر (`fwdHit15m=False CLEAR`) بدل خزان الوقود.
-- **نتائج الفحص التلقائي والبصري (`VerifyV33`, Win64 Standalone):** `PASS=9 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `REAL_ZOMBIE_AUDIO_LOADED count=9`, `REAL_MENU_AND_COMBAT_THEMES_LOADED`, `GAME_START_THEME_PLAYING_AT_TITLE`, `COMBAT_THEME_SWITCHED_IN_BOMB`, `BOMB_DEFUSAL_USES_UNLIMITED_REVIVES`, `TDM_USES_UNLIMITED_REVIVES`, `ZOMBIE_USES_LIMITED_REVIVES_3`, `INDUSTRIAL_SPAWN_CLEAR_WEST_AVENUE`, `BOMB_DEFUSAL_SURVIVES_4_DEATHS deaths=4`).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=635064652`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1866987451`, حجم ملف الـ APK: `298,682,764` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v33`.
+- **تحديث `v34` — أصوات حقيقية لإعادة التعبئة والموت وتأكيد القتل + وهج إطلاق نار واقعي (بدل الفشار) + إضافة 3 أسلحة جديدة (`NF-8`, `M249 SAW LMG`, `G18C Auto Pistol`):**
+  - **أصوات واقعية جديدة (`Assets/Resources/Audio/`, `AudioManager.cs`, `WeaponArsenal.cs`, `GameLoop.cs`, `SoldierBot.cs`):**
+    - استخراج وتحويل 10 ملفات WAV من حزمة `Easy FPS` المملوكة محلياً: **`reload_mag_out.wav`** و**`reload_mag_in.wav`** و**`reload_rack.wav`** (نظام إعادة تعبئة ميكانيكي من 3 مراحل متزامن مع مدة كل سلاح)، **`weapon_draw.wav`** عند التبديل، **`hitmarker_real.wav`**، **`enemy_death_0.wav` / `enemy_death_1.wav`** (صوت موت ثلاثي الأبعاد للجنود البشر)، **`player_hit_grunt.wav`**، إضافةً إلى **`kill_confirm.wav`** و**`headshot_kill_confirm.wav`** عند إسقاط أي عدو.
+  - **إعادة بناء الوهج الواقعي لإطلاق النار (`VfxPool.cs`, `Assets/Resources/VFX/`):**
+    - استبدال جسيمات الكرات الصفراء المتساقطة بنظام من 3 طبقات واقعية خاطفة (`0.030s–0.055s`): نجمة لهب أمامية شفافة (`muzzle_star_0/1.png`) + لهب مخروطي متقاطع موجه (`muzzle_side_plume.png`) + شرارات دقيقة وخيط دخان باهت مع ضبط شدة `_muzzleLight` وحجم الوهج لكل نوع سلاح.
+  - **إضافة 3 أسلحة جديدة (المجموع 11 سلاحاً في اللوبي — `WeaponData.cs`, `WeaponArsenal.cs`, `GameLoop.cs`, `TacticalHUD.cs`, `NF8WeaponImporter.cs`):**
+    - **`NF-8 TACTICAL RIFLE`** (`nf8_tactical`, `$2,800`, 32 طلقة): مجسم ثلاثي الأبعاد حقيقي مستخرج بخاماته الكاملة من `Easy FPS` (`Body` + `Magazine` مثبّت داخل المجرى الأمامي، `Assets/Resources/Weapons/NF8_FPS.prefab`) مع أيقونة `Wep_NF8.png`.
+    - **`M249 SAW LMG`** (`m249_lmg`, `$3,600`, **100 طلقة**): رشاش ثقيل مخصص مع صندوق ذخيرة ودرع سبطانة وحامل ومشبك ثنائي القوائم مع أيقونة `Wep_M249.png`.
+    - **`G18C AUTO PISTOL`** (`glock18_auto`, `$950`, **24 طلقة أوتوماتيك**): مسدس ثانوي سريع بمخزن ممتد مع أيقونة `Wep_G18C.png`.
+    - تصحيح حدود `GameLoop.SetLobbyOptions` لتقبل الفهارس `0..7` (أساسي) و`0..2` (ثانوي)، وتنسيق شريط الأسلحة السفلي في اللوبي لعرض جميع الـ 11 سلاحاً بدون تداخل.
+- **نتائج الفحص التلقائي والبصري (`VerifyV34`, Win64 Standalone):** `PASS=12 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `REAL_RELOAD_CLIPS_LOADED`, `REAL_KILL_CONFIRM_LOADED`, `REAL_ENEMY_DEATH_CLIPS_LOADED count=2`, `REAL_HITMARKER_LOADED`, `REAL_ZOMBIE_CLIPS_LOADED count=9`, `REALISTIC_MUZZLE_FLASH_LOADED`, `NF8_PREFAB_LOADED_AND_ACTIVE`, `RELOAD_STARTED`, `KILL_CONFIRM_TRIGGERED`, `G18C_AUTO_PISTOL_EQUIPPED_MAG_24`, `M249_LMG_EQUIPPED_MAG_100`). بعد مراجعة الصور نُفّذت 3 لمسات دقة أخيرة (محاذاة فوهة `NF-8`، مشبك قوائم `M249`، وتهدئة زر اختيار نمط `G18C`) ثم أُعيد البناء النهائي بالكامل.
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=658459836`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1885951780`, حجم ملف الـ APK: `303,994,663` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v34`.
 
 ---
 
@@ -186,6 +188,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v33 — توحيد قواعد الأطوار بحيث تكون إعادة النزول غير محدودة في القنبلة وTDM و3 أرواح مع فرصة إعلان أخيرة في القصة والزومبي، واستيراد 9 أصوات زومبي حقيقية WAV وموسيقى بداية اللعبة والقتال OGG/MP3 بنظام CC0، وتصحيح زاوية نزول اللاعب في IndustrialDistrict وتحسين اللوبي والـ HUD، إضافة لأنظمة v25–v32) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v34 — أصوات حقيقية لإعادة التعبئة من 3 مراحل وتبديل السلاح وتأكيد القتل وموت الجنود والهتماركر، ووهج إطلاق نار واقعي من نجمة ولهب موجه بدل الفشار، و3 أسلحة جديدة: NF-8 3D بمجسم حقيقي، M249 SAW LMG بـ100 طلقة، وG18C Auto Pistol بـ24 طلقة أوتوماتيك، ليصل العدد إلى 11 سلاحاً في اللوبي، إضافة لأنظمة v25–v33) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

@@ -1178,9 +1178,11 @@ namespace StrikeZone
 
             _healthBar?.SetHealthRatio(0f, false);
 
-            // Play Zombie Death animation when using 3D zombie prefab, or ragdoll soldier collapse!
+            // Play Zombie Death animation when using 3D zombie prefab, or real human death sound + ragdoll soldier collapse!
             if (_isZombie)
                 AudioManager.Instance?.PlayZombieDeath(transform.position, _isBossZombie);
+            else
+                AudioManager.Instance?.PlaySoldierDeath(transform.position);
             if (_activeZombieAnim != null && _activeZombieAnim.enabled)
                 _activeZombieAnim.SetBool(DeadParam, true);
             else if (_ragdoll != null)

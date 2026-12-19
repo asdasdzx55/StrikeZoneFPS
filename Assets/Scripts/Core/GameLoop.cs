@@ -119,6 +119,8 @@ namespace StrikeZone
                     || _unlockedWeapons.Contains("aug_bullpup")
                     || _unlockedWeapons.Contains("hk416")
                     || _unlockedWeapons.Contains("ak_heavy")
+                    || _unlockedWeapons.Contains("nf8_tactical")
+                    || _unlockedWeapons.Contains("m249_lmg")
                     || _unlockedWeapons.Contains("awp_sniper");
             }
         }
@@ -163,8 +165,8 @@ namespace StrikeZone
             SelectedPlayersPerTeam = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_TeamSize", 4), 1, 5);
             SelectedZombieAllies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieAllies", 1), 0, 3);
             SelectedZombieEnemies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieEnemies", 7), 4, 12);
-            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 5);
-            SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 1);
+            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 7);
+            SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 2);
             UnlockedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryUnlocked", 0), 0, StoryMissionManager.Episodes.Length - 1);
             SelectedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryEpisode", 0), 0, UnlockedStoryEpisode);
             if (!AreSkirmishModesUnlocked)
@@ -237,7 +239,12 @@ namespace StrikeZone
             if (cfg == null || !IsWeaponUnlocked(cfg.id)) return;
             if (cfg.slotIndex == 1)
             {
-                SelectedSecondaryIndex = cfg.id == "deagle_gold" ? 1 : 0;
+                SelectedSecondaryIndex = cfg.id switch
+                {
+                    "deagle_gold" => 1,
+                    "glock18_auto" => 2,
+                    _ => 0
+                };
                 PlayerPrefs.SetInt("StrikeZone_Secondary", SelectedSecondaryIndex);
             }
             else if (cfg.slotIndex == 0)
@@ -249,6 +256,8 @@ namespace StrikeZone
                     "awp_sniper" => 3,
                     "shotgun_m870" => 4,
                     "aug_bullpup" => 5,
+                    "nf8_tactical" => 6,
+                    "m249_lmg" => 7,
                     _ => 0
                 };
                 PlayerPrefs.SetInt("StrikeZone_Primary", SelectedPrimaryIndex);
@@ -299,9 +308,9 @@ namespace StrikeZone
             SelectedDurationSeconds = Mathf.Clamp(durationSeconds, 60f, 600f);
             if (mapIndex >= 0 && mapIndex < MapSceneNames.Length)
                 SelectedMapIndex = mapIndex;
-            if (primaryIndex >= 0 && primaryIndex <= 5)
+            if (primaryIndex >= 0 && primaryIndex <= 7)
                 SelectedPrimaryIndex = primaryIndex;
-            if (secondaryIndex >= 0 && secondaryIndex <= 1)
+            if (secondaryIndex >= 0 && secondaryIndex <= 2)
                 SelectedSecondaryIndex = secondaryIndex;
             if (difficultyIndex >= 0 && difficultyIndex <= 2)
                 SelectedDifficulty = (DifficultyLevel)difficultyIndex;
@@ -333,15 +342,20 @@ namespace StrikeZone
                 3 => WeaponConfig.CreateSniperAwp(),
                 4 => WeaponConfig.CreateShotgunM870(),
                 5 => WeaponConfig.CreateAug(),
+                6 => WeaponConfig.CreateNF8Tactical(),
+                7 => WeaponConfig.CreateM249Lmg(),
                 _ => WeaponConfig.CreateHK416()
             };
         }
 
         public WeaponConfig CreateSelectedSecondary()
         {
-            return SelectedSecondaryIndex == 1
-                ? WeaponConfig.CreateDesertEagle()
-                : WeaponConfig.CreateM1911();
+            return SelectedSecondaryIndex switch
+            {
+                1 => WeaponConfig.CreateDesertEagle(),
+                2 => WeaponConfig.CreateGlock18Auto(),
+                _ => WeaponConfig.CreateM1911()
+            };
         }
 
         public void SetStoryEpisode(int episodeIndex)
@@ -935,7 +949,9 @@ namespace StrikeZone
 
             WeaponConfig[] order = {
                 WeaponConfig.CreateSniperAwp(),
+                WeaponConfig.CreateM249Lmg(),
                 WeaponConfig.CreateHeavyRifle(),
+                WeaponConfig.CreateNF8Tactical(),
                 WeaponConfig.CreateAug(),
                 WeaponConfig.CreateHK416(),
                 WeaponConfig.CreateShotgunM870(),
@@ -1258,8 +1274,10 @@ namespace StrikeZone
             {
                 PlayerKills++;
                 if (headshot) PlayerHeadshots++;
-                int pts = victimName.Contains("TITAN") || victimName.Contains("BOSS") ? 450 : 150;
+                bool isBossVictim = victimName.Contains("TITAN") || victimName.Contains("BOSS");
+                int pts = isBossVictim ? 450 : 150;
                 if (headshot) pts += 75;
+                AudioManager.Instance?.PlayKillConfirm(headshot, isBossVictim);
                 FloatingBannerRequested?.Invoke(headshot ? $"HEADSHOT +{pts} PTS" : $"ELIMINATED +{pts} PTS", headshot ? Palette.Accent : Palette.HealthGreen);
             }
 

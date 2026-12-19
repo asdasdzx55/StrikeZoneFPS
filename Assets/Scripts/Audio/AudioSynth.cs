@@ -375,6 +375,15 @@ namespace StrikeZone
                 case "m1911":
                     duration = 0.16f; basePitch = 225f; crackStrength = 0.65f; subDecay = 24f; seed = 450;
                     break;
+                case "glock18_auto":
+                    duration = 0.12f; basePitch = 255f; crackStrength = 0.60f; subDecay = 30f; seed = 618;
+                    break;
+                case "nf8_tactical":
+                    duration = 0.18f; basePitch = 205f; crackStrength = 0.80f; subDecay = 21f; seed = 808;
+                    break;
+                case "m249_lmg":
+                    duration = 0.25f; basePitch = 138f; crackStrength = 0.88f; subDecay = 14f; seed = 249;
+                    break;
                 default: // hk416 tactical
                     duration = 0.20f; basePitch = 185f; crackStrength = 0.78f; subDecay = 19f; seed = 556;
                     break;

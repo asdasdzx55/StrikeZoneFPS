@@ -50,7 +50,9 @@ namespace StrikeZone
         private float _nextDryFireSoundTime;
         private float _nextGrenadeTime;
         private float _reloadTimer;
+        private bool _playedReloadMagIn;
         private bool _PlayedReloadRack;
+        private bool _initialSlotSelected;
         private float _recoilZ;
         private float _recoilPitchVis;
         private float _recoilRollVis;
@@ -75,6 +77,10 @@ namespace StrikeZone
         private Vector3 _akMagRestPos;
         private Transform _augMagTransform;
         private Vector3 _augMagRestPos;
+        private Transform _nf8MagTransform;
+        private Vector3 _nf8MagRestPos;
+        private Transform _m249BoxTransform;
+        private Vector3 _m249BoxRestPos;
         private Transform _smgMagTransform;
         private Vector3 _smgMagRestPos;
         private Transform _shotgunPumpTransform;
@@ -102,7 +108,10 @@ namespace StrikeZone
         private readonly List<GameObject> _awpParts = new List<GameObject>();
         private readonly List<GameObject> _shotgunParts = new List<GameObject>();
         private readonly List<GameObject> _augParts = new List<GameObject>();
+        private readonly List<GameObject> _nf8Parts = new List<GameObject>();
+        private readonly List<GameObject> _m249Parts = new List<GameObject>();
         private readonly List<GameObject> _deagleParts = new List<GameObject>();
+        private readonly List<GameObject> _g18cParts = new List<GameObject>();
         private readonly List<GameObject> _m1911Parts = new List<GameObject>();
         private Vector3 _rifleBaseScale = Vector3.one * 1.38f;
         private Vector3 _pistolBaseScale = Vector3.one * 1.5f;
@@ -231,6 +240,9 @@ namespace StrikeZone
             _shotgunPumpTimer = 0f;
             _sustainedSpray = 0f;
             _equipAnim = 1f;
+            if (_initialSlotSelected)
+                AudioManager.Instance?.PlayWeaponDraw();
+            _initialSlotSelected = true;
             for (int i = 0; i < 3; i++)
                 if (_viewmodels[i] != null) _viewmodels[i].SetActive(i == ActiveSlot);
 
@@ -274,12 +286,18 @@ namespace StrikeZone
             if (!isGrounded) targetSpread += 0.032f;
             DynamicSpread = Mathf.Lerp(DynamicSpread, targetSpread, Time.deltaTime * 12f);
 
-            // Reloading
+            // Reloading (3-stage real mechanical audio synced to reload duration!)
             if (IsReloading)
             {
                 _reloadTimer -= Time.deltaTime;
                 float prog = ActiveWeapon.reloadDuration > 0.01f ? Mathf.Clamp01(1f - (_reloadTimer / ActiveWeapon.reloadDuration)) : 1f;
-                if (!_PlayedReloadRack && prog >= 0.78f)
+                if (!_playedReloadMagIn && prog >= 0.54f)
+                {
+                    _playedReloadMagIn = true;
+                    AudioManager.Instance?.PlayReloadMagIn();
+                    _recoilZ += 0.010f;
+                }
+                if (!_PlayedReloadRack && prog >= 0.80f)
                 {
                     _PlayedReloadRack = true;
                     AudioManager.Instance?.PlayReloadRack();
@@ -330,7 +348,7 @@ namespace StrikeZone
             _recoilRollVis = Mathf.Lerp(_recoilRollVis, 0f, Time.deltaTime * 12f);
             _pistolSlideKick = Mathf.Lerp(_pistolSlideKick, 0f, Time.deltaTime * 20f);
             _knifeSwing = Mathf.Lerp(_knifeSwing, 0f, Time.deltaTime * 14f);
-            if (_muzzleLight != null) _muzzleLight.intensity = Mathf.Lerp(_muzzleLight.intensity, 0f, Time.deltaTime * 28f);
+            if (_muzzleLight != null) _muzzleLight.intensity = Mathf.Lerp(_muzzleLight.intensity, 0f, Time.deltaTime * 52f);
 
             // Shotgun pump timing (cycles smoothly right after blast)
             float pumpAction01 = 0f;
@@ -435,6 +453,10 @@ namespace StrikeZone
                     _smgMagTransform.localPosition = _smgMagRestPos + new Vector3(0f, -0.15f * magDrop, 0f);
                 else if (ActiveWeapon.id == "aug_bullpup" && _augMagTransform != null)
                     _augMagTransform.localPosition = _augMagRestPos + new Vector3(0f, -1.8f * magDrop, 0f);
+                else if (ActiveWeapon.id == "nf8_tactical" && _nf8MagTransform != null)
+                    _nf8MagTransform.localPosition = _nf8MagRestPos + new Vector3(0f, 0f, -0.22f * magDrop);
+                else if (ActiveWeapon.id == "m249_lmg" && _m249BoxTransform != null)
+                    _m249BoxTransform.localPosition = _m249BoxRestPos + new Vector3(0f, -0.14f * magDrop, 0f);
 
                 // Bolt / charging handle snap at end of reload or recoil reciprocation
                 float chargePull = IsReloading && reloadProg > 0.76f
@@ -486,6 +508,7 @@ namespace StrikeZone
                 // Keep scope blend falling off naturally while reloading
             }
             IsReloading = true;
+            _playedReloadMagIn = false;
             _PlayedReloadRack = false;
             _reloadTimer = ActiveWeapon.reloadDuration;
             AudioManager.Instance?.PlayReload();
@@ -594,7 +617,7 @@ namespace StrikeZone
             DynamicSpread += (isShotgun ? 0.018f : 0.0065f) * recoilMult * sprayBoost;
             float yawKick = UnityEngine.Random.Range(-cfg.recoilYaw, cfg.recoilYaw) * recoilMult * sprayBoost;
             _owner?.ApplyRecoil(cfg.recoilPitch * recoilMult * sprayBoost, yawKick);
-            if (_muzzleLight != null) _muzzleLight.intensity = isShotgun ? 7.2f : (cfg.id == "smg_mp" ? 2.5f : 5.4f);
+            if (_muzzleLight != null) _muzzleLight.intensity = (cfg.id == "smg_mp") ? 0.85f : (isShotgun || cfg.id == "m249_lmg" || cfg.id == "awp_sniper" ? 4.1f : (ActiveSlot == 1 ? 2.1f : 2.9f));
 
             Vector3 camOrigin = viewCamera.transform.position;
             Vector3 muzzlePos = _muzzleAnchors[ActiveSlot] != null
@@ -604,7 +627,7 @@ namespace StrikeZone
                 ? _ejectAnchors[ActiveSlot].position
                 : (camOrigin + viewCamera.transform.forward * 0.36f + viewCamera.transform.right * 0.19f - viewCamera.transform.up * 0.12f);
 
-            VfxPool.Instance?.SpawnMuzzleBurst(muzzlePos, viewCamera.transform.forward);
+            VfxPool.Instance?.SpawnMuzzleBurst(muzzlePos, viewCamera.transform.forward, cfg.id);
             VfxPool.Instance?.SpawnShellCasing(ejectPos, viewCamera.transform.right, viewCamera.transform.up, viewCamera.transform.forward, isShotgun);
             AudioManager.Instance?.PlayWeaponFire(cfg.kind, transform.position, true, cfg.audioPitch, cfg.audioVolume, cfg.id);
 
@@ -950,6 +973,46 @@ namespace StrikeZone
                     _augMagRestPos = mag.localPosition;
                 }
             }
+
+            // 6. NF-8 Tactical Rifle (Real 3D textured mesh from owned Easy FPS package)
+            GameObject nf8Prefab = Resources.Load<GameObject>("Weapons/NF8_FPS");
+            if (nf8Prefab != null)
+            {
+                GameObject nf8Inst = Instantiate(nf8Prefab, rifleRoot, false);
+                nf8Inst.name = "NF8_BodyRoot";
+                StripColliders(nf8Inst);
+                nf8Inst.SetActive(false);
+                _nf8Parts.Add(nf8Inst);
+                Transform nf8Mag = FindDeep(nf8Inst.transform, "NF8_Magazine");
+                if (nf8Mag != null)
+                {
+                    _nf8MagTransform = nf8Mag;
+                    _nf8MagRestPos = nf8Mag.localPosition;
+                }
+            }
+
+            // 7. M249 SAW Light Machine Gun (Dedicated sculpted heavy LMG with 100-rd box mag, heat shroud, bipod & carry handle)
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_Receiver", boxBevel, new Vector3(0.036f, 0.022f, -0.0028f), new Vector3(0.220f, 0.058f, 0.044f), Vector3.zero, steelMat));
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_FeedCover", boxBevel, new Vector3(0.036f, 0.056f, -0.0028f), new Vector3(0.160f, 0.014f, 0.038f), Vector3.zero, bronzeMat));
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_TopRail", boxBevel, new Vector3(0.022f, 0.066f, -0.0028f), new Vector3(0.095f, 0.007f, 0.018f), Vector3.zero, polyMat));
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_OpticHood", holoArch, new Vector3(0.018f, 0.070f, -0.0028f), Vector3.one * 0.95f, Vector3.zero, steelMat));
+            _m249Parts.Add(MakePart(rifleRoot, "M249_OpticDot", PrimitiveType.Sphere, new Vector3(0.018f, 0.079f, -0.0028f), new Vector3(0.0038f, 0.0038f, 0.0038f), Vector3.zero, Palette.HealthGreen, true));
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_Stock", stockMesh, new Vector3(-0.078f, 0.008f, -0.0028f), new Vector3(0.82f, 0.98f, 1.15f), new Vector3(0f, 0f, 4f), polyMat));
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_Grip", boxBevel, new Vector3(-0.044f, -0.022f, -0.0028f), new Vector3(0.028f, 0.058f, 0.022f), new Vector3(0f, 0f, 18f), polyMat));
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_HeatShroud", boxBevel, new Vector3(0.210f, 0.028f, -0.0028f), new Vector3(0.165f, 0.044f, 0.040f), Vector3.zero, polyMat));
+            _m249Parts.Add(MakePart(rifleRoot, "M249_Barrel", PrimitiveType.Cylinder, new Vector3(0.305f, 0.028f, -0.0028f), new Vector3(0.018f, 0.145f, 0.018f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _m249Parts.Add(MakePart(rifleRoot, "M249_GasTube", PrimitiveType.Cylinder, new Vector3(0.270f, 0.010f, -0.0028f), new Vector3(0.013f, 0.095f, 0.013f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _m249Parts.Add(MakePart(rifleRoot, "M249_FlashHider", PrimitiveType.Cylinder, new Vector3(0.452f, 0.028f, -0.0028f), new Vector3(0.020f, 0.020f, 0.020f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_CarryHandlePost", boxBevel, new Vector3(0.145f, 0.062f, 0.016f), new Vector3(0.012f, 0.028f, 0.009f), new Vector3(-24f, 0f, 0f), steelMat));
+            _m249Parts.Add(MakePart(rifleRoot, "M249_CarryHandleGrip", PrimitiveType.Cylinder, new Vector3(0.145f, 0.078f, 0.024f), new Vector3(0.014f, 0.036f, 0.014f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_BipodClamp", boxBevel, new Vector3(0.285f, 0.012f, -0.0028f), new Vector3(0.022f, 0.022f, 0.044f), Vector3.zero, steelMat));
+            _m249Parts.Add(MakePart(rifleRoot, "M249_BipodL", PrimitiveType.Cylinder, new Vector3(0.235f, 0.006f, -0.022f), new Vector3(0.007f, 0.056f, 0.007f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _m249Parts.Add(MakePart(rifleRoot, "M249_BipodR", PrimitiveType.Cylinder, new Vector3(0.235f, 0.006f,  0.016f), new Vector3(0.007f, 0.056f, 0.007f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_BeltLinks", boxBevel, new Vector3(0.062f, 0.022f, -0.028f), new Vector3(0.042f, 0.018f, 0.014f), new Vector3(18f, 0f, 0f), bronzeMat));
+            GameObject m249Box = MakeMeshPart(rifleRoot, "M249_AmmoBox", boxBevel, new Vector3(0.064f, -0.042f, -0.0028f), new Vector3(0.076f, 0.074f, 0.058f), Vector3.zero, oliveMat);
+            _m249Parts.Add(m249Box);
+            _m249BoxTransform = m249Box.transform;
+            _m249BoxRestPos = m249Box.transform.localPosition;
         }
 
         private void BuildPistolVariants(Transform pistolRoot)
@@ -964,6 +1027,13 @@ namespace StrikeZone
             _deagleParts.Add(MakeMeshPart(pistolRoot, "Deagle_GripL", boxBevel, new Vector3(-0.0115f, 0.024f, -0.014f), new Vector3(0.005f, 0.060f, 0.032f), new Vector3(14f, 0f, 0f), polyMat));
             _deagleParts.Add(MakeMeshPart(pistolRoot, "Deagle_GripR", boxBevel, new Vector3(0.0115f, 0.024f, -0.014f), new Vector3(0.005f, 0.060f, 0.032f), new Vector3(14f, 0f, 0f), polyMat));
             _deagleParts.Add(MakePart(pistolRoot, "Deagle_FrontDot", PrimitiveType.Sphere, new Vector3(0f, 0.115f, 0.178f), new Vector3(0.0040f, 0.0040f, 0.0040f), Vector3.zero, Palette.Accent, true));
+
+            // G18C Auto Machine Pistol (Sleek boxy polymer slide, extended 24-rd mag & glowing red-dot rear plate)
+            _g18cParts.Add(MakeMeshPart(pistolRoot, "G18C_BoxSlide", boxBevel, new Vector3(0f, 0.094f, 0.088f), new Vector3(0.024f, 0.024f, 0.178f), Vector3.zero, polyMat));
+            _g18cParts.Add(MakeMeshPart(pistolRoot, "G18C_Rail", boxBevel, new Vector3(0f, 0.074f, 0.148f), new Vector3(0.020f, 0.012f, 0.056f), Vector3.zero, polyMat));
+            _g18cParts.Add(MakeMeshPart(pistolRoot, "G18C_ExtMag", boxBevel, new Vector3(0f, -0.036f, -0.026f), new Vector3(0.018f, 0.078f, 0.026f), new Vector3(14f, 0f, 0f), polyMat));
+            _g18cParts.Add(MakePart(pistolRoot, "G18C_FrontDot", PrimitiveType.Sphere, new Vector3(0f, 0.112f, 0.172f), new Vector3(0.0042f, 0.0042f, 0.0042f), Vector3.zero, Palette.HealthGreen, true));
+            _g18cParts.Add(MakePart(pistolRoot, "G18C_Selector", PrimitiveType.Cylinder, new Vector3(-0.013f, 0.094f, 0.005f), new Vector3(0.006f, 0.0025f, 0.006f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel, false));
         }
 
         private void ApplyWeaponVisualVariant(int slot, string weaponId)
@@ -978,11 +1048,14 @@ namespace StrikeZone
                 foreach (var go in _awpParts) if (go != null) go.SetActive(weaponId == "awp_sniper");
                 foreach (var go in _shotgunParts) if (go != null) go.SetActive(weaponId == "shotgun_m870");
                 foreach (var go in _augParts) if (go != null) go.SetActive(weaponId == "aug_bullpup");
+                foreach (var go in _nf8Parts) if (go != null) go.SetActive(weaponId == "nf8_tactical");
+                foreach (var go in _m249Parts) if (go != null) go.SetActive(weaponId == "m249_lmg");
 
                 Vector3 sc = _rifleBaseScale;
                 if (weaponId == "smg_mp") sc = new Vector3(_rifleBaseScale.x * 0.78f, _rifleBaseScale.y * 0.96f, _rifleBaseScale.z);
                 else if (weaponId == "awp_sniper") sc = new Vector3(_rifleBaseScale.x * 1.15f, _rifleBaseScale.y * 1.05f, _rifleBaseScale.z);
                 else if (weaponId == "shotgun_m870") sc = new Vector3(_rifleBaseScale.x * 1.02f, _rifleBaseScale.y * 1.10f, _rifleBaseScale.z * 1.15f);
+                else if (weaponId == "m249_lmg") sc = new Vector3(_rifleBaseScale.x * 1.04f, _rifleBaseScale.y * 1.08f, _rifleBaseScale.z * 1.10f);
                 _viewmodels[0].transform.localScale = sc;
 
                 // Per-weapon sight, muzzle, eject, and ergonomic hand grip calibration!
@@ -995,6 +1068,8 @@ namespace StrikeZone
                         "smg_mp" => new Vector3(0.035f, 0.065f, -0.0028f),
                         "shotgun_m870" => new Vector3(-0.020f, 0.050f, -0.0028f),
                         "aug_bullpup" => new Vector3(0.065f, 0.055f, -0.0028f),
+                        "nf8_tactical" => new Vector3(0.045f, 0.068f, -0.0028f),
+                        "m249_lmg" => new Vector3(0.018f, 0.079f, -0.0028f),
                         _ => new Vector3(0.030f, 0.066f, -0.0028f) // HK416 Holo reticle exact center
                     };
                 }
@@ -1008,6 +1083,8 @@ namespace StrikeZone
                         "shotgun_m870" => new Vector3(0.42f, 0.034f, -0.0028f),
                         "smg_mp" => new Vector3(0.39f, 0.024f, -0.0028f),
                         "aug_bullpup" => new Vector3(0.34f, 0.028f, -0.0028f),
+                        "nf8_tactical" => new Vector3(0.365f, 0.044f, -0.0028f),
+                        "m249_lmg" => new Vector3(0.46f, 0.028f, -0.0028f),
                         _ => new Vector3(0.32f, 0.024f, -0.0028f)
                     };
                 }
@@ -1033,6 +1110,11 @@ namespace StrikeZone
                         _rightGrips[0].localPosition = new Vector3(0.015f, -0.068f, 0.095f);
                         _leftGrips[0].localPosition = new Vector3(-0.008f, -0.074f, 0.235f);
                     }
+                    else if (weaponId == "m249_lmg")
+                    {
+                        _rightGrips[0].localPosition = new Vector3(0.016f, -0.076f, 0.036f);
+                        _leftGrips[0].localPosition = new Vector3(-0.018f, -0.064f, 0.270f);
+                    }
                     else
                     {
                         _rightGrips[0].localPosition = new Vector3(0.015f, -0.072f, 0.044f);
@@ -1052,12 +1134,14 @@ namespace StrikeZone
             }
             else if (slot == 1)
             {
-                foreach (var go in _m1911Parts) if (go != null) go.SetActive(weaponId != "deagle_gold");
+                foreach (var go in _m1911Parts) if (go != null) go.SetActive(weaponId == "m1911");
                 foreach (var go in _deagleParts) if (go != null) go.SetActive(weaponId == "deagle_gold");
-                _viewmodels[1].transform.localScale = weaponId == "deagle_gold" ? _pistolBaseScale * 1.16f : _pistolBaseScale * 1.05f;
+                foreach (var go in _g18cParts) if (go != null) go.SetActive(weaponId == "glock18_auto");
+                _viewmodels[1].transform.localScale = weaponId == "deagle_gold" ? _pistolBaseScale * 1.16f : (weaponId == "glock18_auto" ? _pistolBaseScale * 1.08f : _pistolBaseScale * 1.05f);
                 if (_sightAnchors[1] != null)
-                    _sightAnchors[1].localPosition = weaponId == "deagle_gold" ? new Vector3(0f, 0.138f, 0.02f) : new Vector3(0f, 0.130f, 0.02f);
-                TintBaseWeapon(_viewmodels[1], weaponId == "deagle_gold" ? Palette.WeaponGold : Palette.TextLight, weaponId != "deagle_gold");
+                    _sightAnchors[1].localPosition = weaponId == "deagle_gold" ? new Vector3(0f, 0.138f, 0.02f) : (weaponId == "glock18_auto" ? new Vector3(0f, 0.134f, 0.02f) : new Vector3(0f, 0.130f, 0.02f));
+                Color pTint = weaponId == "deagle_gold" ? Palette.WeaponGold : (weaponId == "glock18_auto" ? new Color(0.45f, 0.48f, 0.54f) : Palette.TextLight);
+                TintBaseWeapon(_viewmodels[1], pTint, weaponId == "m1911");
             }
         }
 
@@ -1138,7 +1222,9 @@ namespace StrikeZone
         private static bool IsVariantPartName(string n)
         {
             return n.StartsWith("HK_") || n.StartsWith("AK_") || n.StartsWith("SMG_") ||
-                   n.StartsWith("AWP_") || n.StartsWith("Shotgun_") || n.StartsWith("AUG_") || n.StartsWith("Deagle_") || n.StartsWith("Pistol_");
+                   n.StartsWith("AWP_") || n.StartsWith("Shotgun_") || n.StartsWith("AUG_") ||
+                   n.StartsWith("NF8_") || n.StartsWith("M249_") || n.StartsWith("G18C_") ||
+                   n.StartsWith("Deagle_") || n.StartsWith("Pistol_");
         }
 
         private static Transform FindDeep(Transform parent, string name)

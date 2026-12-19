@@ -562,7 +562,7 @@ namespace StrikeZone
             _avatarIk?.RecordShotRecoil();
             Vector3 useMuzzle = _remoteMuzzlePoint != null ? _remoteMuzzlePoint.position : muzzlePos;
             Vector3 dir = (endPoint - useMuzzle).sqrMagnitude > 0.001f ? (endPoint - useMuzzle).normalized : transform.forward;
-            VfxPool.Instance?.SpawnMuzzleBurst(useMuzzle, dir);
+            VfxPool.Instance?.SpawnMuzzleBurst(useMuzzle, dir, weaponId.ToString());
             VfxPool.Instance?.SpawnTracer(useMuzzle, endPoint, false, weaponId.ToString());
             AudioManager.Instance?.PlayWeaponFire(WeaponKind.Rifle, transform.position, false, 1f, 0.85f, weaponId.ToString());
         }
@@ -823,7 +823,7 @@ namespace StrikeZone
             _activeRemoteWeaponVisualId = weaponId;
 
             bool isKnife = weaponId == "knife";
-            bool isPistol = weaponId == "m1911" || weaponId == "deagle_gold";
+            bool isPistol = weaponId == "m1911" || weaponId == "deagle_gold" || weaponId == "glock18_auto";
             bool isShotgun = weaponId == "shotgun_m870";
 
             rifleProp.SetActive(!isKnife);

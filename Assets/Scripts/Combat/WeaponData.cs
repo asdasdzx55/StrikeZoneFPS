@@ -217,6 +217,96 @@ namespace StrikeZone
             eyeReliefZ = 0.44f
         };
 
+        public static WeaponConfig CreateNF8Tactical() => new WeaponConfig
+        {
+            id = "nf8_tactical",
+            displayName = "NF-8 TACTICAL RIFLE",
+            kind = WeaponKind.Rifle,
+            slotIndex = 0,
+            cost = 2800,
+            damage = 34,
+            headshotMultiplier = 3.0f,
+            fireInterval = 0.090f,
+            magSize = 32,
+            reserveMax = 128,
+            reloadDuration = 1.60f,
+            baseSpread = 0.0036f,
+            moveSpread = 0.015f,
+            recoilPitch = 0.78f,
+            recoilYaw = 0.24f,
+            range = 138f,
+            automatic = true,
+            moveSpeedMult = 0.96f,
+            audioPitch = 1.04f,
+            audioVolume = 1.02f,
+            zoomFov = 32f,
+            adsSpeed = 16.5f,
+            swayWeight = 0.90f,
+            sprintCant = 7.0f,
+            eyeReliefZ = 0.44f,
+            sustainRecoilMult = 1.12f
+        };
+
+        public static WeaponConfig CreateM249Lmg() => new WeaponConfig
+        {
+            id = "m249_lmg",
+            displayName = "M249 SAW LMG",
+            kind = WeaponKind.Rifle,
+            slotIndex = 0,
+            cost = 3600,
+            damage = 29,
+            headshotMultiplier = 2.6f,
+            fireInterval = 0.088f,
+            magSize = 100,
+            reserveMax = 200,
+            reloadDuration = 2.45f,
+            baseSpread = 0.0072f,
+            moveSpread = 0.026f,
+            recoilPitch = 1.02f,
+            recoilYaw = 0.48f,
+            range = 120f,
+            automatic = true,
+            moveSpeedMult = 0.87f,
+            audioPitch = 0.88f,
+            audioVolume = 1.14f,
+            zoomFov = 38f,
+            adsSpeed = 11.5f,
+            swayWeight = 1.32f,
+            sprintCant = 9.5f,
+            eyeReliefZ = 0.46f,
+            sustainRecoilMult = 1.16f
+        };
+
+        public static WeaponConfig CreateGlock18Auto() => new WeaponConfig
+        {
+            id = "glock18_auto",
+            displayName = "G18C AUTO PISTOL",
+            kind = WeaponKind.Pistol,
+            slotIndex = 1,
+            cost = 950,
+            damage = 20,
+            headshotMultiplier = 2.4f,
+            fireInterval = 0.072f,
+            magSize = 24,
+            reserveMax = 120,
+            reloadDuration = 1.25f,
+            baseSpread = 0.0085f,
+            moveSpread = 0.016f,
+            recoilPitch = 0.68f,
+            recoilYaw = 0.28f,
+            range = 75f,
+            automatic = true,
+            moveSpeedMult = 1.04f,
+            audioPitch = 1.12f,
+            audioVolume = 0.88f,
+            zoomFov = 46f,
+            adsSpeed = 19.5f,
+            swayWeight = 0.58f,
+            sprintCant = 5.0f,
+            eyeReliefZ = 0.36f,
+            sustainRecoilMult = 1.14f
+        };
+
         public static WeaponConfig CreateDesertEagle() => new WeaponConfig
         {
             id = "deagle_gold",
