@@ -61,6 +61,7 @@ namespace StrikeZone
         private float _lastZombieGroanTime = -10f;
         private float _lastZombieAttackTime = -10f;
         private float _lastPlayerGruntTime = -10f;
+        private float _lastZombieWarnTime = -10f;
         private float _targetMusicGain = 0.50f;
         private bool _subscribedToGameLoop;
 
@@ -140,7 +141,7 @@ namespace StrikeZone
             _explosionClip = AudioSynth.CreateExplosionBoom();
             _shotgunClip = AudioSynth.CreateShotgunBlast();
             _footstepClip = AudioSynth.CreateFootstepClip();
-            string[] ids = { "hk416", "ak_heavy", "smg_mp", "awp_sniper", "m1911", "deagle_gold", "nf8_tactical", "m249_lmg", "glock18_auto" };
+            string[] ids = { "hk416", "ak_heavy", "smg_mp", "awp_sniper", "m1911", "deagle_gold", "nf8_tactical", "m249_lmg", "glock18_auto", "hybrid_sniper_ar", "minigun_500" };
             for (int i = 0; i < ids.Length; i++)
                 _weaponShots[ids[i]] = AudioSynth.CreateWeaponProfileShot(ids[i]);
             _winStingClip = AudioSynth.CreateMilestoneSting(true);
@@ -329,6 +330,12 @@ namespace StrikeZone
         public void PlayExplosion(Vector3 pos) => Play3D(_explosionClip, pos, 1.0f, Random.Range(0.92f, 1.06f));
         public void PlayMilestone(bool victory) => Play2D(victory ? _winStingClip : _loseStingClip, 0.85f, 1f);
         public void PlayBombTick(Vector3 pos, bool urgent) => Play3D(_blipClip, pos, urgent ? 0.85f : 0.58f, urgent ? 1.48f : 1.08f);
+        public void PlayZombieProximityWarning()
+        {
+            if (Time.unscaledTime - _lastZombieWarnTime < 2.2f) return;
+            _lastZombieWarnTime = Time.unscaledTime;
+            Play2D(_blipClip, 0.28f, 0.62f);
+        }
         public void PlayTeamAlertPing() => Play2D(_blipClip, 0.78f, 1.32f);
 
         public void PlayWeaponFire(WeaponKind kind, Vector3 pos, bool isPlayer, float pitchMult = 1f, float volMult = 1f, string weaponId = null)

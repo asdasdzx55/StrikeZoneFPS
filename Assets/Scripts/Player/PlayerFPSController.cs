@@ -51,7 +51,7 @@ namespace StrikeZone
         public float RespawnTimeRemaining => Mathf.Max(0f, _respawnTimer);
         public WeaponArsenal Arsenal => arsenal;
         public bool IsScoped => _isScoped;
-        public bool IsSniperScope => _isScoped && arsenal != null && arsenal.ActiveWeapon != null && arsenal.ActiveWeapon.id == "awp_sniper";
+        public bool IsSniperScope => _isScoped && arsenal != null && arsenal.ActiveWeapon != null && (arsenal.ActiveWeapon.id == "awp_sniper" || arsenal.ActiveWeapon.id == "hybrid_sniper_ar");
         public float ScopeBlend => _scopeBlend;
         public float SpawnProtectionRemaining { get; private set; }
         public bool HasSpawnProtection => (NetworkSessionService.IsOnlineActive && NetworkPlayerAvatar.LocalAvatar != null && NetworkPlayerAvatar.LocalAvatar.IsSpawned)

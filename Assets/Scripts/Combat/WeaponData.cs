@@ -307,6 +307,66 @@ namespace StrikeZone
             sustainRecoilMult = 1.14f
         };
 
+        public static WeaponConfig CreateOmniHybrid() => new WeaponConfig
+        {
+            id = "hybrid_sniper_ar",
+            displayName = "OMNI-X HYBRID (SNIPER+AR)",
+            kind = WeaponKind.Rifle,
+            slotIndex = 0,
+            cost = 5200,
+            damage = 32,
+            headshotMultiplier = 2.8f,
+            fireInterval = 0.098f,
+            magSize = 30,
+            reserveMax = 120,
+            reloadDuration = 1.95f,
+            baseSpread = 0.0040f,
+            moveSpread = 0.015f,
+            recoilPitch = 0.85f,
+            recoilYaw = 0.24f,
+            range = 175f,
+            automatic = true,
+            moveSpeedMult = 0.91f,
+            audioPitch = 1.0f,
+            audioVolume = 1.08f,
+            zoomFov = 18f,
+            adsSpeed = 12f,
+            swayWeight = 1.15f,
+            sprintCant = 8.5f,
+            eyeReliefZ = 0.45f,
+            sustainRecoilMult = 1.12f
+        };
+
+        public static WeaponConfig CreateVulcanMinigun500() => new WeaponConfig
+        {
+            id = "minigun_500",
+            displayName = "VULCAN M134 MINIGUN",
+            kind = WeaponKind.Rifle,
+            slotIndex = 0,
+            cost = 8500,
+            damage = 24,
+            headshotMultiplier = 2.2f,
+            fireInterval = 0.045f,
+            magSize = 500,
+            reserveMax = 1000,
+            reloadDuration = 4.60f,
+            baseSpread = 0.011f,
+            moveSpread = 0.028f,
+            recoilPitch = 0.56f,
+            recoilYaw = 0.52f,
+            range = 115f,
+            automatic = true,
+            moveSpeedMult = 0.72f,
+            audioPitch = 0.78f,
+            audioVolume = 1.12f,
+            zoomFov = 46f,
+            adsSpeed = 7.5f,
+            swayWeight = 1.65f,
+            sprintCant = 11.0f,
+            eyeReliefZ = 0.46f,
+            sustainRecoilMult = 1.10f
+        };
+
         public static WeaponConfig CreateDesertEagle() => new WeaponConfig
         {
             id = "deagle_gold",

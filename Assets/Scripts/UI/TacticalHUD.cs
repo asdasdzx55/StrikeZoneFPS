@@ -99,6 +99,18 @@ namespace StrikeZone
                 id = "awp_sniper", title = "PHANTOM AWP SNIPER", category = "PRIMARY • SNIPER", spritePath = "LobbyUI/Wep_AWP",
                 arabicDesc = "قناصة بعيدة المدى بزوم 3.4x تقتل بطلقة رأس واحدة",
                 factory = WeaponConfig.CreateSniperAwp
+            },
+            new MenuWeaponEntry
+            {
+                id = "hybrid_sniper_ar", title = "OMNI-X HYBRID (SNIPER+AR)", category = "PRIMARY • HYBRID", spritePath = "LobbyUI/Wep_OmniHybrid",
+                arabicDesc = "سلاح مزدوج: رشاش أوتوماتيك بدون سكوب، ويتحول لقناصة فتاكة عند فتح السكوب!",
+                factory = WeaponConfig.CreateOmniHybrid
+            },
+            new MenuWeaponEntry
+            {
+                id = "minigun_500", title = "VULCAN M134 MINIGUN", category = "PRIMARY • 500-RD HEAVY", spritePath = "LobbyUI/Wep_Minigun500",
+                arabicDesc = "رشاش ثقيل جداً بـ 500 طلقة! سعر غالٍ وبطء حركة وإعادة تعبئة أطول (4.6 ثانية)",
+                factory = WeaponConfig.CreateVulcanMinigun500
             }
         };
 
@@ -220,7 +232,20 @@ namespace StrikeZone
         private UnityEngine.UI.Button _wepActionBtn;
         private TMP_Text _wepActionBtnText;
         private TMP_Text _wepStatusFeedbackText;
-        private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[11];
+        private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[13];
+        private readonly UnityEngine.UI.Button[] _grenadeShopBtns = new UnityEngine.UI.Button[3];
+
+        // EP 01 Interactive Tutorial + Directional Zombie Proximity Warning
+        private GameObject _tutorialPanel;
+        private TMP_Text _tutorialStepBadge;
+        private UnityEngine.UI.Text _tutorialTextAr;
+        private int _tutorialStep;
+        private bool _tutorialDismissed;
+        private float _tutorialDoneTimer;
+        private float _tutorialMoveAccum;
+        private Vector3 _tutorialLastPlayerPos;
+        private bool _tutorialPosInit;
+        private readonly UnityEngine.UI.Image[] _zombieProxArcs = new UnityEngine.UI.Image[4]; // 0=Front, 1=Right, 2=Back, 3=Left
 
         // Tab 2 (Maps / Story Carousel) Controls
         private UnityEngine.UI.Image _mapCarImg;
@@ -458,7 +483,16 @@ namespace StrikeZone
                 _boundPlayer.Arsenal.ArsenalChanged += RefreshWeaponHud;
                 _boundPlayer.Arsenal.HitConfirmed += TriggerHitmarker;
                 _boundPlayer.Arsenal.OutOfAmmoAttempted += OnOutOfAmmoAttempted;
+                _boundPlayer.Arsenal.ShotFiredByPlayer += OnTutShotFired;
+                _boundPlayer.Arsenal.ReloadStartedByPlayer += OnTutReload;
+                _boundPlayer.Arsenal.GrenadeThrownByPlayer += OnTutGrenade;
+                _boundPlayer.Arsenal.SlotSwitchedByPlayer += OnTutSwitchWeapon;
             }
+            _tutorialStep = 0;
+            _tutorialDismissed = false;
+            _tutorialDoneTimer = 0f;
+            _tutorialMoveAccum = 0f;
+            _tutorialPosInit = false;
             RefreshVitals();
             RefreshWeaponHud();
             RefreshDeathOverlay();
@@ -476,6 +510,10 @@ namespace StrikeZone
                 _boundPlayer.Arsenal.ArsenalChanged -= RefreshWeaponHud;
                 _boundPlayer.Arsenal.HitConfirmed -= TriggerHitmarker;
                 _boundPlayer.Arsenal.OutOfAmmoAttempted -= OnOutOfAmmoAttempted;
+                _boundPlayer.Arsenal.ShotFiredByPlayer -= OnTutShotFired;
+                _boundPlayer.Arsenal.ReloadStartedByPlayer -= OnTutReload;
+                _boundPlayer.Arsenal.GrenadeThrownByPlayer -= OnTutGrenade;
+                _boundPlayer.Arsenal.SlotSwitchedByPlayer -= OnTutSwitchWeapon;
             }
             _boundPlayer = null;
         }
@@ -516,6 +554,9 @@ namespace StrikeZone
             }
 
             if (GameLoop.Instance.State != GameState.Playing) return;
+
+            UpdateTutorialGuide();
+            UpdateZombieProximityIndicators();
 
             if (_storyObjectiveObj != null)
             {
@@ -1158,7 +1199,11 @@ namespace StrikeZone
             if (_grenadeBadgeText != null)
                 _grenadeBadgeText.text = ars.GrenadeCount.ToString();
             if (_hudGrenadeText != null)
-                _hudGrenadeText.text = $"[G] FRAG x{ars.GrenadeCount}";
+            {
+                GrenadeType gt = GameLoop.Instance != null ? GameLoop.Instance.SelectedGrenadeType : GrenadeType.Frag;
+                string gLbl = FragGrenade.GetSpec(gt).shortLabel;
+                _hudGrenadeText.text = $"[G] {gLbl} x{ars.GrenadeCount}";
+            }
         }
 
         private void OnOutOfAmmoAttempted()
@@ -1703,11 +1748,35 @@ namespace StrikeZone
             _wepStatusFeedbackText = CreateText(card.rectTransform, "WepFeedback", "", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_wepStatusFeedbackText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-375f, 24f), new Vector2(630f, 24f));
 
-            // Bottom Strip of all 11 Weapons
+            // Compact 3-Type Grenade Shop/Selector Bar (above bottom weapon strip)
+            for (int g = 0; g < 3; g++)
+            {
+                GrenadeType gt = (GrenadeType)g;
+                GrenadeSpec sp = FragGrenade.GetSpec(gt);
+                var gb = CreateButton(rt, $"GrenadeShopBtn_{g}", sp.shortLabel, new Vector2(-280f + g * 280f, -210f), new Vector2(262f, 36f), () =>
+                {
+                    if (GameLoop.Instance == null) return;
+                    bool ok = GameLoop.Instance.BuyOrEquipGrenade(gt);
+                    if (ok) AudioManager.Instance?.PlayBuyConfirm();
+                    else AudioManager.Instance?.PlayUiClick();
+                    if (_wepStatusFeedbackText != null)
+                    {
+                        _wepStatusFeedbackText.text = ok
+                            ? $"GRENADE EQUIPPED: {sp.displayName}"
+                            : $"NEED ${sp.cost - GameLoop.Instance.WalletCash:N0} MORE FOR {sp.shortLabel}";
+                        _wepStatusFeedbackText.color = ok ? Palette.HealthGreen : Palette.DangerRed;
+                    }
+                    RefreshTitleLobbyVisuals();
+                });
+                SetTabFontSize(gb, 12);
+                _grenadeShopBtns[g] = gb;
+            }
+
+            // Bottom Strip of all 13 Weapons
             for (int i = 0; i < MenuWeapons.Length; i++)
             {
                 int idx = i;
-                var b = CreateButton(rt, $"WepStrip_{i}", MenuWeapons[i].title.Split(' ')[0], new Vector2(-650f + i * 130f, -276f), new Vector2(122f, 88f), () =>
+                var b = CreateButton(rt, $"WepStrip_{i}", MenuWeapons[i].title.Split(' ')[0], new Vector2(-660f + i * 110f, -280f), new Vector2(104f, 86f), () =>
                 {
                     AudioManager.Instance?.PlayUiClick();
                     _weaponCarouselIndex = idx;
@@ -1716,10 +1785,10 @@ namespace StrikeZone
                 var lbl = b.GetComponentInChildren<TMP_Text>();
                 if (lbl != null)
                 {
-                    lbl.fontSize = 11;
-                    SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 18f), new Vector2(0f, 34f));
+                    lbl.fontSize = 10;
+                    SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 17f), new Vector2(0f, 32f));
                 }
-                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuWeapons[i].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(96f, 42f), Color.white);
+                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuWeapons[i].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -25f), new Vector2(84f, 38f), Color.white);
                 thumb.preserveAspect = true;
                 thumb.raycastTarget = false;
                 _wepStripBtns[i] = b;
@@ -2425,6 +2494,22 @@ namespace StrikeZone
                 if (lbl != null)
                     lbl.text = u ? $"{MenuWeapons[i].title.Split(' ')[0]}{(eq ? "\n[ON]" : "")}" : $"{MenuWeapons[i].title.Split(' ')[0]}\n${c.cost:N0}";
             }
+
+            // Refresh 3-type grenade buy/equip strip
+            for (int g = 0; g < _grenadeShopBtns.Length; g++)
+            {
+                if (_grenadeShopBtns[g] == null) continue;
+                GrenadeType gt = (GrenadeType)g;
+                GrenadeSpec sp = FragGrenade.GetSpec(gt);
+                bool gUnlocked = GameLoop.Instance.IsGrenadeUnlocked(gt);
+                bool eq = GameLoop.Instance.SelectedGrenadeType == gt;
+                Color bg = eq ? Palette.HealthGreen : (gUnlocked ? Palette.ArmorBlue : (GameLoop.Instance.WalletCash >= sp.cost ? Palette.Accent : new Color(0.18f, 0.12f, 0.14f, 0.94f)));
+                Color tc = (eq || gUnlocked || GameLoop.Instance.WalletCash >= sp.cost) ? Palette.Shadow : Palette.TextLight;
+                SetButtonAccentColor(_grenadeShopBtns[g], bg, tc);
+                var gl = _grenadeShopBtns[g].GetComponentInChildren<TMP_Text>();
+                if (gl != null)
+                    gl.text = eq ? $"[G] {sp.shortLabel} [EQUIPPED]" : (gUnlocked ? $"[G] {sp.shortLabel} (EQUIP)" : $"BUY {sp.shortLabel} (${sp.cost:N0})");
+            }
         }
 
         private bool IsMenuWeaponEquipped(WeaponConfig cfg)
@@ -2444,6 +2529,8 @@ namespace StrikeZone
                 "aug_bullpup" => 5,
                 "nf8_tactical" => 6,
                 "m249_lmg" => 7,
+                "hybrid_sniper_ar" => 8,
+                "minigun_500" => 9,
                 _ => 0
             };
             return _draftPrimary == expectedIdx;
@@ -2597,6 +2684,33 @@ namespace StrikeZone
             // Top-Left Live Enemy Mini-Map Radar below Pause button
             BuildMiniMapRadar(rt);
 
+            // Subtle Directional Zombie Proximity Edge Chevrons (Front/Right/Back/Left — NO text spam!)
+            Vector2[] zPos = { new Vector2(0f, 240f), new Vector2(360f, 0f), new Vector2(0f, -240f), new Vector2(-360f, 0f) };
+            Vector2[] zSize = { new Vector2(160f, 14f), new Vector2(14f, 160f), new Vector2(160f, 14f), new Vector2(14f, 160f) };
+            for (int z = 0; z < 4; z++)
+            {
+                var zArc = CreatePanel(rt, $"ZombieProxArc_{z}", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), zPos[z], zSize[z], new Color(0.95f, 0.22f, 0.14f, 0f));
+                zArc.raycastTarget = false;
+                _zombieProxArcs[z] = zArc;
+            }
+
+            // EP 01 Interactive Tutorial Card (compact bottom-center, non-blocking, with Skip button)
+            var tutBg = CreatePanel(rt, "TutorialGuidePanel", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 140f), new Vector2(680f, 64f), new Color(0.06f, 0.10f, 0.16f, 0.90f));
+            _tutorialPanel = tutBg.gameObject;
+            CreatePanel(tutBg.rectTransform, "TutTopLine", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -1.5f), new Vector2(0f, 3f), Palette.HealthGreen).raycastTarget = false;
+            _tutorialStepBadge = CreateText(tutBg.rectTransform, "TutBadge", "TUTORIAL 1/8", 13, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(_tutorialStepBadge.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(72f, 16f), new Vector2(124f, 22f));
+            _tutorialTextAr = CreateArabicText(tutBg.rectTransform, "TutTextAr", 18, Palette.TextLight, TextAnchor.MiddleCenter);
+            SetRect(_tutorialTextAr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(12f, -4f), new Vector2(465f, 46f));
+            var skipBtn = CreateButton(tutBg.rectTransform, "TutSkipBtn", "SKIP", new Vector2(292f, 0f), new Vector2(70f, 34f), () =>
+            {
+                _tutorialDismissed = true;
+                if (_tutorialPanel != null) _tutorialPanel.SetActive(false);
+            });
+            SetTabFontSize(skipBtn, 11);
+            SetButtonAccentColor(skipBtn, new Color(0.20f, 0.24f, 0.30f, 0.92f), Palette.TextMuted);
+            _tutorialPanel.SetActive(false);
+
             // Top Center Scoreboard + Story Objective Strip + Giant Boss Health Bar
             var topBar = CreatePanel(rt, "TopScoreboard", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(680f, 76f), Palette.PanelDark);
             topBar.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -2683,6 +2797,10 @@ namespace StrikeZone
             _killsBadgeText = CreateText(ammoBox.rectTransform, "KillsBadgeText", "KILLS: 0", 22, Palette.HealthGreen, TextAlignmentOptions.Left, FontStyles.Bold);
             SetRect(_killsBadgeText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(90f, -28f), new Vector2(150f, 34f));
             _ammoText = CreateText(ammoBox.rectTransform, "AmmoText", "12 / 60", 34, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
+            _ammoText.enableAutoSizing = true;
+            _ammoText.fontSizeMin = 20;
+            _ammoText.fontSizeMax = 34;
+            _ammoText.textWrappingMode = TextWrappingModes.NoWrap;
             SetRect(_ammoText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-105f, -30f), new Vector2(170f, 40f));
             _weaponNameText = CreateText(ammoBox.rectTransform, "WeaponName", "[2] M1911", 18, Palette.TextLight, TextAlignmentOptions.Right, FontStyles.Bold);
             SetRect(_weaponNameText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-180f, 26f), new Vector2(320f, 28f));
@@ -3521,6 +3639,123 @@ namespace StrikeZone
             UnityEngine.UI.Text t = CreateArabicText(parent, "DevCreditArabic", fontSize, new Color(Palette.TextLight.r, Palette.TextLight.g, Palette.TextLight.b, 0.85f), TextAnchor.MiddleCenter);
             SetRect(t.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), anchoredPos, new Vector2(460f, 34f));
             t.text = ArabicShaper.Shape("برمجة: أحمد عبد الوهاب");
+        }
+
+        private void OnTutShotFired() { if (_tutorialStep == 1) AdvanceTutorialStep(); }
+        private void OnTutReload() { if (_tutorialStep == 3) AdvanceTutorialStep(); }
+        private void OnTutGrenade() { if (_tutorialStep == 5) AdvanceTutorialStep(); }
+        private void OnTutSwitchWeapon() { if (_tutorialStep == 6) AdvanceTutorialStep(); }
+
+        private void AdvanceTutorialStep()
+        {
+            _tutorialStep = Mathf.Min(7, _tutorialStep + 1);
+            AudioManager.Instance?.PlayUiClick();
+        }
+
+        private void UpdateTutorialGuide()
+        {
+            if (_tutorialPanel == null || GameLoop.Instance == null) return;
+            bool isEp1 = GameLoop.Instance.SelectedMode == GameModeType.StoryCampaign
+                && StoryMissionManager.Instance != null
+                && StoryMissionManager.Instance.ActiveEpisode != null
+                && StoryMissionManager.Instance.ActiveEpisode.index == 0;
+
+            bool briefingOpen = _storyBriefingPanel != null && _storyBriefingPanel.activeSelf;
+            bool show = isEp1 && !_tutorialDismissed && !briefingOpen && _boundPlayer != null && !_boundPlayer.IsDead;
+            if (!show)
+            {
+                if (_tutorialPanel.activeSelf) _tutorialPanel.SetActive(false);
+                return;
+            }
+            if (!_tutorialPanel.activeSelf) _tutorialPanel.SetActive(true);
+
+            // Auto-advance polling for Move (0), Scope (2), Crouch/Crawl (4)
+            Vector3 pPos = _boundPlayer.transform.position;
+            if (!_tutorialPosInit) { _tutorialLastPlayerPos = pPos; _tutorialPosInit = true; }
+            if (_tutorialStep == 0)
+            {
+                _tutorialMoveAccum += Vector3.Distance(new Vector3(pPos.x, 0f, pPos.z), new Vector3(_tutorialLastPlayerPos.x, 0f, _tutorialLastPlayerPos.z));
+                if (_tutorialMoveAccum > 2.2f) AdvanceTutorialStep();
+            }
+            else if (_tutorialStep == 2 && _boundPlayer.IsScoped)
+            {
+                AdvanceTutorialStep();
+            }
+            else if (_tutorialStep == 4 && _boundPlayer.IsCrouching)
+            {
+                AdvanceTutorialStep();
+            }
+            else if (_tutorialStep == 7)
+            {
+                _tutorialDoneTimer += Time.deltaTime;
+                if (_tutorialDoneTimer > 5.0f)
+                {
+                    _tutorialDismissed = true;
+                    _tutorialPanel.SetActive(false);
+                    return;
+                }
+            }
+            _tutorialLastPlayerPos = pPos;
+
+            string[] stepsAr =
+            {
+                "تحرّك الآن باستخدام العصا أو مفاتيح WASD",
+                "صوّب وأطلق النار على الهدف [Fire]",
+                "افتح السكوب للتصويب الدقيق [Scope / RMB]",
+                "أعد تعبئة سلاحك الآن [Reload / R]",
+                "انحنِ أو ازحف للاحتماء خلف السواتر [C / Z]",
+                "ألقِ قنبلة لتفجير مجموعة الأعداء [G]",
+                "بدّل بين الرشاش والمسدس والسكين [1 / 2 / 3]",
+                "أحسنت! صفِّ الأعداء واعبر البوابة للقطاع التالي"
+            };
+            if (_tutorialStepBadge != null) _tutorialStepBadge.text = _tutorialStep < 7 ? $"TUTORIAL {_tutorialStep + 1}/7" : "READY!";
+            if (_tutorialTextAr != null) _tutorialTextAr.text = ArabicShaper.Shape(stepsAr[Mathf.Clamp(_tutorialStep, 0, stepsAr.Length - 1)]);
+        }
+
+        private void UpdateZombieProximityIndicators()
+        {
+            if (_zombieProxArcs[0] == null) return;
+            float[] dirAlpha = { 0f, 0f, 0f, 0f }; // 0=Front, 1=Right, 2=Back, 3=Left
+
+            if (_boundPlayer != null && !_boundPlayer.IsDead && GameLoop.Instance.State == GameState.Playing)
+            {
+                Vector3 pPos = _boundPlayer.transform.position;
+                Vector3 fwd = _boundPlayer.transform.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
+                Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+                const float warnDist = 9.0f;
+                bool anyClose = false;
+
+                IReadOnlyList<SoldierBot> bots = SoldierBot.ActiveBots;
+                for (int i = 0; i < bots.Count; i++)
+                {
+                    SoldierBot b = bots[i];
+                    if (b == null || b.IsDead || !b.IsZombie || !b.gameObject.activeInHierarchy) continue;
+                    Vector3 toZ = b.transform.position - pPos; toZ.y = 0f;
+                    float dist = toZ.magnitude;
+                    if (dist > warnDist || dist < 0.1f) continue;
+
+                    anyClose = true;
+                    float strength = Mathf.Clamp01(1f - (dist / warnDist)) * 0.72f;
+                    Vector3 dir = toZ / dist;
+                    float dotF = Vector3.Dot(dir, fwd);
+                    float dotR = Vector3.Dot(dir, right);
+                    int idx = Mathf.Abs(dotF) >= Mathf.Abs(dotR)
+                        ? (dotF >= 0f ? 0 : 2)
+                        : (dotR >= 0f ? 1 : 3);
+                    if (strength > dirAlpha[idx]) dirAlpha[idx] = strength;
+                }
+
+                if (anyClose)
+                    AudioManager.Instance?.PlayZombieProximityWarning();
+            }
+
+            float pulse = 0.72f + 0.28f * Mathf.Sin(Time.time * 12f);
+            for (int i = 0; i < 4; i++)
+            {
+                if (_zombieProxArcs[i] == null) continue;
+                float a = Mathf.MoveTowards(_zombieProxArcs[i].color.a, dirAlpha[i] * pulse, Time.deltaTime * 4.5f);
+                _zombieProxArcs[i].color = new Color(0.95f, 0.22f, 0.14f, a);
+            }
         }
 
         private static void SetRect(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size)

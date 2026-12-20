@@ -59,8 +59,8 @@ namespace StrikeZone
         {
             new StoryEpisodeDef {
                 index = 0, code = "EP 01", title = "THE SECRET DEPOT", titleAr = "المستودع السري", sceneName = "StoryCampaign", isCorridorSectors = true,
-                soldiers = 8, zombies = 5, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true,
-                enemyHpScale = 0.88f, enemySpeedScale = 0.94f, completionBonusCash = 350,
+                soldiers = 6, zombies = 4, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true,
+                enemyHpScale = 0.72f, enemySpeedScale = 0.86f, completionBonusCash = 350,
                 shortDesc = "4-SECTOR BUNKER • GUARDS + FIRST INFECTED",
                 shortDescAr = "المخبأ المحصن (4 قطاعات) • حرس + مصابون",
                 storyNarrative = "Encrypted Syndicate radio led you to a hidden underground bunker. Heavy blast doors seal illicit weapon crates—and rumors of biological smugglers deep inside.",

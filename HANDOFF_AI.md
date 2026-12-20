@@ -161,26 +161,21 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v35)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v36)
 
-- **تحديث `v35` — تطوير ضخم لطور القصة (15 حلقة مع تقسيم الخريطة الواحدة لمرحلتين منفصلتين + نقاط تفتيش وحواجز عزل) + إضافة خريطة المصنع الجديدة `FactoryYard` (من حزمة متجر يونتي `Map_v1`) + توزيع وعودة عشوائية ديناميكية للزومبي:**
-  - **خريطة جديدة من متجر يونتي (`Assets/Scenes/FactoryYard.unity` — Map Index `7`, `FactoryYardImporter.cs`, `Map_7.png`):**
-    - استيراد خريطة **`Map_v1.unity`** المملوكة محلياً داخل حزمة `RPG/FPS Game Assets (Industrial Set v3.0)` وتغليفها في ساحة `88m × 88m` مع إضافة `16` `MeshCollider` مفقود، وخامات URP معتمة وسياج شبكي شفاف سليم، و`NavMeshSurface` أرضي فقط (`CollectObjects.Volume`)، وصورة معاينة نهارية طبيعية (`Assets/Resources/LobbyUI/Map_7.png`).
-    - إضافتها في `GameLoop.MapSceneNames` (أصبح المجموع **8 خرائط**)، `BatchApkBuilder.cs`، `EnvironmentRealismEnhancer.cs`، وقائمة الخرائط والأونلاين في `TacticalHUD.cs`.
-  - **توزيع وعودة عشوائية ديناميكية للزومبي (`GameLoop.cs`, `SoldierBot.cs`):**
-    - استبدال التوزيع الثابت بـ **5 أنماط هجوم عشوائية** (`Surround Ring` بزاوية متغيرة، `NE Ambush`، `SW Flank`، `Split Pincer`، `Random Waypoint Surge`) مع سجل `_recentZombieSpawns` لتفادي تكرار نفس الموقع.
-    - تفعيل `GetDynamicZombieRespawn` داخل `SoldierBot.Respawn()` في طور الزومبي بحيث يعود كل زومبي يموت من زاوية ومكان **مختلف وجديد** مع ضمان ثباته على الأرض و`PathComplete`.
-  - **تحديث طور القصة إلى `15` حلقة مترابطة وتقسيم الخريطة الواحدة لمسارين/مرحلتين (`StoryMissionManager.cs`, `TacticalHUD.cs`):**
-    - دمج خرائط **`TacticalStronghold`** (`EP 04`) و**`TacticalHouse`** (`EP 07`) و**`FactoryYard`** و**`IndustrialDistrict`** و**`MegaOutpost`** داخل القصة.
-    - تقسيم الخرائط الكبيرة إلى **مرحلتين منفصلتين بحواجز حجر صحي (`StorySectorBarrier`) وإضاءة مختلفة (`sunTint` / `fogTint`) ومسارات مخصصة:**
-      - `FactoryYard`: **`EP 08` (القطاع الجنوبي A)** ثم **`EP 09` (القطاع الشمالي B + زومبي وزعيم — على بُعد 48m)**!
-      - `IndustrialDistrict`: **`EP 10` (الجادة الغربية -> الجسر)** ثم **`EP 11` (خزانات الوقود الشمالية + زومبي وزعيم)**!
-      - `MegaOutpost`: **`EP 12` (البوابة الجنوبية -> المهبط)** ثم **`EP 13` (الهناجر الشمالية -> مصعد المعمل)**!
-      - إضافة **نقطة تفتيش وسط المسار (`StoryCheckpointPad`)** تعطي `+200 PTS` و`+25 HP` (`HealBonus`) وذخيرة وتحدّث نقطة العودة.
-- **نتائج الفحص التلقائي والبصري (`VerifyV35`, Win64 Standalone):** `PASS=9 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `MAP_COUNT_IS_8_WITH_FACTORY_YARD len=8`, `STORY_EPISODES_COUNT_15 count=15`, `FACTORY_YARD_NAVMESH_VALID`, `DYNAMIC_ZOMBIE_RESPAWN_VARIES_LOCATIONS pattern=3 zombies=6 moved=6`, `EP08_FACTORY_SECTOR_A_ROUTE`, `EP09_FACTORY_SECTOR_B_OPPOSITE_WING distFromA=48.0`, `EP10_INDUSTRIAL_SECTOR_A_ROUTE`, `EP07_VILLA_ROUTE_CHECKPOINT`, `EP04_STRONGHOLD_ROUTE_CHECKPOINT`).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=683287504`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1923815819`, حجم ملف الـ APK: `317,321,144` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v35`.
+- **تحديث `v36` — إرشادات تفاعلية لأول مهمة `EP 01` + مؤشر اتجاهي هادئ لاقتراب الزومبي + سلاحان جديدان (`OMNI-X HYBRID` قناص+رشاش و`VULCAN M134 MINIGUN` بـ 500 طلقة) + نظام قنابل من 3 أنواع قابلة للشراء:**
+  - **الإرشادات التفاعلية للمهمة الأولى (`EP 01` — `TacticalHUD.cs`, `StoryMissionManager.cs`):** لوحة `TutorialGuidePanel` مدمجة بالعربي مع زر `SKIP` تتقدم تلقائياً مع تنفيذ اللاعب لـ 7 خطوات (الحركة → إطلاق النار → فتح السكوب → إعادة التعبئة → الانحناء/الزحف → إلقاء قنبلة → تبديل السلاح → التقدم للبوابة)، مع تلطيف صحة وسرعة أعداء `EP 01` (`0.72` و`0.86`).
+  - **مؤشر اتجاهي هادئ لاقتراب الزومبي (`TacticalHUD.cs`, `AudioManager.cs`):** 4 أقواس حمراء لطيفة عند حواف الشاشة (`ZombieProxArc_0..3`) تظهر فقط عند اقتراب زومبي لأقل من `9m` + نبضة صوتية خفيفة مقيّدة بـ `2.2s` بدون رسائل نصية مزعجة.
+  - **إضافة سلاحين فريدين (المجموع الآن `13` سلاحاً في اللوبي — `WeaponData.cs`, `WeaponArsenal.cs`, `GameLoop.cs`, `PlayerFPSController.cs`, `TacticalHUD.cs`):**
+    - **`OMNI-X HYBRID (SNIPER+AR)`** (`hybrid_sniper_ar`, `$5,200`): بدون سكوب يعمل كرشاش أوتوماتيك (`32` ضرر، `612 RPM`)، ومع فتح السكوب يتحول تلقائياً لقناصة دقيقة (`105` ضرر، سكوب دائري `18°`، انتشار `0.0005`، صوت قناص).
+    - **`VULCAN M134 MINIGUN`** (`minigun_500`, `$8,500`): رشاش ثقيل بـ **6 سبطانات دوّارة**، مخزن **500 طلقة** (`1000` احتياطي)، `1333 RPM`، حركة أبطأ (`0.72f`) وإعادة تعبئة أطول (`4.6s`).
+    - تصليح التفاف رقم ذخيرة `500 / 1000` ليبقى في سطر واحد (`NoWrap` + `AutoSize`).
+  - **نظام قنابل من 3 أنواع قابلة للشراء والتجهيز (`FragGrenade.cs`, `GameLoop.cs`, `TacticalHUD.cs`):**
+    - **`FRAG`** (مجانية `$0`)، **`HEAVY C4-FRAG`** (`$1,100` — شديدة الانفجار بمدى `11.2m` وضرر `240` وموجة صدمة ضخمة)، و**`NAPALM FIRE BOMB`** (`$1,350` — تشعل الأرض `6.5s` بلهب متدرج وتحرق الأعداء والزومبي بداخلها كل `0.45s`).
+- **نتائج الفحص التلقائي والبصري (`VerifyV36`, Win64 Standalone):** اجتياز `6/7` (`EXCEPTIONS=0`, تأكيد `13` سلاحاً و`3` أزرار قنابل، تجهيز `Incendiary`، ظهور لوحة `TutorialGuidePanel`، `OMNI_HYBRID_EQUIPPED`, `MINIGUN_500_SPECS_OK mag=500 reload=4.6 spd=0.72`, `NAPALM_FIRE_ZONE_SPAWNED`؛ ملاحظة: اختبار الزومبي الافتراضي أُعد بوضع زومبي غير مفعّل بقطاع بعيد). بعد مراجعة الصور جرى استبدال جسيمات نار القنبلة المربعة بلهب متدرج حقيقي (`muzzle_star_0` + قرص دائري ناعم) ثم أُعيد البناء النهائي بالكامل.
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=683656496`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1924696703`, حجم ملف الـ APK: `317,408,227` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v36`.
 
 ---
 
@@ -192,6 +187,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v35 — خريطة المصنع الجديدة FactoryYard من Map_v1 داخل حزمة متجر يونتي ليصبح المجموع 8 خرائط، و15 حلقة قصة مترابطة مع تقسيم الخرائط الكبيرة لمرحلتين منفصلتين بحواجز عزل ونقاط تفتيش وإضاءة مختلفة، وتوزيع وعودة ديناميكية عشوائية للزومبي بـ 5 أنماط هجوم، إضافة لأنظمة v25–v34) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v36 — إرشادات تفاعلية لأول مهمة EP 01 مع زر SKIP، ومؤشر اتجاهي هادئ لاقتراب الزومبي تحت 9م، وسلاحان جديدان: OMNI-X HYBRID قناص+رشاش مزدوج وVULCAN M134 MINIGUN بـ500 طلقة وإعادة تعبئة 4.6s ليصل العدد إلى 13 سلاحاً، ونظام قنابل من 3 أنواع قابلة للشراء: FRAG / HEAVY HE / NAPALM FIRE، إضافة لأنظمة v25–v35) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

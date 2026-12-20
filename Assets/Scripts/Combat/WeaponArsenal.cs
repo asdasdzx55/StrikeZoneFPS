@@ -81,6 +81,12 @@ namespace StrikeZone
         private Vector3 _nf8MagRestPos;
         private Transform _m249BoxTransform;
         private Vector3 _m249BoxRestPos;
+        private Transform _minigunBarrelRotor;
+        private float _minigunSpinSpeed;
+        private Transform _minigunDrumTransform;
+        private Vector3 _minigunDrumRestPos;
+        private Transform _omniMagTransform;
+        private Vector3 _omniMagRestPos;
         private Transform _smgMagTransform;
         private Vector3 _smgMagRestPos;
         private Transform _shotgunPumpTransform;
@@ -110,6 +116,8 @@ namespace StrikeZone
         private readonly List<GameObject> _augParts = new List<GameObject>();
         private readonly List<GameObject> _nf8Parts = new List<GameObject>();
         private readonly List<GameObject> _m249Parts = new List<GameObject>();
+        private readonly List<GameObject> _omniParts = new List<GameObject>();
+        private readonly List<GameObject> _minigunParts = new List<GameObject>();
         private readonly List<GameObject> _deagleParts = new List<GameObject>();
         private readonly List<GameObject> _g18cParts = new List<GameObject>();
         private readonly List<GameObject> _m1911Parts = new List<GameObject>();
@@ -119,6 +127,10 @@ namespace StrikeZone
         public event Action ArsenalChanged;
         public event Action<bool> HitConfirmed; // true = headshot
         public event Action OutOfAmmoAttempted;
+        public event Action ShotFiredByPlayer;
+        public event Action ReloadStartedByPlayer;
+        public event Action GrenadeThrownByPlayer;
+        public event Action SlotSwitchedByPlayer;
 
         public void Initialize(PlayerFPSController owner, Transform mount, Camera cam, Transform eyeAnchor)
         {
@@ -205,12 +217,14 @@ namespace StrikeZone
             _nextGrenadeTime = Time.time + 0.65f;
             Vector3 origin = viewCamera.transform.position + viewCamera.transform.forward * 0.65f + viewCamera.transform.right * 0.16f - Vector3.up * 0.08f;
             Vector3 vel = viewCamera.transform.forward * 16.5f + Vector3.up * 4.4f;
+            GrenadeType gType = GameLoop.Instance != null ? GameLoop.Instance.SelectedGrenadeType : GrenadeType.Frag;
             if (NetworkSessionService.IsOnlineActive && NetworkPlayerAvatar.LocalAvatar != null)
                 NetworkPlayerAvatar.LocalAvatar.ThrowGrenadeServerRpc(origin, vel);
             else
-                FragGrenade.SpawnAndThrow(origin, vel, _owner.Team, _owner.PlayerLabel, true);
+                FragGrenade.SpawnAndThrow(origin, vel, _owner.Team, _owner.PlayerLabel, true, gType);
             AudioManager.Instance?.PlayGrenadeThrow();
             _recoilZ -= 0.04f;
+            GrenadeThrownByPlayer?.Invoke();
             ArsenalChanged?.Invoke();
             return true;
         }
@@ -241,7 +255,10 @@ namespace StrikeZone
             _sustainedSpray = 0f;
             _equipAnim = 1f;
             if (_initialSlotSelected)
+            {
                 AudioManager.Instance?.PlayWeaponDraw();
+                SlotSwitchedByPlayer?.Invoke();
+            }
             _initialSlotSelected = true;
             for (int i = 0; i < 3; i++)
                 if (_viewmodels[i] != null) _viewmodels[i].SetActive(i == ActiveSlot);
@@ -457,6 +474,18 @@ namespace StrikeZone
                     _nf8MagTransform.localPosition = _nf8MagRestPos + new Vector3(0f, 0f, -0.22f * magDrop);
                 else if (ActiveWeapon.id == "m249_lmg" && _m249BoxTransform != null)
                     _m249BoxTransform.localPosition = _m249BoxRestPos + new Vector3(0f, -0.14f * magDrop, 0f);
+                else if (ActiveWeapon.id == "hybrid_sniper_ar" && _omniMagTransform != null)
+                    _omniMagTransform.localPosition = _omniMagRestPos + new Vector3(0f, -0.16f * magDrop, 0f);
+                else if (ActiveWeapon.id == "minigun_500")
+                {
+                    if (_minigunDrumTransform != null)
+                        _minigunDrumTransform.localPosition = _minigunDrumRestPos + new Vector3(0f, -0.18f * magDrop, 0f);
+                    if (_minigunBarrelRotor != null)
+                    {
+                        _minigunSpinSpeed = Mathf.Lerp(_minigunSpinSpeed, 0f, Time.deltaTime * 4.5f);
+                        _minigunBarrelRotor.Rotate(Vector3.right * (_minigunSpinSpeed * Time.deltaTime), Space.Self);
+                    }
+                }
 
                 // Bolt / charging handle snap at end of reload or recoil reciprocation
                 float chargePull = IsReloading && reloadProg > 0.76f
@@ -512,6 +541,7 @@ namespace StrikeZone
             _PlayedReloadRack = false;
             _reloadTimer = ActiveWeapon.reloadDuration;
             AudioManager.Instance?.PlayReload();
+            ReloadStartedByPlayer?.Invoke();
             ArsenalChanged?.Invoke();
         }
 
@@ -597,9 +627,14 @@ namespace StrikeZone
         {
             _owner?.ClearSpawnProtectionOnAttack();
             WeaponConfig cfg = ActiveWeapon;
-            _nextFireTime = Time.time + cfg.fireInterval;
+            bool isHybridSniperMode = cfg.id == "hybrid_sniper_ar" && _owner != null && _owner.IsScoped;
+            _nextFireTime = Time.time + (isHybridSniperMode ? 0.68f : cfg.fireInterval);
             _magAmmo[ActiveSlot]--;
             GameLoop.Instance?.RecordShotFired();
+            ShotFiredByPlayer?.Invoke();
+
+            if (cfg.id == "minigun_500")
+                _minigunSpinSpeed = 980f;
 
             bool isShotgun = cfg.id == "shotgun_m870";
             if (isShotgun) _shotgunPumpTimer = 0.36f;
@@ -608,16 +643,16 @@ namespace StrikeZone
             float sprayBoost = Mathf.Lerp(1f, cfg.sustainRecoilMult, _sustainedSpray);
 
             float recoilMult = (_owner != null && _owner.IsScoped) ? 0.58f : 1f;
-            float kickScale = isShotgun ? 1.25f : (cfg.id == "awp_sniper" ? 1.35f : 1f);
+            float kickScale = isShotgun ? 1.25f : (cfg.id == "awp_sniper" || isHybridSniperMode ? 1.35f : (cfg.id == "minigun_500" ? 0.65f : 1f));
             _recoilZ = -0.044f * recoilMult * kickScale;
             _recoilPitchVis = -3.4f * recoilMult * kickScale;
             _recoilRollVis = UnityEngine.Random.Range(-1.8f, 1.8f) * recoilMult * kickScale;
             if (ActiveSlot == 1) _pistolSlideKick = 0.032f;
 
-            DynamicSpread += (isShotgun ? 0.018f : 0.0065f) * recoilMult * sprayBoost;
+            DynamicSpread += (isShotgun ? 0.018f : (isHybridSniperMode ? 0.0012f : 0.0065f)) * recoilMult * sprayBoost;
             float yawKick = UnityEngine.Random.Range(-cfg.recoilYaw, cfg.recoilYaw) * recoilMult * sprayBoost;
-            _owner?.ApplyRecoil(cfg.recoilPitch * recoilMult * sprayBoost, yawKick);
-            if (_muzzleLight != null) _muzzleLight.intensity = (cfg.id == "smg_mp") ? 0.85f : (isShotgun || cfg.id == "m249_lmg" || cfg.id == "awp_sniper" ? 4.1f : (ActiveSlot == 1 ? 2.1f : 2.9f));
+            _owner?.ApplyRecoil((isHybridSniperMode ? 2.1f : cfg.recoilPitch) * recoilMult * sprayBoost, yawKick);
+            if (_muzzleLight != null) _muzzleLight.intensity = (cfg.id == "smg_mp") ? 0.85f : (isShotgun || cfg.id == "m249_lmg" || cfg.id == "minigun_500" || cfg.id == "awp_sniper" || isHybridSniperMode ? 4.1f : (ActiveSlot == 1 ? 2.1f : 2.9f));
 
             Vector3 camOrigin = viewCamera.transform.position;
             Vector3 muzzlePos = _muzzleAnchors[ActiveSlot] != null
@@ -627,9 +662,10 @@ namespace StrikeZone
                 ? _ejectAnchors[ActiveSlot].position
                 : (camOrigin + viewCamera.transform.forward * 0.36f + viewCamera.transform.right * 0.19f - viewCamera.transform.up * 0.12f);
 
-            VfxPool.Instance?.SpawnMuzzleBurst(muzzlePos, viewCamera.transform.forward, cfg.id);
+            string visualShotId = isHybridSniperMode ? "awp_sniper" : cfg.id;
+            VfxPool.Instance?.SpawnMuzzleBurst(muzzlePos, viewCamera.transform.forward, visualShotId);
             VfxPool.Instance?.SpawnShellCasing(ejectPos, viewCamera.transform.right, viewCamera.transform.up, viewCamera.transform.forward, isShotgun);
-            AudioManager.Instance?.PlayWeaponFire(cfg.kind, transform.position, true, cfg.audioPitch, cfg.audioVolume, cfg.id);
+            AudioManager.Instance?.PlayWeaponFire(cfg.kind, transform.position, true, cfg.audioPitch, cfg.audioVolume, visualShotId);
 
             string pName = _owner != null ? _owner.PlayerLabel : "YOU (SWAT)";
             TeamSide pTeam = _owner != null ? _owner.Team : TeamSide.Swat;
@@ -637,7 +673,7 @@ namespace StrikeZone
             Vector3 attackerWorldPos = _owner != null ? _owner.transform.position : camOrigin;
 
             int pelletCount = Mathf.Max(1, cfg.pellets);
-            float effectiveSpread = DynamicSpread + cfg.pelletSpread;
+            float effectiveSpread = isHybridSniperMode ? 0.0005f : (DynamicSpread + cfg.pelletSpread);
             bool anyPelletHit = false;
             bool anyHeadshot = false;
             Vector3 firstEndPoint = camOrigin + viewCamera.transform.forward * cfg.range;
@@ -648,14 +684,15 @@ namespace StrikeZone
                 Vector3 dir = (viewCamera.transform.forward + viewCamera.transform.right * jitter.x + viewCamera.transform.up * jitter.y).normalized;
                 Vector3 endPoint = camOrigin + dir * cfg.range;
 
-                float assistRadius = isShotgun ? 0.08f : (cfg.id == "awp_sniper" ? 0.07f : 0.12f);
+                float assistRadius = isShotgun ? 0.08f : (cfg.id == "awp_sniper" || isHybridSniperMode ? 0.07f : 0.12f);
                 if (CastBulletRay(camOrigin, dir, cfg.range, pTeam, selfRoot, true, assistRadius, out RaycastHit bestHit, out Hitbox bestHb))
                 {
                     endPoint = bestHit.point;
                     if (bestHb != null)
                     {
-                        int dmg = isShotgun ? ComputeShotgunPelletDamage(cfg.damage, bestHit.distance) : cfg.damage;
-                        if (bestHb.ApplyHit(dmg, cfg.headshotMultiplier, pName, pTeam, bestHit.point, bestHit.normal, dir, true, cfg.displayName, attackerWorldPos))
+                        int baseDmg = isHybridSniperMode ? 105 : cfg.damage;
+                        int dmg = isShotgun ? ComputeShotgunPelletDamage(baseDmg, bestHit.distance) : baseDmg;
+                        if (bestHb.ApplyHit(dmg, isHybridSniperMode ? 2.6f : cfg.headshotMultiplier, pName, pTeam, bestHit.point, bestHit.normal, dir, true, cfg.displayName, attackerWorldPos))
                         {
                             anyPelletHit = true;
                             if (bestHb.isHeadshot) anyHeadshot = true;
@@ -1013,6 +1050,54 @@ namespace StrikeZone
             _m249Parts.Add(m249Box);
             _m249BoxTransform = m249Box.transform;
             _m249BoxRestPos = m249Box.transform.localPosition;
+
+            // 8. Omni-X Hybrid (Sniper + Full-Auto Assault Rifle with electric cyan rails & dual stacked optics!)
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Receiver", boxBevel, new Vector3(0.042f, 0.020f, -0.0028f), new Vector3(0.195f, 0.046f, 0.032f), Vector3.zero, steelMat));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Stock", stockMesh, new Vector3(-0.072f, 0.006f, -0.0028f), new Vector3(0.76f, 0.88f, 1.0f), new Vector3(0f, 0f, 5f), polyMat));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Grip", boxBevel, new Vector3(-0.036f, -0.022f, -0.0028f), new Vector3(0.026f, 0.056f, 0.020f), new Vector3(0f, 0f, 16f), polyMat));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Shroud", boxBevel, new Vector3(0.205f, 0.028f, -0.0028f), new Vector3(0.155f, 0.034f, 0.032f), Vector3.zero, polyMat));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_CyanRailL", PrimitiveType.Cube, new Vector3(0.205f, 0.028f, -0.020f), new Vector3(0.145f, 0.006f, 0.004f), Vector3.zero, new Color(0.12f, 0.88f, 1.0f), true));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_CyanRailR", PrimitiveType.Cube, new Vector3(0.205f, 0.028f,  0.015f), new Vector3(0.145f, 0.006f, 0.004f), Vector3.zero, new Color(0.12f, 0.88f, 1.0f), true));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_FlutedBarrel", PrimitiveType.Cylinder, new Vector3(0.320f, 0.028f, -0.0028f), new Vector3(0.015f, 0.145f, 0.015f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Brake", boxBevel, new Vector3(0.460f, 0.028f, -0.0028f), new Vector3(0.038f, 0.018f, 0.020f), Vector3.zero, steelMat));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_ScopeTube", PrimitiveType.Cylinder, new Vector3(0.042f, 0.068f, -0.0028f), new Vector3(0.019f, 0.075f, 0.019f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_ScopeBell", PrimitiveType.Cylinder, new Vector3(0.118f, 0.068f, -0.0028f), new Vector3(0.025f, 0.026f, 0.025f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_TopDot", boxBevel, new Vector3(0.056f, 0.090f, -0.0028f), new Vector3(0.026f, 0.016f, 0.016f), Vector3.zero, steelMat));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_TopDotGlow", PrimitiveType.Sphere, new Vector3(0.056f, 0.090f, -0.0028f), new Vector3(0.0038f, 0.0038f, 0.0038f), Vector3.zero, new Color(0.18f, 0.96f, 1.0f), true));
+            GameObject omniMag = MakeMeshPart(rifleRoot, "OMNI_Mag", boxBevel, new Vector3(0.078f, -0.038f, -0.0028f), new Vector3(0.034f, 0.076f, 0.020f), new Vector3(0f, 0f, -10f), polyMat);
+            _omniParts.Add(omniMag);
+            _omniMagTransform = omniMag.transform;
+            _omniMagRestPos = omniMag.transform.localPosition;
+
+            // 9. Vulcan M134 500-Round Minigun (6-barrel spinning rotor, heavy motor housing, chainsaw handle & olive drum!)
+            _minigunParts.Add(MakePart(rifleRoot, "MGUN_Motor", PrimitiveType.Cylinder, new Vector3(0.048f, 0.010f, -0.0028f), new Vector3(0.078f, 0.095f, 0.078f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _minigunParts.Add(MakeMeshPart(rifleRoot, "MGUN_RearGrip", boxBevel, new Vector3(-0.072f, -0.016f, -0.0028f), new Vector3(0.032f, 0.068f, 0.024f), Vector3.zero, polyMat));
+            _minigunParts.Add(MakeMeshPart(rifleRoot, "MGUN_TopHandle", boxBevel, new Vector3(0.065f, 0.076f, -0.0028f), new Vector3(0.125f, 0.014f, 0.020f), Vector3.zero, steelMat));
+            _minigunParts.Add(MakeMeshPart(rifleRoot, "MGUN_HandlePostA", boxBevel, new Vector3(0.008f, 0.056f, -0.0028f), new Vector3(0.016f, 0.036f, 0.016f), Vector3.zero, steelMat));
+            _minigunParts.Add(MakeMeshPart(rifleRoot, "MGUN_HandlePostB", boxBevel, new Vector3(0.120f, 0.056f, -0.0028f), new Vector3(0.016f, 0.036f, 0.016f), Vector3.zero, steelMat));
+            GameObject mgDrum = MakePart(rifleRoot, "MGUN_AmmoDrum", PrimitiveType.Cylinder, new Vector3(0.062f, -0.072f, -0.0028f), new Vector3(0.105f, 0.056f, 0.105f), Vector3.zero, Palette.WeaponOlive);
+            mgDrum.GetComponent<Renderer>().sharedMaterial = oliveMat;
+            _minigunParts.Add(mgDrum);
+            _minigunDrumTransform = mgDrum.transform;
+            _minigunDrumRestPos = mgDrum.transform.localPosition;
+
+            GameObject rotor = new GameObject("MGUN_BarrelRotor");
+            rotor.transform.SetParent(rifleRoot, false);
+            rotor.transform.localPosition = new Vector3(0.285f, 0.010f, -0.0028f);
+            for (int bi = 0; bi < 6; bi++)
+            {
+                float ang = (bi / 6f) * Mathf.PI * 2f;
+                Vector3 boff = new Vector3(0f, Mathf.Sin(ang) * 0.026f, Mathf.Cos(ang) * 0.026f);
+                GameObject br = MakePart(rotor.transform, $"MGUN_B{bi}", PrimitiveType.Cylinder, boff, new Vector3(0.011f, 0.165f, 0.011f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel);
+                br.SetActive(true);
+            }
+            GameObject clampA = MakePart(rotor.transform, "MGUN_ClampA", PrimitiveType.Cylinder, new Vector3(-0.04f, 0f, 0f), new Vector3(0.070f, 0.010f, 0.070f), new Vector3(0f, 0f, 90f), Palette.Shadow);
+            clampA.SetActive(true);
+            GameObject clampB = MakePart(rotor.transform, "MGUN_ClampB", PrimitiveType.Cylinder, new Vector3(0.09f, 0f, 0f), new Vector3(0.070f, 0.010f, 0.070f), new Vector3(0f, 0f, 90f), Palette.Shadow);
+            clampB.SetActive(true);
+            rotor.SetActive(false);
+            _minigunParts.Add(rotor);
+            _minigunBarrelRotor = rotor.transform;
         }
 
         private void BuildPistolVariants(Transform pistolRoot)
@@ -1050,6 +1135,8 @@ namespace StrikeZone
                 foreach (var go in _augParts) if (go != null) go.SetActive(weaponId == "aug_bullpup");
                 foreach (var go in _nf8Parts) if (go != null) go.SetActive(weaponId == "nf8_tactical");
                 foreach (var go in _m249Parts) if (go != null) go.SetActive(weaponId == "m249_lmg");
+                foreach (var go in _omniParts) if (go != null) go.SetActive(weaponId == "hybrid_sniper_ar");
+                foreach (var go in _minigunParts) if (go != null) go.SetActive(weaponId == "minigun_500");
 
                 Vector3 sc = _rifleBaseScale;
                 if (weaponId == "smg_mp") sc = new Vector3(_rifleBaseScale.x * 0.78f, _rifleBaseScale.y * 0.96f, _rifleBaseScale.z);
@@ -1070,6 +1157,8 @@ namespace StrikeZone
                         "aug_bullpup" => new Vector3(0.065f, 0.055f, -0.0028f),
                         "nf8_tactical" => new Vector3(0.045f, 0.068f, -0.0028f),
                         "m249_lmg" => new Vector3(0.018f, 0.079f, -0.0028f),
+                        "hybrid_sniper_ar" => new Vector3(0.042f, 0.068f, -0.0028f),
+                        "minigun_500" => new Vector3(0.065f, 0.076f, -0.0028f),
                         _ => new Vector3(0.030f, 0.066f, -0.0028f) // HK416 Holo reticle exact center
                     };
                 }
@@ -1085,6 +1174,8 @@ namespace StrikeZone
                         "aug_bullpup" => new Vector3(0.34f, 0.028f, -0.0028f),
                         "nf8_tactical" => new Vector3(0.365f, 0.044f, -0.0028f),
                         "m249_lmg" => new Vector3(0.46f, 0.028f, -0.0028f),
+                        "hybrid_sniper_ar" => new Vector3(0.48f, 0.028f, -0.0028f),
+                        "minigun_500" => new Vector3(0.46f, 0.010f, -0.0028f),
                         _ => new Vector3(0.32f, 0.024f, -0.0028f)
                     };
                 }
@@ -1223,7 +1314,7 @@ namespace StrikeZone
         {
             return n.StartsWith("HK_") || n.StartsWith("AK_") || n.StartsWith("SMG_") ||
                    n.StartsWith("AWP_") || n.StartsWith("Shotgun_") || n.StartsWith("AUG_") ||
-                   n.StartsWith("NF8_") || n.StartsWith("M249_") || n.StartsWith("G18C_") ||
+                   n.StartsWith("NF8_") || n.StartsWith("M249_") || n.StartsWith("OMNI_") || n.StartsWith("MGUN_") || n.StartsWith("G18C_") ||
                    n.StartsWith("Deagle_") || n.StartsWith("Pistol_");
         }
 

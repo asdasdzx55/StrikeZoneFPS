@@ -195,7 +195,7 @@ namespace StrikeZone
             forward.Normalize();
 
             bool isSuppressed = weaponId == "smg_mp";
-            bool isHeavy = weaponId == "shotgun_m870" || weaponId == "awp_sniper" || weaponId == "m249_lmg";
+            bool isHeavy = weaponId == "shotgun_m870" || weaponId == "awp_sniper" || weaponId == "m249_lmg" || weaponId == "minigun_500";
             bool isMagnum = weaponId == "deagle_gold";
             bool isSmallPistol = weaponId == "m1911" || weaponId == "glock18_auto";
 

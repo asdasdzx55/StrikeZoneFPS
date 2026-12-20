@@ -65,6 +65,8 @@ namespace StrikeZone
         public int SelectedMapIndex { get; private set; }
         public int SelectedPrimaryIndex { get; private set; }
         public int SelectedSecondaryIndex { get; private set; }
+        public GrenadeType SelectedGrenadeType { get; private set; } = GrenadeType.Frag;
+        private readonly HashSet<int> _unlockedGrenades = new HashSet<int>();
         public int SelectedStoryEpisode { get; private set; }
         public int UnlockedStoryEpisode { get; private set; }
         public bool JustUnlockedNextEpisode { get; private set; }
@@ -121,6 +123,8 @@ namespace StrikeZone
                     || _unlockedWeapons.Contains("ak_heavy")
                     || _unlockedWeapons.Contains("nf8_tactical")
                     || _unlockedWeapons.Contains("m249_lmg")
+                    || _unlockedWeapons.Contains("hybrid_sniper_ar")
+                    || _unlockedWeapons.Contains("minigun_500")
                     || _unlockedWeapons.Contains("awp_sniper");
             }
         }
@@ -165,8 +169,14 @@ namespace StrikeZone
             SelectedPlayersPerTeam = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_TeamSize", 4), 1, 5);
             SelectedZombieAllies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieAllies", 1), 0, 3);
             SelectedZombieEnemies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieEnemies", 7), 4, 12);
-            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 7);
+            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 9);
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 2);
+            SelectedGrenadeType = (GrenadeType)Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_GrenadeType", 0), 0, 2);
+            _unlockedGrenades.Clear();
+            _unlockedGrenades.Add(0);
+            string ug = PlayerPrefs.GetString("StrikeZone_UnlockedGrenades", "0");
+            foreach (string s in ug.Split(','))
+                if (int.TryParse(s, out int gid)) _unlockedGrenades.Add(gid);
             UnlockedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryUnlocked", 0), 0, StoryMissionManager.Episodes.Length - 1);
             SelectedStoryEpisode = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_StoryEpisode", 0), 0, UnlockedStoryEpisode);
             if (!AreSkirmishModesUnlocked)
@@ -234,6 +244,36 @@ namespace StrikeZone
             return true;
         }
 
+        public bool IsGrenadeUnlocked(GrenadeType type)
+        {
+            if (type == GrenadeType.Frag) return true;
+            if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass) return true;
+            return _unlockedGrenades.Contains((int)type);
+        }
+
+        public bool BuyOrEquipGrenade(GrenadeType type)
+        {
+            if (IsGrenadeUnlocked(type))
+            {
+                SelectedGrenadeType = type;
+                PlayerPrefs.SetInt("StrikeZone_GrenadeType", (int)type);
+                PlayerPrefs.Save();
+                LobbyOptionsChanged?.Invoke();
+                return true;
+            }
+            GrenadeSpec spec = FragGrenade.GetSpec(type);
+            if (WalletCash < spec.cost) return false;
+            WalletCash -= spec.cost;
+            _unlockedGrenades.Add((int)type);
+            SelectedGrenadeType = type;
+            PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
+            PlayerPrefs.SetInt("StrikeZone_GrenadeType", (int)type);
+            PlayerPrefs.SetString("StrikeZone_UnlockedGrenades", string.Join(",", _unlockedGrenades));
+            PlayerPrefs.Save();
+            LobbyOptionsChanged?.Invoke();
+            return true;
+        }
+
         public void SelectWeaponIfUnlocked(WeaponConfig cfg)
         {
             if (cfg == null || !IsWeaponUnlocked(cfg.id)) return;
@@ -258,6 +298,8 @@ namespace StrikeZone
                     "aug_bullpup" => 5,
                     "nf8_tactical" => 6,
                     "m249_lmg" => 7,
+                    "hybrid_sniper_ar" => 8,
+                    "minigun_500" => 9,
                     _ => 0
                 };
                 PlayerPrefs.SetInt("StrikeZone_Primary", SelectedPrimaryIndex);
@@ -308,7 +350,7 @@ namespace StrikeZone
             SelectedDurationSeconds = Mathf.Clamp(durationSeconds, 60f, 600f);
             if (mapIndex >= 0 && mapIndex < MapSceneNames.Length)
                 SelectedMapIndex = mapIndex;
-            if (primaryIndex >= 0 && primaryIndex <= 7)
+            if (primaryIndex >= 0 && primaryIndex <= 9)
                 SelectedPrimaryIndex = primaryIndex;
             if (secondaryIndex >= 0 && secondaryIndex <= 2)
                 SelectedSecondaryIndex = secondaryIndex;
@@ -344,6 +386,8 @@ namespace StrikeZone
                 5 => WeaponConfig.CreateAug(),
                 6 => WeaponConfig.CreateNF8Tactical(),
                 7 => WeaponConfig.CreateM249Lmg(),
+                8 => WeaponConfig.CreateOmniHybrid(),
+                9 => WeaponConfig.CreateVulcanMinigun500(),
                 _ => WeaponConfig.CreateHK416()
             };
         }
@@ -948,6 +992,8 @@ namespace StrikeZone
             if (IsWeaponUnlocked(sel.id)) return sel;
 
             WeaponConfig[] order = {
+                WeaponConfig.CreateVulcanMinigun500(),
+                WeaponConfig.CreateOmniHybrid(),
                 WeaponConfig.CreateSniperAwp(),
                 WeaponConfig.CreateM249Lmg(),
                 WeaponConfig.CreateHeavyRifle(),

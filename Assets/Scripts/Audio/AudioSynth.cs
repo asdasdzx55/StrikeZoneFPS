@@ -384,6 +384,12 @@ namespace StrikeZone
                 case "m249_lmg":
                     duration = 0.25f; basePitch = 138f; crackStrength = 0.88f; subDecay = 14f; seed = 249;
                     break;
+                case "hybrid_sniper_ar":
+                    duration = 0.21f; basePitch = 165f; crackStrength = 0.84f; subDecay = 17f; seed = 909;
+                    break;
+                case "minigun_500":
+                    duration = 0.14f; basePitch = 118f; crackStrength = 0.90f; subDecay = 22f; seed = 134;
+                    break;
                 default: // hk416 tactical
                     duration = 0.20f; basePitch = 185f; crackStrength = 0.78f; subDecay = 19f; seed = 556;
                     break;
