@@ -47,6 +47,7 @@ namespace StrikeZone
         public int Health { get; private set; }
         public int MaxHealth => maxHealth;
         public bool DisableRespawn { get; set; }
+        public bool IsTutorialGuard { get; set; }
         public bool HoldInStandby { get; set; }
         public int NetworkIndex { get; set; } = -1;
 
@@ -115,7 +116,7 @@ namespace StrikeZone
             for (int i = 0; i < AllBots.Count; i++)
             {
                 SoldierBot b = AllBots[i];
-                if (b != null && !b.IsDead && b.gameObject.activeInHierarchy && (b._isBossZombie || b._isHorrorTitan))
+                if (b != null && !b.IsDead && b.gameObject.activeInHierarchy && !b.HoldInStandby && (b._isBossZombie || b._isHorrorTitan))
                     return b;
             }
             return null;
@@ -195,6 +196,17 @@ namespace StrikeZone
             AllBots.Remove(this);
         }
 
+        public void ScaleBotStatsForTutorial(int exactMaxHp, int exactDamage, float exactSpeed)
+        {
+            if (exactMaxHp > 0)
+            {
+                maxHealth = exactMaxHp;
+                Health = maxHealth;
+            }
+            if (exactDamage > 0) botDamage = exactDamage;
+            if (exactSpeed > 0f && _agent != null) _agent.speed = exactSpeed;
+        }
+
         public void SetSpawnPoint(Vector3 pos, Quaternion rot)
         {
             _spawnPos = pos;
@@ -231,6 +243,7 @@ namespace StrikeZone
             _isZombie = zombie;
             _isBossZombie = zombie && (isBoss || isHorrorTitan);
             _isHorrorTitan = zombie && isHorrorTitan;
+            IsTutorialGuard = false;
 
             bool hasCustomZombieMesh = zombie && EnsureZombieVisual(_isBossZombie, _isHorrorTitan);
             if (!zombie)
@@ -607,6 +620,20 @@ namespace StrikeZone
 
             if (_agent.isOnNavMesh && _agent.isStopped)
                 _agent.isStopped = false;
+
+            // 3-second safe grace window at match/wave start: zombies groan/emerge without sprinting at or attacking the player!
+            if (_isZombie && GameLoop.Instance != null && GameLoop.Instance.IsZombieGraceActive)
+            {
+                if (_agent.isOnNavMesh) _agent.isStopped = true;
+                if (Time.time >= _nextZombieGroanTime)
+                {
+                    _nextZombieGroanTime = Time.time + 2.8f;
+                    AudioManager.Instance?.PlayZombieGroan(transform.position, _isBossZombie);
+                }
+                if (_activeZombieAnim != null && _activeZombieAnim.enabled)
+                    _activeZombieAnim.SetFloat(SpeedParam, 0f, 0.12f, Time.deltaTime);
+                return;
+            }
 
             _currentTarget = FindNearestVisibleEnemy();
             if (_currentTarget != _lastSeenTarget)
@@ -1030,7 +1057,7 @@ namespace StrikeZone
 
         private void FireBurst(Transform target)
         {
-            _nextFireTime = Time.time + fireInterval + UnityEngine.Random.Range(0.05f, 0.22f);
+            _nextFireTime = Time.time + (IsTutorialGuard ? 2.65f : fireInterval + UnityEngine.Random.Range(0.05f, 0.22f));
 
             Vector3 chest = transform.position + Vector3.up * 1.32f;
             Vector3 origin = muzzlePoint != null ? muzzlePoint.position : (transform.position + Vector3.up * 1.40f + transform.forward * 0.7f);
@@ -1043,7 +1070,8 @@ namespace StrikeZone
             }
             Vector3 aimPoint = target.position + Vector3.up * 1.25f;
             Vector3 dir = (aimPoint - origin).normalized;
-            Vector2 spread = UnityEngine.Random.insideUnitCircle * aimSpread;
+            float useSpread = IsTutorialGuard ? 0.28f : aimSpread;
+            Vector2 spread = UnityEngine.Random.insideUnitCircle * useSpread;
             dir = (dir + transform.right * spread.x + Vector3.up * spread.y).normalized;
 
             Vector3 endPos = origin + dir * 45f;
@@ -1069,7 +1097,8 @@ namespace StrikeZone
                         (hb.ownerAvatar != null && (hb.ownerAvatar.NetIsDead.Value || AreAllied(team, (TeamSide)hb.ownerAvatar.NetTeam.Value))))
                         continue;
 
-                    hb.ApplyHit(botDamage, 1.5f, botName, team, hit.point, hit.normal, dir, false, null, transform.position);
+                    int dmgOut = IsTutorialGuard ? 4 : botDamage;
+                    hb.ApplyHit(dmgOut, IsTutorialGuard ? 1.0f : 1.5f, botName, team, hit.point, hit.normal, dir, false, null, transform.position);
                     VfxPool.Instance?.SpawnImpact(hit.point, hit.normal, true);
                 }
                 else

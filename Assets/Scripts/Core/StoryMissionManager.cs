@@ -58,13 +58,13 @@ namespace StrikeZone
         public static readonly StoryEpisodeDef[] Episodes =
         {
             new StoryEpisodeDef {
-                index = 0, code = "EP 01", title = "THE SECRET DEPOT", titleAr = "المستودع السري", sceneName = "StoryCampaign", isCorridorSectors = true,
-                soldiers = 6, zombies = 4, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true,
+                index = 0, code = "EP 01", title = "THE SECRET DEPOT", titleAr = "المستودع السري (تدريب)", sceneName = "StoryCampaign", isCorridorSectors = true,
+                soldiers = 3, zombies = 2, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true,
                 enemyHpScale = 0.72f, enemySpeedScale = 0.86f, completionBonusCash = 350,
-                shortDesc = "4-SECTOR BUNKER • GUARDS + FIRST INFECTED",
-                shortDescAr = "المخبأ المحصن (4 قطاعات) • حرس + مصابون",
-                storyNarrative = "Encrypted Syndicate radio led you to a hidden underground bunker. Heavy blast doors seal illicit weapon crates—and rumors of biological smugglers deep inside.",
-                storyNarrativeAr = "التقطنا إشارة لاسلكية مشفرة قادتك إلى مستودع سري تحت الأرض. أبواب فولاذية تخفي شحنات أسلحة مهربة وتسريبات عن تجارب بيولوجية خطيرة. اقتحم المخبأ بمسدسك واكتشف الحقيقة."
+                shortDesc = "BEGINNER TUTORIAL • 1 GUARD -> 2 GUARDS -> 2 ZOMBIES -> BOSS",
+                shortDescAr = "مرحلة تعليمية • حارس واحد أمامك بالبداية ثم تدرج سهل حتى الزعيم",
+                storyNarrative = "Training breach into an underground bunker. Sector 1 has one lone light guard ahead so you can master movement, aim, and shooting calmly.",
+                storyNarrativeAr = "المرحلة الأولى تعليمية وهادئة: في القطاع الأول يوجد حارس واحد فقط أمامك بطلقات خفيفة لتتعلم الحركة والتصويب بسهولة، ثم تتدرج الصعوبة خطوة بخطوة حتى نقطة الإخلاء."
             },
             new StoryEpisodeDef {
                 index = 1, code = "EP 02", title = "DEPOT LOCKDOWN", titleAr = "إغلاق المخزن الرئيسي", sceneName = "ArenaDepot", isCorridorSectors = false,
@@ -279,6 +279,13 @@ namespace StrikeZone
         private Transform _beaconPillar;
         private Renderer _beaconRenderer;
 
+        // Live NavMesh-guided floor chevron arrows pointing toward the active Gate / Checkpoint / Extraction
+        private readonly List<Transform> _pathArrows = new List<Transform>();
+        private readonly List<Renderer> _pathArrowRenderers = new List<Renderer>();
+        private NavMeshPath _guidePath;
+        private float _nextGuideUpdateTime;
+        private Material _guideArrowMat;
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -353,16 +360,101 @@ namespace StrikeZone
                 if (cc != null) cc.enabled = true;
             }
 
-            // Use up to target episode enemy total (max 17 corridor slots) so rooms stay crisp, never overcrowded
+            // Pick evenly across the 4 sectors (keeping bosses at end)
             var bots = new List<SoldierBot>(SoldierBot.ActiveBots);
             bots.Sort((a, b) => a.SpawnPos.z.CompareTo(b.SpawnPos.z));
+
+            bool isTutorialEp = ActiveEpisode.index == 0;
+            if (isTutorialEp)
+            {
+                // EP 01 Step-by-Step Beginner Pacing:
+                // SEC 1: 1 lone light guard right ahead (fires very slowly & softly!)
+                // SEC 2: 2 light guards
+                // SEC 3: 2 slow zombies (with 3s grace period when Gate 2 opens!)
+                // SEC 4: 1 softened mini-boss (~300 HP)
+                var s0 = new List<SoldierBot>();
+                var s1 = new List<SoldierBot>();
+                var s2 = new List<SoldierBot>();
+                var s3 = new List<SoldierBot>();
+                for (int i = 0; i < bots.Count; i++)
+                {
+                    SoldierBot b = bots[i];
+                    if (b == null) continue;
+                    float z = b.SpawnPos.z;
+                    if (z < -56f) s0.Add(b);
+                    else if (z < 14f) s1.Add(b);
+                    else if (z < 78f) s2.Add(b);
+                    else s3.Add(b);
+                }
+                for (int i = 0; i < bots.Count; i++)
+                    if (bots[i] != null) bots[i].gameObject.SetActive(false);
+
+                // Sector 0: exactly 1 beginner guard straight ahead in plain sight
+                if (s0.Count > 0)
+                {
+                    SoldierBot g0 = s0[0];
+                    Vector3 ahead = new Vector3(0f, _checkpoints[0].y, _checkpoints[0].z + 18f);
+                    if (NavMesh.SamplePosition(ahead, out NavMeshHit hit, 8f, NavMesh.AllAreas))
+                        ahead = new Vector3(hit.position.x, hit.position.y + 0.06f, hit.position.z);
+                    g0.gameObject.SetActive(true);
+                    g0.SetSpawnPoint(ahead, Quaternion.Euler(0f, 180f, 0f));
+                    g0.DisableRespawn = true;
+                    g0.ApplyMatchRole(TeamSide.Hostile, false, 1, false, false);
+                    g0.IsTutorialGuard = true;
+                    g0.ScaleBotStatsForTutorial(70, 4, 2.2f);
+                    g0.SetStandby(false);
+                    _sectorEnemies[0].Add(g0);
+                }
+                // Sector 1: 2 light guards
+                for (int i = 0; i < Mathf.Min(2, s1.Count); i++)
+                {
+                    SoldierBot g = s1[i];
+                    g.gameObject.SetActive(true);
+                    g.DisableRespawn = true;
+                    g.ApplyMatchRole(TeamSide.Hostile, false, 1, false, false);
+                    g.IsTutorialGuard = false;
+                    g.ScaleBotStatsForTutorial(85, 8, 3.0f);
+                    g.SetStandby(true);
+                    _sectorEnemies[1].Add(g);
+                }
+                // Sector 2: 2 slow zombies positioned safely downrange from Checkpoint 2
+                for (int i = 0; i < Mathf.Min(2, s2.Count); i++)
+                {
+                    SoldierBot z = s2[i];
+                    Vector3 zPos = new Vector3(i == 0 ? -3.5f : 3.5f, _checkpoints[2].y, _checkpoints[2].z + 24f + i * 5f);
+                    if (NavMesh.SamplePosition(zPos, out NavMeshHit zHit, 8f, NavMesh.AllAreas))
+                        zPos = new Vector3(zHit.position.x, zHit.position.y + 0.06f, zHit.position.z);
+                    z.gameObject.SetActive(true);
+                    z.SetSpawnPoint(zPos, Quaternion.Euler(0f, 180f, 0f));
+                    z.DisableRespawn = true;
+                    z.ApplyMatchRole(TeamSide.Zombie, true, 1, false, false);
+                    z.ScaleBotStatsForTutorial(85, 10, 3.4f);
+                    z.SetStandby(true);
+                    _sectorEnemies[2].Add(z);
+                }
+                // Sector 3: 1 softened mini-boss
+                if (s3.Count > 0)
+                {
+                    SoldierBot boss = s3[s3.Count - 1];
+                    Vector3 bPos = new Vector3(0f, _checkpoints[3].y, _checkpoints[3].z + 24f);
+                    if (NavMesh.SamplePosition(bPos, out NavMeshHit bHit, 8f, NavMesh.AllAreas))
+                        bPos = new Vector3(bHit.position.x, bHit.position.y + 0.06f, bHit.position.z);
+                    boss.gameObject.SetActive(true);
+                    boss.SetSpawnPoint(bPos, Quaternion.Euler(0f, 180f, 0f));
+                    boss.DisableRespawn = true;
+                    boss.ApplyMatchRole(TeamSide.Zombie, true, 1, true, false);
+                    boss.ScaleBotStatsForTutorial(300, 14, 3.6f);
+                    boss.SetStandby(true);
+                    _sectorEnemies[3].Add(boss);
+                }
+                return;
+            }
 
             int soldiersLeft = ActiveEpisode.soldiers;
             int zombiesLeft = ActiveEpisode.zombies;
             int bossesLeft = ActiveEpisode.bosses;
             int needed = Mathf.Clamp(soldiersLeft + zombiesLeft + bossesLeft, 4, bots.Count);
 
-            // Pick evenly across the 4 sectors (keeping bosses at end)
             for (int i = 0; i < bots.Count; i++)
             {
                 SoldierBot bot = bots[i];
@@ -421,17 +513,10 @@ namespace StrikeZone
                     SpawnSectorDivider(ActiveEpisode.dividerPos, ActiveEpisode.dividerScale);
             }
 
-            // Resolve route Extraction & optional mid-map Checkpoint!
-            Vector3 extWant = ActiveEpisode.hasSectorRoute ? ActiveEpisode.extractionPos : Vector3.zero;
-            _extractionPos = new Vector3(extWant.x, extWant.y + 0.1f, extWant.z);
-            if (NavMesh.SamplePosition(extWant, out NavMeshHit extHit, 8f, NavMesh.AllAreas))
-                _extractionPos = new Vector3(extHit.position.x, extHit.position.y + 0.06f, extHit.position.z);
-
+            // Resolve route Extraction & optional mid-map Checkpoint snapped to EASY flat, PathComplete ground!
             if (ActiveEpisode.hasCheckpoint)
             {
-                _activeCheckpointPos = ActiveEpisode.checkpointPos;
-                if (NavMesh.SamplePosition(_activeCheckpointPos, out NavMeshHit cpHit, 8f, NavMesh.AllAreas))
-                    _activeCheckpointPos = new Vector3(cpHit.position.x, cpHit.position.y + 0.06f, cpHit.position.z);
+                _activeCheckpointPos = ResolveEasyWalkableTarget(ActiveEpisode.checkpointPos, playerStart, 1.6f);
                 EnsureCheckpointPad(_activeCheckpointPos);
                 EnsureBeaconVisual(true);
                 SetBeaconColor(Palette.Accent);
@@ -442,8 +527,16 @@ namespace StrikeZone
                 EnsureBeaconVisual(false);
             }
 
+            Vector3 extWant = ActiveEpisode.hasSectorRoute ? ActiveEpisode.extractionPos : Vector3.zero;
+            Vector3 extRef = ActiveEpisode.hasCheckpoint ? _activeCheckpointPos : playerStart;
+            _extractionPos = ResolveEasyWalkableTarget(extWant, extRef, 1.6f);
+
             if (ActiveEpisode.requiresExtraction)
                 EnsureArenaExtractionPad();
+
+            // Give players a clean 3-second safe grace period whenever zombies or bosses spawn!
+            if (ActiveEpisode.zombies > 0 || ActiveEpisode.bosses > 0)
+                GameLoop.Instance?.TriggerZombieGracePeriod(3.0f);
 
             var existing = new List<SoldierBot>(SoldierBot.ActiveBots);
             SoldierBot template = null;
@@ -522,19 +615,22 @@ namespace StrikeZone
                     candidate = makeBoss ? (playerPos + new Vector3(Mathf.Cos(phaseAngle) * 24f, 0f, Mathf.Sin(phaseAngle) * 24f)) : (anchor + new Vector3(jitter.x, 0f, jitter.y));
                 }
 
-                if (!makeBoss && Vector3.Distance(candidate, playerPos) < 16f)
+                float minSpawnDist = makeZombie ? 20.0f : 16.0f;
+                float safePushDist = makeZombie ? 23.0f : 19.0f;
+                if (!makeBoss && Vector3.Distance(candidate, playerPos) < minSpawnDist)
                 {
                     Vector3 push = (candidate - playerPos);
                     push.y = 0f;
                     if (push.sqrMagnitude < 0.01f) push = Vector3.forward;
-                    candidate = playerPos + push.normalized * 19f;
+                    candidate = playerPos + push.normalized * safePushDist;
                 }
 
                 Vector3 chosen = candidate;
                 Vector3 fallbackAnchor = ActiveEpisode.hasSectorRoute ? ActiveEpisode.enemyZoneCenter : spawnPoints[i % spawnPoints.Count];
-                if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(candidate, playerPos, playerPos.y, 2.5f, 10f, makeBoss ? 12f : 10f, usedStorySpawns, out Vector3 okPos))
+                float reqDist = makeBoss ? 18f : (makeZombie ? 16f : 10f);
+                if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(candidate, playerPos, playerPos.y, 2.5f, reqDist, makeBoss ? 12f : 10f, usedStorySpawns, out Vector3 okPos))
                     chosen = okPos;
-                else if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(fallbackAnchor, playerPos, playerPos.y, 2.8f, 14f, 8f, usedStorySpawns, out Vector3 fbPos))
+                else if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(fallbackAnchor, playerPos, playerPos.y, 2.8f, makeZombie ? 14f : 10f, 8f, usedStorySpawns, out Vector3 fbPos))
                     chosen = fbPos;
                 else if (NavMesh.SamplePosition(fallbackAnchor, out NavMeshHit nh, 10f, NavMesh.AllAreas))
                     chosen = new Vector3(nh.position.x, nh.position.y + 0.06f, nh.position.z);
@@ -597,13 +693,23 @@ namespace StrikeZone
 
         private void Update()
         {
-            if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return;
-            if (GameLoop.Instance.SelectedMode != GameModeType.StoryCampaign || MissionCompleted || ActiveEpisode == null) return;
+            if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing)
+            {
+                SetPathArrowsVisible(false);
+                return;
+            }
+            if (GameLoop.Instance.SelectedMode != GameModeType.StoryCampaign || MissionCompleted || ActiveEpisode == null)
+            {
+                SetPathArrowsVisible(false);
+                return;
+            }
 
             if (ActiveEpisode.isCorridorSectors)
                 TickCorridorMission();
             else
                 TickArenaMission();
+
+            UpdatePathArrowGuide();
         }
 
         private void TickCorridorMission()
@@ -665,14 +771,32 @@ namespace StrikeZone
                 if (activeAlive == 0)
                 {
                     _reinforcementsReleased = true;
+                    PlayerFPSController pNow = GameLoop.Instance != null ? GameLoop.Instance.Player : null;
+                    Vector3 pPos = pNow != null ? pNow.transform.position : Vector3.zero;
+                    bool anyZom = false;
                     for (int i = 0; i < _reinforcementWave.Count; i++)
                     {
                         SoldierBot rb = _reinforcementWave[i];
                         if (rb == null) continue;
+                        if (rb.IsZombie)
+                        {
+                            anyZom = true;
+                            if (pNow != null && FlatDist(rb.transform.position, pPos) < 18f)
+                            {
+                                Vector3 away = rb.transform.position - pPos;
+                                away.y = 0f;
+                                if (away.sqrMagnitude < 0.01f) away = Vector3.forward;
+                                Vector3 safeWant = pPos + away.normalized * 22f;
+                                if (NavMesh.SamplePosition(safeWant, out NavMeshHit sh, 10f, NavMesh.AllAreas))
+                                    rb.SetSpawnPoint(new Vector3(sh.position.x, sh.position.y + 0.06f, sh.position.z), rb.transform.rotation);
+                            }
+                        }
                         rb.gameObject.SetActive(true);
                         rb.SetStandby(false);
                         if (rb.IsZombie) rb.TriggerEmergeFromGround();
                     }
+                    if (anyZom)
+                        GameLoop.Instance?.TriggerZombieGracePeriod(2.8f);
                     string warn = ActiveEpisode.useHorrorTitanBoss
                         ? "WARNING: OMEGA HAMMER TITAN HAS ENTERED THE LAB!"
                         : "ENEMY REINFORCEMENTS INCOMING!";
@@ -790,12 +914,19 @@ namespace StrikeZone
             if (GameLoop.Instance?.Player != null && CurrentSector < _checkpoints.Length)
                 GameLoop.Instance.Player.SetRespawnPoint(_checkpoints[CurrentSector], Quaternion.identity);
 
+            bool anyZomInSector = false;
             foreach (SoldierBot bot in _sectorEnemies[CurrentSector])
             {
                 if (bot == null) continue;
                 bot.SetStandby(false);
-                if (bot.IsZombie) bot.TriggerEmergeFromGround();
+                if (bot.IsZombie)
+                {
+                    anyZomInSector = true;
+                    bot.TriggerEmergeFromGround();
+                }
             }
+            if (anyZomInSector)
+                GameLoop.Instance?.TriggerZombieGracePeriod(3.0f);
         }
 
         private int CountAllAliveCorridor()
@@ -974,6 +1105,202 @@ namespace StrikeZone
                 yield return null;
             }
             gate.gameObject.SetActive(false);
+        }
+
+        private Vector3 ResolveEasyWalkableTarget(Vector3 want, Vector3 referenceStart, float maxHeightDiff)
+        {
+            NavMeshPath testPath = new NavMeshPath();
+            float[] radii = { 0f, 3.5f, 7f, 11f, 15f };
+            for (int ri = 0; ri < radii.Length; ri++)
+            {
+                int dirs = ri == 0 ? 1 : 8;
+                for (int d = 0; d < dirs; d++)
+                {
+                    float ang = (d / (float)dirs) * Mathf.PI * 2f;
+                    Vector3 probe = want + new Vector3(Mathf.Cos(ang) * radii[ri], 0f, Mathf.Sin(ang) * radii[ri]);
+                    if (!NavMesh.SamplePosition(probe, out NavMeshHit hit, 6f, NavMesh.AllAreas)) continue;
+                    if (Mathf.Abs(hit.position.y - referenceStart.y) > maxHeightDiff) continue;
+                    if (!NavMesh.CalculatePath(referenceStart, hit.position, NavMesh.AllAreas, testPath) || testPath.status != NavMeshPathStatus.PathComplete) continue;
+                    if (IsBlockedBySectorBarrier(hit.position)) continue;
+                    return new Vector3(hit.position.x, hit.position.y + 0.06f, hit.position.z);
+                }
+            }
+            // Pull back toward referenceStart along a straight easy path if target sits behind walls/elevation
+            for (float t = 0.78f; t >= 0.30f; t -= 0.16f)
+            {
+                Vector3 lerp = Vector3.Lerp(referenceStart, want, t);
+                if (!NavMesh.SamplePosition(lerp, out NavMeshHit hit, 8f, NavMesh.AllAreas)) continue;
+                if (Mathf.Abs(hit.position.y - referenceStart.y) > maxHeightDiff + 0.4f) continue;
+                if (!NavMesh.CalculatePath(referenceStart, hit.position, NavMesh.AllAreas, testPath) || testPath.status != NavMeshPathStatus.PathComplete) continue;
+                if (IsBlockedBySectorBarrier(hit.position)) continue;
+                return new Vector3(hit.position.x, hit.position.y + 0.06f, hit.position.z);
+            }
+            if (NavMesh.SamplePosition(want, out NavMeshHit fallbackHit, 10f, NavMesh.AllAreas))
+                return new Vector3(fallbackHit.position.x, fallbackHit.position.y + 0.06f, fallbackHit.position.z);
+            return new Vector3(want.x, want.y + 0.1f, want.z);
+        }
+
+        private bool IsBlockedBySectorBarrier(Vector3 pos)
+        {
+            if (_sectorDividerObj == null || ActiveEpisode == null || !ActiveEpisode.hasSectorDivider) return false;
+            float divZ = _sectorDividerObj.transform.position.z;
+            float playerZ = ActiveEpisode.playerStartPos.z;
+            // Ensure target stays on same side of divider as player with >= 3.5m clearance
+            if (playerZ < divZ) return pos.z > divZ - 3.5f;
+            return pos.z < divZ + 3.5f;
+        }
+
+        private void EnsurePathArrowPool()
+        {
+            if (_pathArrows.Count >= 6) return;
+            Shader arrowShader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Universal Render Pipeline/Simple Lit")
+                ?? Shader.Find("Sprites/Default");
+            Color baseCol = new Color(0.18f, 0.92f, 1.0f, 1.0f);
+            if (arrowShader != null)
+            {
+                _guideArrowMat = new Material(arrowShader);
+                _guideArrowMat.color = baseCol;
+                if (_guideArrowMat.HasProperty("_BaseColor")) _guideArrowMat.SetColor("_BaseColor", baseCol);
+                if (_guideArrowMat.HasProperty("_Color")) _guideArrowMat.SetColor("_Color", baseCol);
+                _guideArrowMat.EnableKeyword("_EMISSION");
+                if (_guideArrowMat.HasProperty("_EmissionColor")) _guideArrowMat.SetColor("_EmissionColor", baseCol * 2.2f);
+            }
+            else if (_beaconRenderer != null && _beaconRenderer.sharedMaterial != null)
+            {
+                _guideArrowMat = new Material(_beaconRenderer.sharedMaterial);
+            }
+
+            for (int i = 0; i < 6; i++)
+            {
+                GameObject arrowRoot = new GameObject($"StoryGuideArrow_{i}");
+                GameObject left = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(left.GetComponent<Collider>());
+                left.transform.SetParent(arrowRoot.transform, false);
+                left.transform.localPosition = new Vector3(-0.34f, 0f, -0.22f);
+                left.transform.localRotation = Quaternion.Euler(0f, 40f, 0f);
+                left.transform.localScale = new Vector3(0.18f, 0.06f, 0.92f);
+                Renderer lr = left.GetComponent<Renderer>();
+                if (_guideArrowMat == null) _guideArrowMat = new Material(lr.sharedMaterial);
+                lr.sharedMaterial = _guideArrowMat;
+                lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                GameObject right = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(right.GetComponent<Collider>());
+                right.transform.SetParent(arrowRoot.transform, false);
+                right.transform.localPosition = new Vector3(0.34f, 0f, -0.22f);
+                right.transform.localRotation = Quaternion.Euler(0f, -40f, 0f);
+                right.transform.localScale = new Vector3(0.18f, 0.06f, 0.92f);
+                Renderer rr = right.GetComponent<Renderer>();
+                rr.sharedMaterial = _guideArrowMat;
+                rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                arrowRoot.SetActive(false);
+                _pathArrows.Add(arrowRoot.transform);
+                _pathArrowRenderers.Add(lr);
+            }
+        }
+
+        private void SetPathArrowsVisible(bool visible)
+        {
+            for (int i = 0; i < _pathArrows.Count; i++)
+                if (_pathArrows[i] != null && _pathArrows[i].gameObject.activeSelf != visible)
+                    _pathArrows[i].gameObject.SetActive(visible);
+        }
+
+        private void UpdatePathArrowGuide()
+        {
+            PlayerFPSController player = GameLoop.Instance != null ? GameLoop.Instance.Player : null;
+            if (player == null || player.IsDead)
+            {
+                SetPathArrowsVisible(false);
+                return;
+            }
+            EnsurePathArrowPool();
+            Vector3 target = ActiveTargetPos;
+            Vector3 pPos = player.transform.position;
+            if (FlatDist(pPos, target) < 4.0f)
+            {
+                SetPathArrowsVisible(false);
+                return;
+            }
+
+            // Color shifts cleanly: Green for Extraction, Amber for Checkpoint, Cyan for Gate / Advance
+            Color arrowCol = ExtractionUnlocked
+                ? Palette.HealthGreen
+                : ((ActiveEpisode != null && ActiveEpisode.hasCheckpoint && !_checkpointReached) ? Palette.Accent : new Color(0.18f, 0.92f, 1.0f, 1f));
+            float pulse = 0.72f + 0.28f * Mathf.Sin(Time.time * 5.0f);
+            Color litCol = arrowCol * pulse;
+            litCol.a = 1f;
+            if (_guideArrowMat != null)
+            {
+                _guideArrowMat.color = litCol;
+                if (_guideArrowMat.HasProperty("_BaseColor")) _guideArrowMat.SetColor("_BaseColor", litCol);
+                if (_guideArrowMat.HasProperty("_EmissionColor")) _guideArrowMat.SetColor("_EmissionColor", litCol * 2.2f);
+            }
+
+            if (_guidePath == null) _guidePath = new NavMeshPath();
+            if (Time.time >= _nextGuideUpdateTime)
+            {
+                _nextGuideUpdateTime = Time.time + 0.25f;
+                Vector3 pNav = pPos;
+                Vector3 tNav = target;
+                if (NavMesh.SamplePosition(pPos, out NavMeshHit pHit, 4f, NavMesh.AllAreas)) pNav = pHit.position;
+                if (NavMesh.SamplePosition(target, out NavMeshHit tHit, 5f, NavMesh.AllAreas)) tNav = tHit.position;
+                NavMesh.CalculatePath(pNav, tNav, NavMesh.AllAreas, _guidePath);
+            }
+
+            Vector3[] pts = (_guidePath != null && _guidePath.corners != null && _guidePath.corners.Length >= 2)
+                ? _guidePath.corners
+                : new[] { pPos, target };
+
+            // Flowing phase offset so chevrons visibly stream forward along the path
+            float flow = (Time.time * 3.4f) % 3.4f;
+            float spacing = 3.4f;
+            for (int i = 0; i < _pathArrows.Count; i++)
+            {
+                float wantDist = 2.6f + i * spacing + flow;
+                if (SamplePolyline(pts, wantDist, out Vector3 samplePos, out Vector3 sampleDir))
+                {
+                    if (FlatDist(samplePos, target) < 2.2f)
+                    {
+                        _pathArrows[i].gameObject.SetActive(false);
+                        continue;
+                    }
+                    sampleDir.y = 0f;
+                    if (sampleDir.sqrMagnitude < 0.001f) sampleDir = Vector3.forward;
+                    _pathArrows[i].position = new Vector3(samplePos.x, samplePos.y + 0.22f, samplePos.z);
+                    _pathArrows[i].rotation = Quaternion.LookRotation(sampleDir.normalized);
+                    _pathArrows[i].gameObject.SetActive(true);
+                }
+                else
+                {
+                    _pathArrows[i].gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private static bool SamplePolyline(Vector3[] corners, float dist, out Vector3 pos, out Vector3 dir)
+        {
+            pos = Vector3.zero;
+            dir = Vector3.forward;
+            float accum = 0f;
+            for (int i = 0; i < corners.Length - 1; i++)
+            {
+                Vector3 a = corners[i];
+                Vector3 b = corners[i + 1];
+                float segLen = Vector3.Distance(a, b);
+                if (segLen < 0.05f) continue;
+                if (accum + segLen >= dist)
+                {
+                    float f = (dist - accum) / segLen;
+                    pos = Vector3.Lerp(a, b, f);
+                    dir = (b - a) / segLen;
+                    return true;
+                }
+                accum += segLen;
+            }
+            return false;
         }
 
         private static void SetRendererGlow(Renderer rend, Color col, float emissionMult = 1.6f)

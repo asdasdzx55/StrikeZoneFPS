@@ -1,6 +1,6 @@
 # StrikeZoneFPS — AI & Developer Handoff Guide (ملف متابعة المشروع)
 
-> **آخر تحديث:** 2026-12-13 (`v21` — Online Multiplayer Rooms via Host & Join Code + Relay WSS, PvP 2–6 Players & Co-op Zombie Survival + Full Offline v20 Story Preserved)  
+> **آخر تحديث:** 2026-12-21 (`v37` — Step-by-Step Beginner EP01, Safe Zombie Spawn + 3s Grace, Dedicated Grenades & Gear Store, 2-Row Story Episode Grid, Easy Walkable Extraction + Floor Guiding Arrows & Online Room Code/QR Choice)  
 > **للمستخدم:** تقدر تعطي هذا الملف (`HANDOFF_AI.md`) لأي AI جديد أو تفتحه في محادثة جديدة، وهيفهم فوراً إحنا وصلنا لفين، بنية المشروع، إزاي يبني APK/EXE بدون مشاكل، وإزاي يكمّل شغل على اللعبة مباشرة.
 
 ---
@@ -161,21 +161,21 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v36)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v37)
 
-- **تحديث `v36` — إرشادات تفاعلية لأول مهمة `EP 01` + مؤشر اتجاهي هادئ لاقتراب الزومبي + سلاحان جديدان (`OMNI-X HYBRID` قناص+رشاش و`VULCAN M134 MINIGUN` بـ 500 طلقة) + نظام قنابل من 3 أنواع قابلة للشراء:**
-  - **الإرشادات التفاعلية للمهمة الأولى (`EP 01` — `TacticalHUD.cs`, `StoryMissionManager.cs`):** لوحة `TutorialGuidePanel` مدمجة بالعربي مع زر `SKIP` تتقدم تلقائياً مع تنفيذ اللاعب لـ 7 خطوات (الحركة → إطلاق النار → فتح السكوب → إعادة التعبئة → الانحناء/الزحف → إلقاء قنبلة → تبديل السلاح → التقدم للبوابة)، مع تلطيف صحة وسرعة أعداء `EP 01` (`0.72` و`0.86`).
-  - **مؤشر اتجاهي هادئ لاقتراب الزومبي (`TacticalHUD.cs`, `AudioManager.cs`):** 4 أقواس حمراء لطيفة عند حواف الشاشة (`ZombieProxArc_0..3`) تظهر فقط عند اقتراب زومبي لأقل من `9m` + نبضة صوتية خفيفة مقيّدة بـ `2.2s` بدون رسائل نصية مزعجة.
-  - **إضافة سلاحين فريدين (المجموع الآن `13` سلاحاً في اللوبي — `WeaponData.cs`, `WeaponArsenal.cs`, `GameLoop.cs`, `PlayerFPSController.cs`, `TacticalHUD.cs`):**
-    - **`OMNI-X HYBRID (SNIPER+AR)`** (`hybrid_sniper_ar`, `$5,200`): بدون سكوب يعمل كرشاش أوتوماتيك (`32` ضرر، `612 RPM`)، ومع فتح السكوب يتحول تلقائياً لقناصة دقيقة (`105` ضرر، سكوب دائري `18°`، انتشار `0.0005`، صوت قناص).
-    - **`VULCAN M134 MINIGUN`** (`minigun_500`, `$8,500`): رشاش ثقيل بـ **6 سبطانات دوّارة**، مخزن **500 طلقة** (`1000` احتياطي)، `1333 RPM`، حركة أبطأ (`0.72f`) وإعادة تعبئة أطول (`4.6s`).
-    - تصليح التفاف رقم ذخيرة `500 / 1000` ليبقى في سطر واحد (`NoWrap` + `AutoSize`).
-  - **نظام قنابل من 3 أنواع قابلة للشراء والتجهيز (`FragGrenade.cs`, `GameLoop.cs`, `TacticalHUD.cs`):**
-    - **`FRAG`** (مجانية `$0`)، **`HEAVY C4-FRAG`** (`$1,100` — شديدة الانفجار بمدى `11.2m` وضرر `240` وموجة صدمة ضخمة)، و**`NAPALM FIRE BOMB`** (`$1,350` — تشعل الأرض `6.5s` بلهب متدرج وتحرق الأعداء والزومبي بداخلها كل `0.45s`).
-- **نتائج الفحص التلقائي والبصري (`VerifyV36`, Win64 Standalone):** اجتياز `6/7` (`EXCEPTIONS=0`, تأكيد `13` سلاحاً و`3` أزرار قنابل، تجهيز `Incendiary`، ظهور لوحة `TutorialGuidePanel`، `OMNI_HYBRID_EQUIPPED`, `MINIGUN_500_SPECS_OK mag=500 reload=4.6 spd=0.72`, `NAPALM_FIRE_ZONE_SPAWNED`؛ ملاحظة: اختبار الزومبي الافتراضي أُعد بوضع زومبي غير مفعّل بقطاع بعيد). بعد مراجعة الصور جرى استبدال جسيمات نار القنبلة المربعة بلهب متدرج حقيقي (`muzzle_star_0` + قرص دائري ناعم) ثم أُعيد البناء النهائي بالكامل.
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=683656496`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1924696703`, حجم ملف الـ APK: `317,408,227` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v36`.
+- **تحديث `v37` — تدرّج تعليمي للمرحلة الأولى `EP 01` + مسافة نزول آمنة للزومبي ومهلة 3 ثوانٍ + قسم مستقل لشراء القنابل والحزام + شبكة الحلقات الـ15 في صفين + أسهم إرشادية للأرض والـHUD + اختيار الاتصال برقم الغرفة أو رمز `QR`:**
+  - **المرحلة الأولى التعليمية (`EP 01` — `StoryMissionManager.cs`, `SoldierBot.cs`):** القطاع الأول (`SEC 1`) يظهر فيه **حارس تدريبي واحد فقط** (`IsTutorialGuard=true`, `70 HP`, `4 dmg`, مهلة `2.65s`, انتشار `0.28f`) بدون شريط الزعيم الأحمر (`GetActiveBoss()` يتجاهل `!HoldInStandby`)، ثم `2` حراس (`SEC 2`)، ثم `2` زومبي بطيئين (`SEC 3` مع مهلة 3 ثوانٍ)، ثم زعيم مصغر مخفف (`300 HP`, `SEC 4`).
+  - **مسافة نزول آمنة للزومبي + مهلة 3 ثوانٍ (`GameLoop.cs`, `SoldierBot.cs`, `StoryMissionManager.cs`):** في طوري القصة والزومبي لا ينزل الزومبي أمام اللاعب مباشرة (`minDist >= 20m` أساسي / `16m` بديل)، وتبدأ مهلة `3.0s` عند بداية الجيم/الموجة/القطاع لا يركض أو يهاجم فيها الزومبي (`IsZombieGraceActive`).
+  - **قسم متجر القنابل والعتاد المستقل داخل `WEAPONS` (`TacticalHUD.cs`, `WeaponArsenal.cs`, `GameLoop.cs`):** تبديل بين **`WEAPONS (13)`** و**`GRENADES & GEAR (4)`** بأيقونات PNG شفافة جديدة (`Wep_GrenadeFrag/Heavy/Fire/Belt.png`) لعرض وشراء `FRAG ($0)`، `HEAVY C4-FRAG ($1,100)`، `NAPALM FIRE BOMB ($1,350)`، و**حزام القنابل الإضافي `+1 CARRY` (`$600`, حتى `+2` = `5` قنابل بداية)**.
+  - **إصلاح شريط اختيار حلقات القصة (`TacticalHUD.RebuildMapStrip`):** استبدال الصف الواحد المقصوص خارج الشاشة بشبكة **صفين نظيفين** داخل `1360px` (`EP 01..08` ثم `EP 09..15`، أقصى طرف `667px`).
+  - **منطقة نهاية سهلة الوصول + أسهم توجيه (`StoryMissionManager.cs`, `TacticalHUD.cs`):** دالة `ResolveEasyWalkableTarget` تثبّت كل `Checkpoint` و`Extraction` على أرض مستوية متصلة بالـ`NavMesh` (`|y - startY| <= 1.6m`) دون عوائق أو قفز، مع **6 أسهم أرضية متوهجة (`URP/Lit` + `_EMISSION`)** تتدفق نحو الهدف (`StoryGuideArrow_0..5`) + مؤشر علوي **`▲ / ◄ / ► XXm`** داخل شريط الهدف.
+  - **اختيار الاتصال بين اللاعبين: رقم الغرفة أو `QR` (`RoomQrService.cs`, `Assets/Plugins/ZXing/zxing.dll`, `TacticalHUD.cs`):** المضيف يملك `COPY CODE` و**`SHOW QR`** (نافذة `QR` عالية التباين عبر مكتبة `ZXing.Net 0.16.9` MIT)، والمنضم يملك إدخال الرقم/`PASTE`/`JOIN ROOM` أو **`SCAN QR`** عبر كاميرا `WebCamTexture` مع طلب صلاحية الكاميرا على أندرويد ورسالة احتياطية آمنة عند عدم توفر الكاميرا.
+- **نتائج الفحص التلقائي والبصري (`VerifyV37Runtime`, Win64 Standalone):**
+  - الجولة 1: `PASS=9 FAIL=1` وكشفت خطأ شيدر `Unlit` منزوع عند البناء في `EnsurePathArrowPool()` — تم الإصلاح فوراً إلى `Universal Render Pipeline/Lit` مع `_EMISSION` + تصغير placeholder خانة `ROOM CODE`.
+  - الجولة 2: **`PASS=9 FAIL=1 EXCEPTIONS=0`** (الوحيد الذي فشل كان لأن التشغيل الأول حفظ `ZombieSurvival` في `PlayerPrefs` فظهرت 8 خرائط في `01`؛ وقد تأكدنا من لقطة الجولة 1 أن `15` حلقة قصة في صفين `maxEdgeX=667.0`، وفي الجولة 2 أن `arrows=6` واضحة بالصورة المكبّرة وتتجه للأمام نحو الحارس الوحيد `active=1 tut=True`، و`Boss bar hidden`، و`graceActive=True`، و`zCount=6 minDist=18.9m`، و`ZXing QR` تشفير+فك تشفير متطابق `AB12CD`، وشراء حزام القنابل `bonus=1`).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`SHIP_WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=684883599`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`SHIP_APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1941871410`, حجم ملف الـ APK: `318,573,005` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v37`.
 
 ---
 
@@ -187,6 +187,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v36 — إرشادات تفاعلية لأول مهمة EP 01 مع زر SKIP، ومؤشر اتجاهي هادئ لاقتراب الزومبي تحت 9م، وسلاحان جديدان: OMNI-X HYBRID قناص+رشاش مزدوج وVULCAN M134 MINIGUN بـ500 طلقة وإعادة تعبئة 4.6s ليصل العدد إلى 13 سلاحاً، ونظام قنابل من 3 أنواع قابلة للشراء: FRAG / HEAVY HE / NAPALM FIRE، إضافة لأنظمة v25–v35) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v37 — مرحلة أولى تعليمية EP 01 بحارس واحد خفيف، مسافة آمنة للزومبي ومهلة 3 ثوانٍ، قسم مستقل للقنابل والحزام +1 داخل المتجر بأيقونات جديدة، شبكة 15 حلقة قصة في صفين بدون قص خارج الشاشة، نقطة نهاية سهلة مع 6 أسهم أرضية متوهجة ومؤشر علوي، واختيار الاتصال أونلاين برقم الغرفة أو رمز QR عبر ZXing.Net، إضافة لأنظمة v25–v36) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

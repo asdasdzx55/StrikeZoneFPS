@@ -177,7 +177,8 @@ namespace StrikeZone
         {
             if (primary != null) EquipWeaponConfig(primary, false);
             if (secondary != null) EquipWeaponConfig(secondary, false);
-            GrenadeCount = 3;
+            int bonus = GameLoop.Instance != null ? GameLoop.Instance.BonusGrenades : 0;
+            GrenadeCount = Mathf.Clamp(3 + bonus, 3, 5);
             SelectSlot(0);
         }
 
@@ -190,7 +191,8 @@ namespace StrikeZone
 
             EquipWeaponConfig(secondary ?? WeaponConfig.CreateM1911(), false);
             if (_slots[2] == null) EquipWeaponConfig(WeaponConfig.CreateKnife(), false);
-            GrenadeCount = 2;
+            int bonus = GameLoop.Instance != null ? GameLoop.Instance.BonusGrenades : 0;
+            GrenadeCount = Mathf.Clamp(2 + bonus, 2, 5);
             SelectSlot(1);
             ArsenalChanged?.Invoke();
         }
@@ -203,7 +205,8 @@ namespace StrikeZone
                 _magAmmo[i] = _slots[i].magSize;
                 _reserveAmmo[i] = _slots[i].reserveMax;
             }
-            GrenadeCount = Mathf.Max(GrenadeCount, 2);
+            int bonus = GameLoop.Instance != null ? GameLoop.Instance.BonusGrenades : 0;
+            GrenadeCount = Mathf.Max(GrenadeCount, Mathf.Clamp(2 + bonus, 2, 5));
             IsReloading = false;
             ArsenalChanged?.Invoke();
         }
@@ -231,7 +234,8 @@ namespace StrikeZone
 
         public void AddGrenades(int count)
         {
-            GrenadeCount = Mathf.Clamp(GrenadeCount + count, 0, 4);
+            int cap = 4 + (GameLoop.Instance != null ? GameLoop.Instance.BonusGrenades : 0);
+            GrenadeCount = Mathf.Clamp(GrenadeCount + count, 0, Mathf.Min(cap, 6));
             ArsenalChanged?.Invoke();
         }
 

@@ -66,6 +66,10 @@ namespace StrikeZone
         public int SelectedPrimaryIndex { get; private set; }
         public int SelectedSecondaryIndex { get; private set; }
         public GrenadeType SelectedGrenadeType { get; private set; } = GrenadeType.Frag;
+        public int BonusGrenades { get; private set; }
+        public float ZombieGraceUntil { get; private set; }
+        public bool IsZombieGraceActive => Time.time < ZombieGraceUntil;
+        public void TriggerZombieGracePeriod(float seconds = 3.0f) { ZombieGraceUntil = Mathf.Max(ZombieGraceUntil, Time.time + seconds); }
         private readonly HashSet<int> _unlockedGrenades = new HashSet<int>();
         public int SelectedStoryEpisode { get; private set; }
         public int UnlockedStoryEpisode { get; private set; }
@@ -172,6 +176,7 @@ namespace StrikeZone
             SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 9);
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 2);
             SelectedGrenadeType = (GrenadeType)Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_GrenadeType", 0), 0, 2);
+            BonusGrenades = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_BonusGrenades", 0), 0, 2);
             _unlockedGrenades.Clear();
             _unlockedGrenades.Add(0);
             string ug = PlayerPrefs.GetString("StrikeZone_UnlockedGrenades", "0");
@@ -269,6 +274,19 @@ namespace StrikeZone
             PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
             PlayerPrefs.SetInt("StrikeZone_GrenadeType", (int)type);
             PlayerPrefs.SetString("StrikeZone_UnlockedGrenades", string.Join(",", _unlockedGrenades));
+            PlayerPrefs.Save();
+            LobbyOptionsChanged?.Invoke();
+            return true;
+        }
+
+        public const int GrenadeBeltUpgradeCost = 600;
+        public bool BuyGrenadeBeltUpgrade()
+        {
+            if (BonusGrenades >= 2 || WalletCash < GrenadeBeltUpgradeCost) return false;
+            WalletCash -= GrenadeBeltUpgradeCost;
+            BonusGrenades++;
+            PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
+            PlayerPrefs.SetInt("StrikeZone_BonusGrenades", BonusGrenades);
             PlayerPrefs.Save();
             LobbyOptionsChanged?.Invoke();
             return true;
@@ -726,6 +744,7 @@ namespace StrikeZone
             if (SelectedMode == GameModeType.ZombieSurvival)
             {
                 _usedMatchSpawns.Clear();
+                TriggerZombieGracePeriod(3.0f);
                 PlayerTeam = TeamSide.Swat;
             }
             else if (authoritativeTeam.HasValue)
@@ -1080,17 +1099,17 @@ namespace StrikeZone
                 }
             }
 
-            float[] ringRadii = { 21f, 29f, 36f, 16f, 42f };
+            float[] ringRadii = { 24f, 30f, 36f, 20f, 42f };
             for (int r = 0; r < ringRadii.Length && !found; r++)
             {
                 int rIdx = (r + UnityEngine.Random.Range(0, 2)) % ringRadii.Length;
                 for (int aTry = 0; aTry < 6 && !found; aTry++)
                 {
                     float ang = baseAngle + aTry * (Mathf.PI / 3f) + UnityEngine.Random.Range(-0.22f, 0.22f);
-                    float rad = ringRadii[rIdx] + UnityEngine.Random.Range(-2.5f, 4.5f);
+                    float rad = ringRadii[rIdx] + UnityEngine.Random.Range(-1.5f, 4.5f);
                     Vector3 centerBias = Vector3.Lerp(Vector3.zero, playerPos, 0.55f);
                     Vector3 desired = new Vector3(centerBias.x + Mathf.Cos(ang) * rad, baseFloorY, centerBias.z + Mathf.Sin(ang) * rad);
-                    if (TryFindReachableGroundSpawn(desired, playerPos, baseFloorY, 2.4f, 9f, 12.0f, avoidList, out Vector3 okPos))
+                    if (TryFindReachableGroundSpawn(desired, playerPos, baseFloorY, 2.4f, 9f, 20.0f, avoidList, out Vector3 okPos))
                     {
                         pos = okPos;
                         found = true;
@@ -1098,7 +1117,7 @@ namespace StrikeZone
                 }
             }
 
-            // Relaxed fallback without recent-spawn history (still enforces ground + PathComplete!)
+            // Relaxed fallback without recent-spawn history (still enforces safe >=16m distance + ground + PathComplete!)
             if (!found)
             {
                 GameObject wpRoot = GameObject.Find("Waypoints");
@@ -1109,7 +1128,7 @@ namespace StrikeZone
                     for (int w = 0; w < wc && !found; w++)
                     {
                         Vector3 wp = wpRoot.transform.GetChild((offset + w) % wc).position;
-                        if (TryFindReachableGroundSpawn(wp, playerPos, baseFloorY, 2.5f, 10f, 9.5f, _usedMatchSpawns, out Vector3 wpOk))
+                        if (TryFindReachableGroundSpawn(wp, playerPos, baseFloorY, 2.5f, 10f, 16.0f, _usedMatchSpawns, out Vector3 wpOk))
                         {
                             pos = wpOk;
                             found = true;
@@ -1118,9 +1137,9 @@ namespace StrikeZone
                 }
             }
 
-            if (!found && TryFindReachableGroundSpawn(Vector3.zero, playerPos, baseFloorY, 2.6f, 16f, 9.0f, null, out Vector3 finalOk))
+            if (!found && TryFindReachableGroundSpawn(Vector3.zero, playerPos, baseFloorY, 2.6f, 16f, 14.0f, null, out Vector3 finalOk))
                 pos = finalOk;
-            else if (!found && UnityEngine.AI.NavMesh.SamplePosition(playerPos + new Vector3(Mathf.Cos(phase) * 16f, 0f, Mathf.Sin(phase) * 16f), out UnityEngine.AI.NavMeshHit lastHit, 12f, UnityEngine.AI.NavMesh.AllAreas))
+            else if (!found && UnityEngine.AI.NavMesh.SamplePosition(playerPos + new Vector3(Mathf.Cos(phase) * 20f, 0f, Mathf.Sin(phase) * 20f), out UnityEngine.AI.NavMeshHit lastHit, 12f, UnityEngine.AI.NavMesh.AllAreas))
                 pos = new Vector3(lastHit.position.x, lastHit.position.y + 0.06f, lastHit.position.z);
 
             _usedMatchSpawns.Add(pos);
@@ -1199,6 +1218,7 @@ namespace StrikeZone
             if (SelectedMode == GameModeType.ZombieSurvival)
             {
                 _usedMatchSpawns.Clear();
+                TriggerZombieGracePeriod(3.0f);
                 PlayerTeam = TeamSide.Swat;
                 if (Player != null)
                 {
