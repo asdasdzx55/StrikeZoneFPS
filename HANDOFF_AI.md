@@ -161,22 +161,26 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v34)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v35)
 
-- **تحديث `v34` — أصوات حقيقية لإعادة التعبئة والموت وتأكيد القتل + وهج إطلاق نار واقعي (بدل الفشار) + إضافة 3 أسلحة جديدة (`NF-8`, `M249 SAW LMG`, `G18C Auto Pistol`):**
-  - **أصوات واقعية جديدة (`Assets/Resources/Audio/`, `AudioManager.cs`, `WeaponArsenal.cs`, `GameLoop.cs`, `SoldierBot.cs`):**
-    - استخراج وتحويل 10 ملفات WAV من حزمة `Easy FPS` المملوكة محلياً: **`reload_mag_out.wav`** و**`reload_mag_in.wav`** و**`reload_rack.wav`** (نظام إعادة تعبئة ميكانيكي من 3 مراحل متزامن مع مدة كل سلاح)، **`weapon_draw.wav`** عند التبديل، **`hitmarker_real.wav`**، **`enemy_death_0.wav` / `enemy_death_1.wav`** (صوت موت ثلاثي الأبعاد للجنود البشر)، **`player_hit_grunt.wav`**، إضافةً إلى **`kill_confirm.wav`** و**`headshot_kill_confirm.wav`** عند إسقاط أي عدو.
-  - **إعادة بناء الوهج الواقعي لإطلاق النار (`VfxPool.cs`, `Assets/Resources/VFX/`):**
-    - استبدال جسيمات الكرات الصفراء المتساقطة بنظام من 3 طبقات واقعية خاطفة (`0.030s–0.055s`): نجمة لهب أمامية شفافة (`muzzle_star_0/1.png`) + لهب مخروطي متقاطع موجه (`muzzle_side_plume.png`) + شرارات دقيقة وخيط دخان باهت مع ضبط شدة `_muzzleLight` وحجم الوهج لكل نوع سلاح.
-  - **إضافة 3 أسلحة جديدة (المجموع 11 سلاحاً في اللوبي — `WeaponData.cs`, `WeaponArsenal.cs`, `GameLoop.cs`, `TacticalHUD.cs`, `NF8WeaponImporter.cs`):**
-    - **`NF-8 TACTICAL RIFLE`** (`nf8_tactical`, `$2,800`, 32 طلقة): مجسم ثلاثي الأبعاد حقيقي مستخرج بخاماته الكاملة من `Easy FPS` (`Body` + `Magazine` مثبّت داخل المجرى الأمامي، `Assets/Resources/Weapons/NF8_FPS.prefab`) مع أيقونة `Wep_NF8.png`.
-    - **`M249 SAW LMG`** (`m249_lmg`, `$3,600`, **100 طلقة**): رشاش ثقيل مخصص مع صندوق ذخيرة ودرع سبطانة وحامل ومشبك ثنائي القوائم مع أيقونة `Wep_M249.png`.
-    - **`G18C AUTO PISTOL`** (`glock18_auto`, `$950`, **24 طلقة أوتوماتيك**): مسدس ثانوي سريع بمخزن ممتد مع أيقونة `Wep_G18C.png`.
-    - تصحيح حدود `GameLoop.SetLobbyOptions` لتقبل الفهارس `0..7` (أساسي) و`0..2` (ثانوي)، وتنسيق شريط الأسلحة السفلي في اللوبي لعرض جميع الـ 11 سلاحاً بدون تداخل.
-- **نتائج الفحص التلقائي والبصري (`VerifyV34`, Win64 Standalone):** `PASS=12 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `REAL_RELOAD_CLIPS_LOADED`, `REAL_KILL_CONFIRM_LOADED`, `REAL_ENEMY_DEATH_CLIPS_LOADED count=2`, `REAL_HITMARKER_LOADED`, `REAL_ZOMBIE_CLIPS_LOADED count=9`, `REALISTIC_MUZZLE_FLASH_LOADED`, `NF8_PREFAB_LOADED_AND_ACTIVE`, `RELOAD_STARTED`, `KILL_CONFIRM_TRIGGERED`, `G18C_AUTO_PISTOL_EQUIPPED_MAG_24`, `M249_LMG_EQUIPPED_MAG_100`). بعد مراجعة الصور نُفّذت 3 لمسات دقة أخيرة (محاذاة فوهة `NF-8`، مشبك قوائم `M249`، وتهدئة زر اختيار نمط `G18C`) ثم أُعيد البناء النهائي بالكامل.
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=658459836`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1885951780`, حجم ملف الـ APK: `303,994,663` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v34`.
+- **تحديث `v35` — تطوير ضخم لطور القصة (15 حلقة مع تقسيم الخريطة الواحدة لمرحلتين منفصلتين + نقاط تفتيش وحواجز عزل) + إضافة خريطة المصنع الجديدة `FactoryYard` (من حزمة متجر يونتي `Map_v1`) + توزيع وعودة عشوائية ديناميكية للزومبي:**
+  - **خريطة جديدة من متجر يونتي (`Assets/Scenes/FactoryYard.unity` — Map Index `7`, `FactoryYardImporter.cs`, `Map_7.png`):**
+    - استيراد خريطة **`Map_v1.unity`** المملوكة محلياً داخل حزمة `RPG/FPS Game Assets (Industrial Set v3.0)` وتغليفها في ساحة `88m × 88m` مع إضافة `16` `MeshCollider` مفقود، وخامات URP معتمة وسياج شبكي شفاف سليم، و`NavMeshSurface` أرضي فقط (`CollectObjects.Volume`)، وصورة معاينة نهارية طبيعية (`Assets/Resources/LobbyUI/Map_7.png`).
+    - إضافتها في `GameLoop.MapSceneNames` (أصبح المجموع **8 خرائط**)، `BatchApkBuilder.cs`، `EnvironmentRealismEnhancer.cs`، وقائمة الخرائط والأونلاين في `TacticalHUD.cs`.
+  - **توزيع وعودة عشوائية ديناميكية للزومبي (`GameLoop.cs`, `SoldierBot.cs`):**
+    - استبدال التوزيع الثابت بـ **5 أنماط هجوم عشوائية** (`Surround Ring` بزاوية متغيرة، `NE Ambush`، `SW Flank`، `Split Pincer`، `Random Waypoint Surge`) مع سجل `_recentZombieSpawns` لتفادي تكرار نفس الموقع.
+    - تفعيل `GetDynamicZombieRespawn` داخل `SoldierBot.Respawn()` في طور الزومبي بحيث يعود كل زومبي يموت من زاوية ومكان **مختلف وجديد** مع ضمان ثباته على الأرض و`PathComplete`.
+  - **تحديث طور القصة إلى `15` حلقة مترابطة وتقسيم الخريطة الواحدة لمسارين/مرحلتين (`StoryMissionManager.cs`, `TacticalHUD.cs`):**
+    - دمج خرائط **`TacticalStronghold`** (`EP 04`) و**`TacticalHouse`** (`EP 07`) و**`FactoryYard`** و**`IndustrialDistrict`** و**`MegaOutpost`** داخل القصة.
+    - تقسيم الخرائط الكبيرة إلى **مرحلتين منفصلتين بحواجز حجر صحي (`StorySectorBarrier`) وإضاءة مختلفة (`sunTint` / `fogTint`) ومسارات مخصصة:**
+      - `FactoryYard`: **`EP 08` (القطاع الجنوبي A)** ثم **`EP 09` (القطاع الشمالي B + زومبي وزعيم — على بُعد 48m)**!
+      - `IndustrialDistrict`: **`EP 10` (الجادة الغربية -> الجسر)** ثم **`EP 11` (خزانات الوقود الشمالية + زومبي وزعيم)**!
+      - `MegaOutpost`: **`EP 12` (البوابة الجنوبية -> المهبط)** ثم **`EP 13` (الهناجر الشمالية -> مصعد المعمل)**!
+      - إضافة **نقطة تفتيش وسط المسار (`StoryCheckpointPad`)** تعطي `+200 PTS` و`+25 HP` (`HealBonus`) وذخيرة وتحدّث نقطة العودة.
+- **نتائج الفحص التلقائي والبصري (`VerifyV35`, Win64 Standalone):** `PASS=9 FAIL=0 EXCEPTIONS=0` (`APP_EXIT=0`, `MAP_COUNT_IS_8_WITH_FACTORY_YARD len=8`, `STORY_EPISODES_COUNT_15 count=15`, `FACTORY_YARD_NAVMESH_VALID`, `DYNAMIC_ZOMBIE_RESPAWN_VARIES_LOCATIONS pattern=3 zombies=6 moved=6`, `EP08_FACTORY_SECTOR_A_ROUTE`, `EP09_FACTORY_SECTOR_B_OPPOSITE_WING distFromA=48.0`, `EP10_INDUSTRIAL_SECTOR_A_ROUTE`, `EP07_VILLA_ROUTE_CHECKPOINT`, `EP04_STRONGHOLD_ROUTE_CHECKPOINT`).
+- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=683287504`).
+- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1923815819`, حجم ملف الـ APK: `317,321,144` bytes).
+- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v35`.
 
 ---
 
@@ -188,6 +192,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v34 — أصوات حقيقية لإعادة التعبئة من 3 مراحل وتبديل السلاح وتأكيد القتل وموت الجنود والهتماركر، ووهج إطلاق نار واقعي من نجمة ولهب موجه بدل الفشار، و3 أسلحة جديدة: NF-8 3D بمجسم حقيقي، M249 SAW LMG بـ100 طلقة، وG18C Auto Pistol بـ24 طلقة أوتوماتيك، ليصل العدد إلى 11 سلاحاً في اللوبي، إضافة لأنظمة v25–v33) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v35 — خريطة المصنع الجديدة FactoryYard من Map_v1 داخل حزمة متجر يونتي ليصبح المجموع 8 خرائط، و15 حلقة قصة مترابطة مع تقسيم الخرائط الكبيرة لمرحلتين منفصلتين بحواجز عزل ونقاط تفتيش وإضاءة مختلفة، وتوزيع وعودة ديناميكية عشوائية للزومبي بـ 5 أنماط هجوم، إضافة لأنظمة v25–v34) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

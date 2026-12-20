@@ -81,7 +81,7 @@ namespace StrikeZone
         private float _lastRallyCallTime = -10f;
         public bool CanTriggerRally => State == GameState.Playing && Player != null && !Player.IsDead && SelectedMode != GameModeType.StoryCampaign && Time.time - _lastRallyCallTime >= 3.5f;
 
-        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "TacticalHouse", "IndustrialDistrict" };
+        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "TacticalHouse", "IndustrialDistrict", "FactoryYard" };
 
         public const int MaxRevivesPerMatch = 3;
         public bool UsesLimitedRevives => !NetworkSessionService.IsOnlineActive && (SelectedMode == GameModeType.StoryCampaign || SelectedMode == GameModeType.ZombieSurvival);
@@ -968,42 +968,64 @@ namespace StrikeZone
             return IsWeaponUnlocked(sel.id) ? sel : WeaponConfig.CreateM1911();
         }
 
+        private readonly List<Vector3> _recentZombieSpawns = new List<Vector3>();
+        private int _zombieSpawnPattern = -1;
+        private int _zombieSpawnSeq;
+        public int CurrentZombieSpawnPattern => _zombieSpawnPattern;
+
+        private void RollNewZombieSpawnPattern()
+        {
+            int next = UnityEngine.Random.Range(0, 5);
+            if (next == _zombieSpawnPattern) next = (next + 1) % 5;
+            _zombieSpawnPattern = next;
+            _zombieSpawnSeq = 0;
+        }
+
+        private void RememberZombieSpawn(Vector3 p)
+        {
+            _recentZombieSpawns.Add(p);
+            if (_recentZombieSpawns.Count > 14)
+                _recentZombieSpawns.RemoveAt(0);
+        }
+
         private void GetDistributedZombiePerimeterSpawn(int index, int totalZombies, out Vector3 pos, out Quaternion rot)
         {
+            if (_zombieSpawnPattern < 0 || index == 0)
+                RollNewZombieSpawnPattern();
+
             Vector3 playerPos = Player != null ? Player.transform.position : Vector3.zero;
             float baseFloorY = playerPos.y;
-            float baseAngle = ((index / (float)Mathf.Max(1, totalZombies)) * Mathf.PI * 2f) + 0.45f;
+            float phase = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
 
-            // Try concentric perimeter rings around player & center first (strictly ground-level + PathComplete to player!)
+            // Vary spawn geometry across 5 distinct ambush patterns so zombies NEVER come from the exact same spot!
+            float baseAngle = _zombieSpawnPattern switch
+            {
+                0 => ((index / (float)Mathf.Max(1, totalZombies)) * Mathf.PI * 2f) + phase, // Rotated surround ring
+                1 => (Mathf.PI * 0.25f) + UnityEngine.Random.Range(-0.85f, 0.85f),          // NE ambush cluster
+                2 => (Mathf.PI * 1.25f) + UnityEngine.Random.Range(-0.85f, 0.85f),          // SW flank pack
+                3 => ((index % 2 == 0 ? 0f : Mathf.PI) + phase + UnityEngine.Random.Range(-0.55f, 0.55f)), // Split pincer
+                _ => UnityEngine.Random.Range(0f, Mathf.PI * 2f)                            // Random scatter / waypoint surge
+            };
+
             bool found = false;
             pos = playerPos;
-            float[] ringRadii = { 22f, 28f, 17f, 34f, 14f };
-            for (int r = 0; r < ringRadii.Length && !found; r++)
-            {
-                for (int aTry = 0; aTry < 6 && !found; aTry++)
-                {
-                    float ang = baseAngle + aTry * (Mathf.PI / 3f);
-                    float rad = ringRadii[r] + (index % 2) * 3.0f;
-                    Vector3 centerBias = Vector3.Lerp(Vector3.zero, playerPos, 0.35f);
-                    Vector3 desired = new Vector3(centerBias.x + Mathf.Cos(ang) * rad, baseFloorY, centerBias.z + Mathf.Sin(ang) * rad);
-                    if (TryFindReachableGroundSpawn(desired, playerPos, baseFloorY, 2.2f, 8f, 11.5f, _usedMatchSpawns, out Vector3 okPos))
-                    {
-                        pos = okPos;
-                        found = true;
-                    }
-                }
-            }
+            var avoidList = new List<Vector3>(_usedMatchSpawns);
+            avoidList.AddRange(_recentZombieSpawns);
 
-            // Fallback to verified scene Waypoints (e.g. tight arenas or IndustrialDistrict)
-            if (!found)
+            // Pattern 4 prioritizes shuffled scene waypoints spread across the map first!
+            if (_zombieSpawnPattern == 4)
             {
                 GameObject wpRoot = GameObject.Find("Waypoints");
                 if (wpRoot != null && wpRoot.transform.childCount > 0)
                 {
-                    for (int w = 0; w < wpRoot.transform.childCount && !found; w++)
+                    int wc = wpRoot.transform.childCount;
+                    int startIdx = UnityEngine.Random.Range(0, wc);
+                    for (int w = 0; w < wc && !found; w++)
                     {
-                        Vector3 wp = wpRoot.transform.GetChild((index + w) % wpRoot.transform.childCount).position;
-                        if (TryFindReachableGroundSpawn(wp, playerPos, baseFloorY, 2.4f, 10f, 8.5f, _usedMatchSpawns, out Vector3 wpOk))
+                        Vector3 wp = wpRoot.transform.GetChild((startIdx + w * 3 + index) % wc).position;
+                        Vector2 j = UnityEngine.Random.insideUnitCircle * 5.0f;
+                        Vector3 cand = wp + new Vector3(j.x, 0f, j.y);
+                        if (TryFindReachableGroundSpawn(cand, playerPos, baseFloorY, 2.5f, 10f, 12.5f, avoidList, out Vector3 wpOk))
                         {
                             pos = wpOk;
                             found = true;
@@ -1012,15 +1034,74 @@ namespace StrikeZone
                 }
             }
 
-            if (!found && TryFindReachableGroundSpawn(Vector3.zero, playerPos, baseFloorY, 2.5f, 14f, 8.0f, null, out Vector3 finalOk))
+            float[] ringRadii = { 21f, 29f, 36f, 16f, 42f };
+            for (int r = 0; r < ringRadii.Length && !found; r++)
+            {
+                int rIdx = (r + UnityEngine.Random.Range(0, 2)) % ringRadii.Length;
+                for (int aTry = 0; aTry < 6 && !found; aTry++)
+                {
+                    float ang = baseAngle + aTry * (Mathf.PI / 3f) + UnityEngine.Random.Range(-0.22f, 0.22f);
+                    float rad = ringRadii[rIdx] + UnityEngine.Random.Range(-2.5f, 4.5f);
+                    Vector3 centerBias = Vector3.Lerp(Vector3.zero, playerPos, 0.55f);
+                    Vector3 desired = new Vector3(centerBias.x + Mathf.Cos(ang) * rad, baseFloorY, centerBias.z + Mathf.Sin(ang) * rad);
+                    if (TryFindReachableGroundSpawn(desired, playerPos, baseFloorY, 2.4f, 9f, 12.0f, avoidList, out Vector3 okPos))
+                    {
+                        pos = okPos;
+                        found = true;
+                    }
+                }
+            }
+
+            // Relaxed fallback without recent-spawn history (still enforces ground + PathComplete!)
+            if (!found)
+            {
+                GameObject wpRoot = GameObject.Find("Waypoints");
+                if (wpRoot != null && wpRoot.transform.childCount > 0)
+                {
+                    int wc = wpRoot.transform.childCount;
+                    int offset = UnityEngine.Random.Range(0, wc);
+                    for (int w = 0; w < wc && !found; w++)
+                    {
+                        Vector3 wp = wpRoot.transform.GetChild((offset + w) % wc).position;
+                        if (TryFindReachableGroundSpawn(wp, playerPos, baseFloorY, 2.5f, 10f, 9.5f, _usedMatchSpawns, out Vector3 wpOk))
+                        {
+                            pos = wpOk;
+                            found = true;
+                        }
+                    }
+                }
+            }
+
+            if (!found && TryFindReachableGroundSpawn(Vector3.zero, playerPos, baseFloorY, 2.6f, 16f, 9.0f, null, out Vector3 finalOk))
                 pos = finalOk;
-            else if (!found && UnityEngine.AI.NavMesh.SamplePosition(playerPos + Vector3.forward * 14f, out UnityEngine.AI.NavMeshHit lastHit, 10f, UnityEngine.AI.NavMesh.AllAreas))
+            else if (!found && UnityEngine.AI.NavMesh.SamplePosition(playerPos + new Vector3(Mathf.Cos(phase) * 16f, 0f, Mathf.Sin(phase) * 16f), out UnityEngine.AI.NavMeshHit lastHit, 12f, UnityEngine.AI.NavMesh.AllAreas))
                 pos = new Vector3(lastHit.position.x, lastHit.position.y + 0.06f, lastHit.position.z);
 
             _usedMatchSpawns.Add(pos);
+            RememberZombieSpawn(pos);
+            _zombieSpawnSeq++;
             Vector3 look = playerPos - pos;
             look.y = 0f;
             rot = look.sqrMagnitude > 0.25f ? Quaternion.LookRotation(look.normalized) : Quaternion.identity;
+        }
+
+        public bool GetDynamicZombieRespawn(SoldierBot zombie, out Vector3 pos, out Quaternion rot)
+        {
+            pos = zombie != null ? zombie.SpawnPos : Vector3.zero;
+            rot = Quaternion.identity;
+            if (Player == null) return false;
+
+            if (_zombieSpawnSeq >= 6)
+                RollNewZombieSpawnPattern();
+
+            _usedMatchSpawns.Clear();
+            // Keep currently alive zombies spaced nicely apart
+            foreach (SoldierBot b in SoldierBot.ActiveBots)
+                if (b != null && b != zombie && !b.IsDead && b.IsZombie)
+                    _usedMatchSpawns.Add(b.transform.position);
+
+            GetDistributedZombiePerimeterSpawn(_zombieSpawnSeq, Mathf.Clamp(SelectedZombieEnemies, 4, 12), out pos, out rot);
+            return true;
         }
 
         private List<SoldierBot> EnsureTotalBotPoolForMatch(int requiredBots)

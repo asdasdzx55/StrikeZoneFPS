@@ -22,6 +22,21 @@ namespace StrikeZone
         public bool requiresExtraction;
         public bool isAntidoteFinale;
         public bool staggerReinforcements;
+        public bool hasSectorRoute;
+        public string sectorTag;
+        public Vector3 playerStartPos;
+        public float playerStartYaw;
+        public Vector3 enemyZoneCenter;
+        public float enemyZoneRadius = 26f;
+        public bool hasCheckpoint;
+        public Vector3 checkpointPos;
+        public Vector3 extractionPos;
+        public bool hasSectorDivider;
+        public Vector3 dividerPos;
+        public Vector3 dividerScale;
+        public Color sunTint = Color.white;
+        public float sunIntensity = -1f;
+        public Color fogTint = Color.clear;
         public float enemyHpScale;
         public float enemySpeedScale;
         public int completionBonusCash;
@@ -32,9 +47,9 @@ namespace StrikeZone
     }
 
     /// <summary>
-    /// Controls all 11 sequential unlockable Story Campaign Episodes across corridor &amp; arena maps,
-    /// with connected narrative briefings, mixed Soldiers, ground-emerging Zombies, the Omega Hammer Titan Boss,
-    /// NavMesh-carved Blast Gates, and the Episode 11 Antidote Serum finale.
+    /// Controls all 15 sequential unlockable Story Campaign Episodes across corridor, split-map sector &amp; arena maps,
+    /// with connected Arabic narrative briefings, physical route barricades, mid-map checkpoints, mixed Soldiers,
+    /// dynamic ground-emerging Zombies, the Omega Hammer Titan Boss, and the Episode 15 Antidote Serum finale.
     /// </summary>
     public class StoryMissionManager : MonoBehaviour
     {
@@ -63,14 +78,29 @@ namespace StrikeZone
             new StoryEpisodeDef {
                 index = 2, code = "EP 03", title = "DESERT CONVOY", titleAr = "قافلة الصحراء", sceneName = "DesertOutpost", isCorridorSectors = false,
                 soldiers = 5, zombies = 4, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
+                hasSectorRoute = true, sectorTag = "SOUTH CANYON", playerStartPos = new Vector3(0f, 0.1f, -26f), playerStartYaw = 0f,
+                enemyZoneCenter = new Vector3(0f, 0f, 8f), enemyZoneRadius = 24f, extractionPos = new Vector3(0f, 0.1f, 24f),
+                sunTint = new Color(1.0f, 0.88f, 0.72f), sunIntensity = 1.55f,
                 enemyHpScale = 1.00f, enemySpeedScale = 1.00f, completionBonusCash = 450,
-                shortDesc = "DESERT RAID • 5 GUARDS + 4 ZOMBIES + EXTRACT",
-                shortDescAr = "كمين صحراوي • 5 حراس + 4 زومبي + استخراج",
+                shortDesc = "DESERT SOUTH ROUTE • 5 GUARDS + 4 ZOMBIES",
+                shortDescAr = "المسار الصحراوي الجنوبي • 5 حراس + 4 زومبي",
                 storyNarrative = "Tracking the convoy into the scorched canyons reveals shattered bio-pods in the sand.",
-                storyNarrativeAr = "ملاحقة القافلة في الوادي الصحراوي تكشف كبسولات حيوية محطمة وسط الرمال. بدأت عينات مصابة تخرج من تحت الأرض بجانب الحرس المتمردين — واجه الكمين واوصل لنقطة الإخلاء."
+                storyNarrativeAr = "ملاحقة القافلة في الجزء الجنوبي من الوادي تكشف كبسولات حيوية محطمة وسط الرمال. واجه الكمين واخترق الطريق نحو نقطة الإخلاء."
             },
             new StoryEpisodeDef {
-                index = 3, code = "EP 04", title = "SECRET LAB TUNNEL", titleAr = "نفق المعمل السري", sceneName = "StoryCampaign", isCorridorSectors = true,
+                index = 3, code = "EP 04", title = "STRONGHOLD ROUTE", titleAr = "طريق المعقل والأنفاق", sceneName = "TacticalStronghold", isCorridorSectors = false,
+                soldiers = 6, zombies = 3, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
+                hasSectorRoute = true, sectorTag = "TUNNEL APPROACH", playerStartPos = new Vector3(0f, 0.1f, -34f), playerStartYaw = 0f,
+                enemyZoneCenter = new Vector3(0f, 0f, 4f), enemyZoneRadius = 26f, hasCheckpoint = true, checkpointPos = new Vector3(0f, 0.1f, 0f),
+                extractionPos = new Vector3(0f, 0.1f, 34f), sunTint = new Color(0.95f, 0.90f, 0.82f), sunIntensity = 1.45f,
+                enemyHpScale = 1.03f, enemySpeedScale = 1.01f, completionBonusCash = 480,
+                shortDesc = "STRONGHOLD • CRAWL TUNNELS -> CHECKPOINT -> EXTRACT",
+                shortDescAr = "المعقل التكتيكي • استخدم الأنفاق والسيارات ثم اعبر للنقطة",
+                storyNarrative = "Syndicate snipers hold the fortified Stronghold. Stay low behind armored vehicles and crawl tunnels to breach the center plaza and push north.",
+                storyNarrativeAr = "المرتزقة يتحصنون داخل المعقل بأبراج القنص. احتمِ خلف السيارات واعبر أنفاق الزحف للوصول للساحة الوسطى ثم واصل شمالاً لنقطة الإخلاء."
+            },
+            new StoryEpisodeDef {
+                index = 4, code = "EP 05", title = "SECRET LAB TUNNEL", titleAr = "نفق المعمل السري", sceneName = "StoryCampaign", isCorridorSectors = true,
                 soldiers = 4, zombies = 9, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true,
                 enemyHpScale = 1.05f, enemySpeedScale = 1.04f, completionBonusCash = 500,
                 shortDesc = "QUARANTINE ROUTE • 9 ZOMBIES + LAB BOSS",
@@ -79,61 +109,119 @@ namespace StrikeZone
                 storyNarrativeAr = "أسفل القاعدة اكتشفنا ممر الحجر الصحي السري. ملفات السيرفر تؤكد وجود مشروع أوميجا: تجارب معملية محرمة تحول الأسرى لوحوش متعطشة للدماء. اعبر النفق حيا."
             },
             new StoryEpisodeDef {
-                index = 4, code = "EP 05", title = "KEYCARD: RED VIPER", titleAr = "بطاقة المفتاح: الأفعى الحمراء", sceneName = "DesertOutpost", isCorridorSectors = false,
+                index = 5, code = "EP 06", title = "KEYCARD: RED VIPER", titleAr = "بطاقة المفتاح: الأفعى الحمراء", sceneName = "DesertOutpost", isCorridorSectors = false,
                 soldiers = 6, zombies = 0, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = false, staggerReinforcements = true,
+                hasSectorRoute = true, sectorTag = "NORTH RIDGE", playerStartPos = new Vector3(0f, 0.1f, 26f), playerStartYaw = 180f,
+                enemyZoneCenter = new Vector3(0f, 0f, -6f), enemyZoneRadius = 24f,
+                sunTint = new Color(1.0f, 0.72f, 0.50f), sunIntensity = 1.35f, fogTint = new Color(0.55f, 0.36f, 0.24f),
                 enemyHpScale = 1.10f, enemySpeedScale = 1.04f, completionBonusCash = 550,
-                shortDesc = "BOUNTY HUNT • VIPER BOSS + 6 BODYGUARDS",
-                shortDescAr = "مطاردة الزعيم • الأفعى الحمراء + 6 حراس",
-                storyNarrative = "Warlord Red Viper holds the encrypted Master Keycard to the Black-Site Secret Lab.",
-                storyNarrativeAr = "قائد المرتزقة 'الأفعى الحمراء' يحمل بطاقة الدخول المشفرة للمعمل السري تحت الأرض. طارده وسط حراسه في البؤرة الصحراوية وانتزع البطاقة منه."
+                shortDesc = "DESERT NORTH WING • VIPER BOSS + 6 BODYGUARDS",
+                shortDescAr = "الجناح الشمالي للصحراء • الأفعى الحمراء + 6 حراس",
+                storyNarrative = "At sunset you flank from the North Ridge where Warlord Red Viper hides the encrypted Master Keycard.",
+                storyNarrativeAr = "عند الغروب تتسلل من الجناح الشمالي المعاكس للوادي لمباغتة قائد المرتزقة 'الأفعى الحمراء' وانتزاع بطاقة الدخول المشفرة."
             },
             new StoryEpisodeDef {
-                index = 5, code = "EP 06", title = "HANGAR PURGE", titleAr = "تطهير الهنجر", sceneName = "ArenaDepot", isCorridorSectors = false,
-                soldiers = 4, zombies = 4, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = false, staggerReinforcements = true,
-                enemyHpScale = 1.12f, enemySpeedScale = 1.06f, completionBonusCash = 600,
-                shortDesc = "MIXED SIEGE • 4 GUARDS + 4 ZOMBIES + BOSS",
-                shortDescAr = "حصار مزدوج • 4 حراس + 4 زومبي + زعيم",
-                storyNarrative = "Using Viper's keycard, you trace the main hangar—where mercenaries unleash feral lab mutants.",
-                storyNarrativeAr = "ببطاقة الأفعى تتبعت إشارة الهنجر الرئيسي، وهناك أطلق المرتزقة المتحولين لتدمير سيرفرات البحث قبل وصول الدعم. أوقف المذبحة وطهّر المكان."
+                index = 6, code = "EP 07", title = "VILLA SAFEHOUSE", titleAr = "اقتحام الفيلا التكتيكية", sceneName = "TacticalHouse", isCorridorSectors = false,
+                soldiers = 7, zombies = 2, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
+                hasSectorRoute = true, sectorTag = "YARD -> VILLA", playerStartPos = new Vector3(0f, 0.12f, -30f), playerStartYaw = 0f,
+                enemyZoneCenter = new Vector3(0f, 0f, 0f), enemyZoneRadius = 18f, hasCheckpoint = true, checkpointPos = new Vector3(0f, 0.12f, -4f),
+                extractionPos = new Vector3(-2f, 0.12f, 24f),
+                enemyHpScale = 1.10f, enemySpeedScale = 1.03f, completionBonusCash = 580,
+                shortDesc = "MULTI-ROOM VILLA • BREACH YARD, CLEAR INSIDE & EXTRACT",
+                shortDescAr = "الفيلا متعددة الغرف • اقتحم الساحة ثم طهّر الداخل واخرج شمالاً",
+                storyNarrative = "Syndicate couriers fortified a 2-story safehouse villa. Push past the parked jeeps into the foyer, clear the rooms inside, and extract from the north courtyard.",
+                storyNarrativeAr = "اتخذ المرتزقة فيلا من طابقين مخبأً سرياً. اخترق الساحة الأمامية واقتحم الغرف الداخلية ثم أخلِ المنطقة من الفناء الشمالي."
             },
             new StoryEpisodeDef {
-                index = 6, code = "EP 07", title = "INDUSTRIAL OUTBREAK", titleAr = "المجمع الصناعي المحاصر", sceneName = "IndustrialDistrict", isCorridorSectors = false,
+                index = 7, code = "EP 08", title = "FACTORY GATEWAY (A)", titleAr = "بوابة المصنع (الجزء 1)", sceneName = "FactoryYard", isCorridorSectors = false,
+                soldiers = 6, zombies = 2, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
+                hasSectorRoute = true, sectorTag = "FACTORY • SECTOR A", playerStartPos = new Vector3(0f, 0.15f, -24f), playerStartYaw = 0f,
+                enemyZoneCenter = new Vector3(-4f, 0f, -4f), enemyZoneRadius = 22f, hasCheckpoint = true, checkpointPos = new Vector3(0f, 0.15f, 0f),
+                extractionPos = new Vector3(14f, 0.15f, 6f),
+                hasSectorDivider = true, dividerPos = new Vector3(0f, 2.2f, 18f), dividerScale = new Vector3(72f, 4.4f, 0.8f),
+                sunTint = new Color(1.0f, 0.94f, 0.84f), sunIntensity = 1.50f,
+                enemyHpScale = 1.12f, enemySpeedScale = 1.04f, completionBonusCash = 620,
+                shortDesc = "ASSET STORE MAP • SOUTH-WEST YARD (STAGE 1/2)",
+                shortDescAr = "خريطة المصنع (الجزء الأول) • القطاع الجنوبي مغلق بالحاجز عن الثاني",
+                storyNarrative = "First wing of the seized Asset Store Factory Yard. The northern complex is sealed by quarantine barriers—secure the southern route first!",
+                storyNarrativeAr = "المرحلة الأولى داخل الجزء الجنوبي من خريطة المصنع الجديدة؛ النصف الشمالي مغلق بحواجز حجر صحي حتى تطهّر البوابة الأولى."
+            },
+            new StoryEpisodeDef {
+                index = 8, code = "EP 09", title = "FACTORY INNER YARD (B)", titleAr = "قلب المصنع (الجزء 2)", sceneName = "FactoryYard", isCorridorSectors = false,
+                soldiers = 4, zombies = 6, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
+                hasSectorRoute = true, sectorTag = "FACTORY • SECTOR B", playerStartPos = new Vector3(0f, 0.15f, 24f), playerStartYaw = 180f,
+                enemyZoneCenter = new Vector3(4f, 0f, 4f), enemyZoneRadius = 22f, extractionPos = new Vector3(-16f, 0.15f, -4f),
+                hasSectorDivider = true, dividerPos = new Vector3(0f, 2.2f, -18f), dividerScale = new Vector3(72f, 4.4f, 0.8f),
+                sunTint = new Color(1.0f, 0.78f, 0.56f), sunIntensity = 1.38f, fogTint = new Color(0.56f, 0.42f, 0.32f),
+                enemyHpScale = 1.14f, enemySpeedScale = 1.06f, completionBonusCash = 650,
+                shortDesc = "ASSET STORE MAP • NORTH WING & BOSS (STAGE 2/2)",
+                shortDescAr = "خريطة المصنع (الجزء الثاني) • الجناح الشمالي المعاكس + زومبي وزعيم",
+                storyNarrative = "Continuing deeper into the SAME Factory Yard—now fighting across the opposite northern sector as infected surge through the dusk.",
+                storyNarrativeAr = "استكمال المهمة في النصف الشمالي المعاكس من نفس خريطة المصنع مع إضاءة الغروب وهجوم الزومبي والزعيم!"
+            },
+            new StoryEpisodeDef {
+                index = 9, code = "EP 10", title = "INDUSTRIAL AVENUE (A)", titleAr = "جادة المجمع (الجزء 1)", sceneName = "IndustrialDistrict", isCorridorSectors = false,
+                soldiers = 7, zombies = 2, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
+                hasSectorRoute = true, sectorTag = "INDUSTRIAL • WEST ROUTE", playerStartPos = new Vector3(-32f, 0.13f, -28f), playerStartYaw = 35f,
+                enemyZoneCenter = new Vector3(-10f, 0f, -8f), enemyZoneRadius = 24f, hasCheckpoint = true, checkpointPos = new Vector3(0f, 0.13f, -4f),
+                extractionPos = new Vector3(12f, 0.13f, 0f),
+                hasSectorDivider = true, dividerPos = new Vector3(0f, 2.2f, 22f), dividerScale = new Vector3(92f, 4.4f, 0.8f),
+                enemyHpScale = 1.15f, enemySpeedScale = 1.05f, completionBonusCash = 680,
+                shortDesc = "INDUSTRIAL COMPLEX • SW HANGARS -> BRIDGE (STAGE 1/2)",
+                shortDescAr = "المجمع الصناعي (الجزء الأول) • الجادة الغربية نحو الجسر الأوسط",
+                storyNarrative = "Fight along the South-West hangar avenue of the coastal Industrial Complex to seize the central bridge checkpoint.",
+                storyNarrativeAr = "المرحلة الأولى داخل الجناح الجنوبي الغربي من المجمع الصناعي: اقتحم الهناجر وسيطر على الجسر الأوسط بينما النصف الشمالي مغلق."
+            },
+            new StoryEpisodeDef {
+                index = 10, code = "EP 11", title = "FUEL COMPLEX (B)", titleAr = "خزانات الوقود (الجزء 2)", sceneName = "IndustrialDistrict", isCorridorSectors = false,
+                soldiers = 4, zombies = 6, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
+                hasSectorRoute = true, sectorTag = "INDUSTRIAL • NORTH ROUTE", playerStartPos = new Vector3(6f, 0.13f, 12f), playerStartYaw = 25f,
+                enemyZoneCenter = new Vector3(18f, 0f, 22f), enemyZoneRadius = 22f, extractionPos = new Vector3(30f, 0.13f, 28f),
+                hasSectorDivider = true, dividerPos = new Vector3(0f, 2.2f, -14f), dividerScale = new Vector3(92f, 4.4f, 0.8f),
+                sunTint = new Color(1.0f, 0.72f, 0.48f), sunIntensity = 1.32f, fogTint = new Color(0.52f, 0.36f, 0.28f),
+                enemyHpScale = 1.18f, enemySpeedScale = 1.07f, completionBonusCash = 720,
+                shortDesc = "INDUSTRIAL COMPLEX • NORTH FUEL TANKS + BOSS (STAGE 2/2)",
+                shortDescAr = "المجمع الصناعي (الجزء الثاني) • خزانات الوقود الشمالية + زعيم",
+                storyNarrative = "Across the bridge in the northern wing of the same Industrial Complex, mercenaries unleash mutants around the fuel tanks.",
+                storyNarrativeAr = "الجزء الثاني من نفس الماب بعد عبور الجسر: قتال وسط خزانات الوقود الشمالية ضد الزومبي والزعيم المتحول!"
+            },
+            new StoryEpisodeDef {
+                index = 11, code = "EP 12", title = "AIRFIELD GATE (A)", titleAr = "بوابة المطار (الجزء 1)", sceneName = "MegaOutpost", isCorridorSectors = false,
+                soldiers = 8, zombies = 0, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
+                hasSectorRoute = true, sectorTag = "AIRFIELD • SOUTH WING", playerStartPos = new Vector3(0f, 0.1f, -68f), playerStartYaw = 0f,
+                enemyZoneCenter = new Vector3(0f, 0f, -24f), enemyZoneRadius = 36f, hasCheckpoint = true, checkpointPos = new Vector3(0f, 0.1f, -18f),
+                extractionPos = new Vector3(0f, 0.1f, 0f),
+                hasSectorDivider = true, dividerPos = new Vector3(0f, 2.4f, 26f), dividerScale = new Vector3(170f, 4.8f, 1.0f),
+                enemyHpScale = 1.18f, enemySpeedScale = 1.06f, completionBonusCash = 740,
+                shortDesc = "220x220 AIRFIELD • SOUTH GATE -> HELIPAD (STAGE 1/2)",
+                shortDescAr = "المطار الضخم (الجزء الأول) • البوابة الجنوبية نحو مهبط المروحيات",
+                storyNarrative = "Breach the southern perimeter of the giant 220x220 Black-Site Airfield and fight to the central helipad.",
+                storyNarrativeAr = "استخدمنا النصف الجنوبي من قاعدة المطار الضخمة كمسار أول: اخترق الأبراج والمخابئ للوصول إلى مهبط المروحيات الأوسط."
+            },
+            new StoryEpisodeDef {
+                index = 12, code = "EP 13", title = "RUNWAY HANGARS (B)", titleAr = "هناجر المدرج (الجزء 2)", sceneName = "MegaOutpost", isCorridorSectors = false,
                 soldiers = 6, zombies = 5, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
-                enemyHpScale = 1.14f, enemySpeedScale = 1.05f, completionBonusCash = 650,
-                shortDesc = "FACTORY COMPLEX • 6 GUARDS + 5 ZOMBIES + BOSS",
-                shortDescAr = "المجمع الصناعي • 6 مرتزقة + 5 زومبي + زعيم",
-                storyNarrative = "Viper's manifest points to an abandoned coastal factory processing Omega shipments. Fight past mercenaries and surging infected to secure the route to the Black-Site Airfield.",
-                storyNarrativeAr = "كشفت خرائط الأفعى الحمراء مصنعاً ساحلياً مغلقاً يشحن عينات أوميجا. اقتحم المجمع الصناعي بين الهناجر والجسور، واقضِ على المرتزقة والمتحولين لفتح طريق المطار العسكري."
+                hasSectorRoute = true, sectorTag = "AIRFIELD • NORTH WING", playerStartPos = new Vector3(44f, 0.1f, 22f), playerStartYaw = -55f,
+                enemyZoneCenter = new Vector3(-8f, 0f, 52f), enemyZoneRadius = 34f, extractionPos = new Vector3(0f, 0.1f, 74f),
+                hasSectorDivider = true, dividerPos = new Vector3(0f, 2.4f, -12f), dividerScale = new Vector3(170f, 4.8f, 1.0f),
+                sunTint = new Color(0.88f, 0.80f, 0.96f), sunIntensity = 1.25f, fogTint = new Color(0.32f, 0.34f, 0.44f),
+                enemyHpScale = 1.22f, enemySpeedScale = 1.09f, completionBonusCash = 780,
+                shortDesc = "220x220 AIRFIELD • NORTH HANGARS -> LAB LIFT (STAGE 2/2)",
+                shortDescAr = "المطار الضخم (الجزء الثاني) • الهناجر الشمالية نحو مصعد المعمل",
+                storyNarrative = "Advance across the northern half of the same Airfield—fight past hangars and infected swarms to reach the Secret Lab elevator!",
+                storyNarrativeAr = "النصف الشمالي من نفس خريطة المطار: معركة شرسة بين الهناجر والزومبي للوصول لمصعد المعمل السري!"
             },
             new StoryEpisodeDef {
-                index = 7, code = "EP 08", title = "BLACK-SITE AIRFIELD", titleAr = "مطار الموقع الأسود", sceneName = "MegaOutpost", isCorridorSectors = false,
-                soldiers = 10, zombies = 0, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true,
-                enemyHpScale = 1.16f, enemySpeedScale = 1.06f, completionBonusCash = 700,
-                shortDesc = "220x220 BASE • 10 TOWER PATROLS + EXTRACT",
-                shortDescAr = "قاعدة 220×220 • 10 دوريات وأبراج + إخلاء",
-                storyNarrative = "You breach the massive 220x220 Black-Site Airfield concealing the Secret Lab Core elevator.",
-                storyNarrativeAr = "اقتحمت المطار العسكري الضخم الذي يخفي بوابة المعمل السري أسفل المدرج. دمّر دوريات الأبراج واعبر الساحة للوصول لمصعد المعمل."
-            },
-            new StoryEpisodeDef {
-                index = 8, code = "EP 09", title = "BIO-LAB BREACH", titleAr = "خرق المعمل البيولوجي", sceneName = "SecretLabCore", isCorridorSectors = false,
+                index = 13, code = "EP 14", title = "BIO-LAB BREACH", titleAr = "خرق المعمل البيولوجي", sceneName = "SecretLabCore", isCorridorSectors = false,
                 soldiers = 0, zombies = 11, bosses = 1, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
-                enemyHpScale = 1.20f, enemySpeedScale = 1.10f, completionBonusCash = 750,
+                enemyHpScale = 1.24f, enemySpeedScale = 1.10f, completionBonusCash = 820,
                 shortDesc = "SECRET LAB • 11 ZOMBIES + 1 MUTANT BOSS",
                 shortDescAr = "مختبر أوميجا • 11 زومبي من الأرض + زعيم متحول",
                 storyNarrative = "Bio-alarms blare inside the Secret Lab! Containment vents rupture as failed Omega test subjects rise.",
                 storyNarrativeAr = "صفارات الإنذار تدوي داخل المعمل السري! أنابيب الاحتواء تنفجر والمتحولون الفاشلون ينهضون من الأرض لمحاصرتك. انجُ من الهجوم وافتح بوابة القلب."
             },
             new StoryEpisodeDef {
-                index = 9, code = "EP 10", title = "INNER LAB GAUNTLET", titleAr = "ممر التجارب الأخير", sceneName = "StoryCampaign", isCorridorSectors = true,
-                soldiers = 8, zombies = 6, bosses = 1, useHorrorTitanBoss = true, requiresExtraction = true,
-                enemyHpScale = 1.25f, enemySpeedScale = 1.10f, completionBonusCash = 850,
-                shortDesc = "ELITE ROUTE • ARMORED GUARDS + HORROR TITAN",
-                shortDescAr = "طريق النخبة • حرس مدرع + العملاق ذو المطرقة",
-                storyNarrative = "Inside the Inner Lab Corridor, elites release a horned Horror Titan wielding a spiked war hammer.",
-                storyNarrativeAr = "في الممر المحصن المؤدي لغرفة الترياق، أطلق الأعداء نموذجهم المرعب الأول — وحش عملاق بقرون ومطرقة حديدية ثقيلة — لإيقافك قبل النهاية."
-            },
-            new StoryEpisodeDef {
-                index = 10, code = "EP 11", title = "LAB CORE: THE ANTIDOTE", titleAr = "قلب المعمل: الترياق", sceneName = "SecretLabCore", isCorridorSectors = false,
+                index = 14, code = "EP 15", title = "LAB CORE: THE ANTIDOTE", titleAr = "قلب المعمل: الترياق", sceneName = "SecretLabCore", isCorridorSectors = false,
                 soldiers = 4, zombies = 6, bosses = 1, useHorrorTitanBoss = true, requiresExtraction = true, isAntidoteFinale = true, staggerReinforcements = true,
                 enemyHpScale = 1.32f, enemySpeedScale = 1.12f, completionBonusCash = 1200,
                 shortDesc = "FINALE • DEFEAT HAMMER TITAN & CLAIM ANTIDOTE",
@@ -154,7 +242,15 @@ namespace StrikeZone
         public float ObjectiveDistanceMeters { get; private set; }
         public int RemainingEnemies { get; private set; }
         public Vector3 ActiveObjectivePos => _extractionPos;
-        public Vector3 ActiveTargetPos => (ActiveEpisode != null && ActiveEpisode.isCorridorSectors && !ExtractionUnlocked && CurrentSector < 3) ? _gateTargetPositions[CurrentSector] : _extractionPos;
+        public Vector3 ActiveTargetPos => (ActiveEpisode != null && ActiveEpisode.isCorridorSectors && !ExtractionUnlocked && CurrentSector < 3)
+            ? _gateTargetPositions[CurrentSector]
+            : ((ActiveEpisode != null && ActiveEpisode.hasCheckpoint && !_checkpointReached) ? _activeCheckpointPos : _extractionPos);
+
+        private bool _checkpointReached;
+        private Vector3 _activeCheckpointPos;
+        private GameObject _sectorDividerObj;
+        private GameObject _checkpointPadObj;
+        private Renderer _checkpointRingRenderer;
 
         private readonly List<SoldierBot>[] _sectorEnemies = {
             new List<SoldierBot>(), new List<SoldierBot>(), new List<SoldierBot>(), new List<SoldierBot>()
@@ -209,6 +305,9 @@ namespace StrikeZone
             MissionCompleted = false;
             _reinforcementsReleased = false;
             _antidoteSpawned = false;
+            _checkpointReached = false;
+            if (_sectorDividerObj != null) Destroy(_sectorDividerObj);
+            if (_checkpointPadObj != null) Destroy(_checkpointPadObj);
 
             for (int i = 0; i < 4; i++) _sectorEnemies[i].Clear();
             _arenaEnemies.Clear();
@@ -297,12 +396,54 @@ namespace StrikeZone
 
         private void SetupArenaMission()
         {
-            _extractionPos = new Vector3(0f, 0.1f, 0f);
-            if (NavMesh.SamplePosition(Vector3.zero, out NavMeshHit extHit, 6f, NavMesh.AllAreas))
-                _extractionPos = new Vector3(extHit.position.x, extHit.position.y + 0.05f, extHit.position.z);
+            // Apply custom Story Sector lighting mood (sunset / dusk / quarantine) so split-map stages feel totally distinct!
+            ApplyEpisodeLightingMood(ActiveEpisode);
+
+            PlayerFPSController player = GameLoop.Instance?.Player;
+            Vector3 playerStart = player != null ? player.transform.position : Vector3.zero;
+            if (ActiveEpisode.hasSectorRoute)
+            {
+                Vector3 wantStart = ActiveEpisode.playerStartPos;
+                if (NavMesh.SamplePosition(wantStart, out NavMeshHit psHit, 8f, NavMesh.AllAreas))
+                    playerStart = new Vector3(psHit.position.x, psHit.position.y + 0.12f, psHit.position.z);
+                else
+                    playerStart = wantStart;
+
+                if (player != null)
+                {
+                    Quaternion sRot = Quaternion.Euler(0f, ActiveEpisode.playerStartYaw, 0f);
+                    player.SetRespawnPoint(playerStart, sRot);
+                    player.TeleportTo(playerStart, sRot);
+                }
+
+                // Spawn glowing sector divider wall sealing off the OTHER stage's half of the map!
+                if (ActiveEpisode.hasSectorDivider)
+                    SpawnSectorDivider(ActiveEpisode.dividerPos, ActiveEpisode.dividerScale);
+            }
+
+            // Resolve route Extraction & optional mid-map Checkpoint!
+            Vector3 extWant = ActiveEpisode.hasSectorRoute ? ActiveEpisode.extractionPos : Vector3.zero;
+            _extractionPos = new Vector3(extWant.x, extWant.y + 0.1f, extWant.z);
+            if (NavMesh.SamplePosition(extWant, out NavMeshHit extHit, 8f, NavMesh.AllAreas))
+                _extractionPos = new Vector3(extHit.position.x, extHit.position.y + 0.06f, extHit.position.z);
+
+            if (ActiveEpisode.hasCheckpoint)
+            {
+                _activeCheckpointPos = ActiveEpisode.checkpointPos;
+                if (NavMesh.SamplePosition(_activeCheckpointPos, out NavMeshHit cpHit, 8f, NavMesh.AllAreas))
+                    _activeCheckpointPos = new Vector3(cpHit.position.x, cpHit.position.y + 0.06f, cpHit.position.z);
+                EnsureCheckpointPad(_activeCheckpointPos);
+                EnsureBeaconVisual(true);
+                SetBeaconColor(Palette.Accent);
+                UpdateBeaconVisual(_activeCheckpointPos);
+            }
+            else
+            {
+                EnsureBeaconVisual(false);
+            }
+
             if (ActiveEpisode.requiresExtraction)
                 EnsureArenaExtractionPad();
-            EnsureBeaconVisual(false);
 
             var existing = new List<SoldierBot>(SoldierBot.ActiveBots);
             SoldierBot template = null;
@@ -341,12 +482,22 @@ namespace StrikeZone
             if (spawnPoints.Count == 0)
                 spawnPoints.Add(new Vector3(0f, 0f, 22f));
 
-            Vector3 playerPos = GameLoop.Instance?.Player != null ? GameLoop.Instance.Player.transform.position : Vector3.zero;
+            // Shuffle waypoints each replay so enemies & zombies NEVER spawn identically every time!
+            for (int i = spawnPoints.Count - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                Vector3 tmp = spawnPoints[i];
+                spawnPoints[i] = spawnPoints[j];
+                spawnPoints[j] = tmp;
+            }
+
+            Vector3 playerPos = player != null ? player.transform.position : playerStart;
             var usedStorySpawns = new List<Vector3>();
             int sLeft = ActiveEpisode.soldiers;
             int zLeft = ActiveEpisode.zombies;
             int bLeft = ActiveEpisode.bosses;
             int wave1Limit = ActiveEpisode.staggerReinforcements ? Mathf.CeilToInt(total * 0.52f) : total;
+            float phaseAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
 
             for (int i = 0; i < total && i < spawned.Count; i++)
             {
@@ -357,18 +508,35 @@ namespace StrikeZone
                 else if (makeZombie) zLeft--;
                 else sLeft--;
 
-                Vector3 anchor = spawnPoints[i % spawnPoints.Count];
-                Vector2 jitter = UnityEngine.Random.insideUnitCircle * 4.5f;
-                Vector3 candidate = makeBoss ? new Vector3(0f, playerPos.y, 28f) : (anchor + new Vector3(jitter.x, 0f, jitter.y));
-                if (!makeBoss && Vector3.Distance(candidate, playerPos) < 18f)
-                    candidate = playerPos + (candidate - playerPos).normalized * 22f;
+                Vector3 candidate;
+                if (ActiveEpisode.hasSectorRoute)
+                {
+                    float a = phaseAngle + (i / (float)Mathf.Max(1, total)) * Mathf.PI * 2f + UnityEngine.Random.Range(-0.4f, 0.4f);
+                    float r = makeBoss ? ActiveEpisode.enemyZoneRadius * 0.65f : UnityEngine.Random.Range(4.5f, ActiveEpisode.enemyZoneRadius);
+                    candidate = ActiveEpisode.enemyZoneCenter + new Vector3(Mathf.Cos(a) * r, playerPos.y, Mathf.Sin(a) * r);
+                }
+                else
+                {
+                    Vector3 anchor = spawnPoints[i % spawnPoints.Count];
+                    Vector2 jitter = UnityEngine.Random.insideUnitCircle * 5.2f;
+                    candidate = makeBoss ? (playerPos + new Vector3(Mathf.Cos(phaseAngle) * 24f, 0f, Mathf.Sin(phaseAngle) * 24f)) : (anchor + new Vector3(jitter.x, 0f, jitter.y));
+                }
+
+                if (!makeBoss && Vector3.Distance(candidate, playerPos) < 16f)
+                {
+                    Vector3 push = (candidate - playerPos);
+                    push.y = 0f;
+                    if (push.sqrMagnitude < 0.01f) push = Vector3.forward;
+                    candidate = playerPos + push.normalized * 19f;
+                }
 
                 Vector3 chosen = candidate;
-                if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(candidate, playerPos, playerPos.y, 2.5f, 10f, makeBoss ? 14f : 11f, usedStorySpawns, out Vector3 okPos))
+                Vector3 fallbackAnchor = ActiveEpisode.hasSectorRoute ? ActiveEpisode.enemyZoneCenter : spawnPoints[i % spawnPoints.Count];
+                if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(candidate, playerPos, playerPos.y, 2.5f, 10f, makeBoss ? 12f : 10f, usedStorySpawns, out Vector3 okPos))
                     chosen = okPos;
-                else if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(anchor, playerPos, playerPos.y, 2.8f, 12f, 8f, usedStorySpawns, out Vector3 fbPos))
+                else if (GameLoop.Instance != null && GameLoop.Instance.TryFindReachableGroundSpawn(fallbackAnchor, playerPos, playerPos.y, 2.8f, 14f, 8f, usedStorySpawns, out Vector3 fbPos))
                     chosen = fbPos;
-                else if (NavMesh.SamplePosition(anchor, out NavMeshHit nh, 8f, NavMesh.AllAreas))
+                else if (NavMesh.SamplePosition(fallbackAnchor, out NavMeshHit nh, 10f, NavMesh.AllAreas))
                     chosen = new Vector3(nh.position.x, nh.position.y + 0.06f, nh.position.z);
 
                 usedStorySpawns.Add(chosen);
@@ -382,7 +550,7 @@ namespace StrikeZone
                 bot.ApplyMatchRole(
                     makeZombie ? TeamSide.Zombie : TeamSide.Hostile,
                     makeZombie,
-                    ActiveEpisode.index >= 6 ? 2 : 1,
+                    ActiveEpisode.index >= 7 ? 2 : 1,
                     makeBoss,
                     makeBoss && ActiveEpisode.useHorrorTitanBoss);
                 bot.SetStandby(isWave2);
@@ -539,17 +707,47 @@ namespace StrikeZone
             }
 
             PlayerFPSController player = GameLoop.Instance.Player;
+
+            // Optional mid-map Route Checkpoint: grants +200 PTS, +25 HP & saves progress along the split-map route!
+            if (ActiveEpisode.hasCheckpoint && !_checkpointReached && player != null && !player.IsDead)
+            {
+                float cpDist = FlatDist(player.transform.position, _activeCheckpointPos);
+                UpdateBeaconVisual(_activeCheckpointPos);
+                if (cpDist <= 6.2f)
+                {
+                    _checkpointReached = true;
+                    SetRendererGlow(_checkpointRingRenderer, Palette.HealthGreen, 1.4f);
+                    player.SetRespawnPoint(_activeCheckpointPos, player.transform.rotation);
+                    player.HealBonus(25);
+                    player.Arsenal?.AddReserveAmmo(30, 18);
+                    GameLoop.Instance.AddBonusPoints(200, "CHECKPOINT REACHED +200 PTS • +25 HP & AMMO!");
+                    AudioManager.Instance?.PlayBuyConfirm();
+                    if (_checkpointPadObj != null) _checkpointPadObj.SetActive(false);
+                    EnsureBeaconVisual(ExtractionUnlocked);
+                    if (ExtractionUnlocked)
+                    {
+                        SetBeaconColor(Palette.HealthGreen);
+                        UpdateBeaconVisual(_extractionPos);
+                    }
+                }
+            }
+
             if (player != null && !player.IsDead)
             {
                 if (ExtractionUnlocked)
                 {
                     ObjectiveDistanceMeters = FlatDist(player.transform.position, _extractionPos);
+                    SetBeaconColor(ActiveEpisode.isAntidoteFinale ? new Color(0.15f, 0.95f, 0.85f) : Palette.HealthGreen);
                     UpdateBeaconVisual(_extractionPos);
                     if (!ActiveEpisode.isAntidoteFinale && ObjectiveDistanceMeters <= 6.2f)
                     {
                         CompleteEpisodeSuccess();
                         return;
                     }
+                }
+                else if (ActiveEpisode.hasCheckpoint && !_checkpointReached)
+                {
+                    ObjectiveDistanceMeters = FlatDist(player.transform.position, _activeCheckpointPos);
                 }
                 else
                 {
@@ -632,9 +830,15 @@ namespace StrikeZone
                 int alive = CountAliveInList(_sectorEnemies[CurrentSector]);
                 ObjectiveText = $"{ActiveEpisode.code} • SEC {CurrentSector + 1}/4: CLEAR ENEMIES ({alive} LEFT)";
             }
+            else if (ActiveEpisode.hasCheckpoint && !_checkpointReached)
+            {
+                string tag = string.IsNullOrEmpty(ActiveEpisode.sectorTag) ? ActiveEpisode.title : ActiveEpisode.sectorTag;
+                ObjectiveText = $"{ActiveEpisode.code} [{tag}] • CHECKPOINT ({ObjectiveDistanceMeters:F0}m) | {RemainingEnemies} LEFT";
+            }
             else
             {
-                ObjectiveText = $"{ActiveEpisode.code} • {ActiveEpisode.title}: {RemainingEnemies} ENEMIES LEFT";
+                string tag = !string.IsNullOrEmpty(ActiveEpisode.sectorTag) ? $" [{ActiveEpisode.sectorTag}]" : "";
+                ObjectiveText = $"{ActiveEpisode.code}{tag} • {ActiveEpisode.title}: {RemainingEnemies} LEFT";
             }
         }
 
@@ -658,6 +862,95 @@ namespace StrikeZone
                 _beaconPillar = go.transform;
             }
             _beaconPillar.gameObject.SetActive(visible);
+        }
+
+        private void SetBeaconColor(Color col)
+        {
+            if (_beaconRenderer == null) return;
+            Material mat = _beaconRenderer.sharedMaterial;
+            if (mat == null) return;
+            mat.color = col;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+            mat.EnableKeyword("_EMISSION");
+            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", col * 1.6f);
+        }
+
+        private void EnsureCheckpointPad(Vector3 pos)
+        {
+            if (_checkpointPadObj != null) Destroy(_checkpointPadObj);
+            _checkpointPadObj = new GameObject("StoryCheckpointPad");
+            _checkpointPadObj.transform.position = pos;
+            GameObject rim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rim.name = "CheckpointRim";
+            Destroy(rim.GetComponent<Collider>());
+            rim.transform.SetParent(_checkpointPadObj.transform, false);
+            rim.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+            rim.transform.localScale = new Vector3(9.0f, 0.09f, 9.0f);
+            _checkpointRingRenderer = rim.GetComponent<Renderer>();
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            _checkpointRingRenderer.sharedMaterial = new Material(lit);
+            SetRendererGlow(_checkpointRingRenderer, Palette.Accent, 1.3f);
+        }
+
+        private void SpawnSectorDivider(Vector3 pos, Vector3 scale)
+        {
+            if (_sectorDividerObj != null) Destroy(_sectorDividerObj);
+            _sectorDividerObj = new GameObject("StorySectorBarrier");
+            _sectorDividerObj.transform.position = pos;
+
+            // Solid invisible boundary wall sealing off the OTHER stage's half of the map!
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "BarrierSolid";
+            wall.transform.SetParent(_sectorDividerObj.transform, false);
+            wall.transform.localScale = scale;
+            var obs = wall.AddComponent<NavMeshObstacle>();
+            obs.carving = true;
+            obs.size = Vector3.one;
+
+            Shader urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material mat = new Material(urp);
+            Color tint = new Color(0.95f, 0.45f, 0.12f, 0.34f);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = 3000;
+            mat.color = tint;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            mat.EnableKeyword("_EMISSION");
+            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", new Color(1.0f, 0.42f, 0.08f) * 0.65f);
+            wall.GetComponent<Renderer>().sharedMaterial = mat;
+
+            // Low hazard concrete curb line so players clearly read the sector border
+            GameObject curb = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            curb.name = "BarrierCurb";
+            Destroy(curb.GetComponent<Collider>());
+            curb.transform.SetParent(_sectorDividerObj.transform, false);
+            curb.transform.localPosition = new Vector3(0f, -scale.y * 0.46f, 0f);
+            curb.transform.localScale = new Vector3(scale.x, 0.45f, Mathf.Max(0.9f, scale.z * 1.1f));
+            Material cMat = new Material(urp);
+            cMat.color = new Color(0.18f, 0.18f, 0.20f);
+            if (cMat.HasProperty("_BaseColor")) cMat.SetColor("_BaseColor", cMat.color);
+            curb.GetComponent<Renderer>().sharedMaterial = cMat;
+        }
+
+        private static void ApplyEpisodeLightingMood(StoryEpisodeDef ep)
+        {
+            if (ep == null || !ep.hasSectorRoute) return;
+            foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (l.type == LightType.Directional)
+                {
+                    l.color = ep.sunTint;
+                    if (ep.sunIntensity > 0f) l.intensity = ep.sunIntensity;
+                    break;
+                }
+            }
+            if (ep.fogTint.a > 0.01f)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogColor = ep.fogTint;
+                RenderSettings.fogDensity = Mathf.Max(RenderSettings.fogDensity, 0.0042f);
+            }
         }
 
         private void UpdateBeaconVisual(Vector3 target)

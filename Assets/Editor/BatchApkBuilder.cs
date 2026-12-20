@@ -49,7 +49,7 @@ namespace StrikeZone
 
             string outPath = "Build/StrikeZoneFPS.apk";
             Directory.CreateDirectory("Build");
-            string[] scenes = { "Assets/Scenes/ArenaDepot.unity", "Assets/Scenes/DesertOutpost.unity", "Assets/Scenes/MegaOutpost.unity", "Assets/Scenes/StoryCampaign.unity", "Assets/Scenes/SecretLabCore.unity", "Assets/Scenes/TacticalStronghold.unity", "Assets/Scenes/TacticalHouse.unity", "Assets/Scenes/IndustrialDistrict.unity" };
+            string[] scenes = { "Assets/Scenes/ArenaDepot.unity", "Assets/Scenes/DesertOutpost.unity", "Assets/Scenes/MegaOutpost.unity", "Assets/Scenes/StoryCampaign.unity", "Assets/Scenes/SecretLabCore.unity", "Assets/Scenes/TacticalStronghold.unity", "Assets/Scenes/TacticalHouse.unity", "Assets/Scenes/IndustrialDistrict.unity", "Assets/Scenes/FactoryYard.unity" };
 
             Debug.Log("[BatchApkBuilder] Starting BuildPipeline.BuildPlayer for Android...");
             BuildReport report = BuildPipeline.BuildPlayer(scenes, outPath, BuildTarget.Android, BuildOptions.None);
@@ -63,7 +63,7 @@ namespace StrikeZone
             ApplyGameIcons();
             string outPath = "Build/StrikeZoneFPS.exe";
             Directory.CreateDirectory("Build");
-            string[] scenes = { "Assets/Scenes/ArenaDepot.unity", "Assets/Scenes/DesertOutpost.unity", "Assets/Scenes/MegaOutpost.unity", "Assets/Scenes/StoryCampaign.unity", "Assets/Scenes/SecretLabCore.unity", "Assets/Scenes/TacticalStronghold.unity", "Assets/Scenes/TacticalHouse.unity", "Assets/Scenes/IndustrialDistrict.unity" };
+            string[] scenes = { "Assets/Scenes/ArenaDepot.unity", "Assets/Scenes/DesertOutpost.unity", "Assets/Scenes/MegaOutpost.unity", "Assets/Scenes/StoryCampaign.unity", "Assets/Scenes/SecretLabCore.unity", "Assets/Scenes/TacticalStronghold.unity", "Assets/Scenes/TacticalHouse.unity", "Assets/Scenes/IndustrialDistrict.unity", "Assets/Scenes/FactoryYard.unity" };
 
             Debug.Log("[BatchApkBuilder] Starting BuildPipeline.BuildPlayer for Win64...");
             BuildReport report = BuildPipeline.BuildPlayer(scenes, outPath, BuildTarget.StandaloneWindows64, BuildOptions.None);

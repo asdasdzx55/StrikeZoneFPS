@@ -1230,6 +1230,14 @@ namespace StrikeZone
             }
             _healthBar?.SetHealthRatio(1f, true);
 
+            if (_isZombie && GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.ZombieSurvival && !NetworkSessionService.IsOnlineActive)
+            {
+                if (GameLoop.Instance.GetDynamicZombieRespawn(this, out Vector3 dynPos, out Quaternion dynRot))
+                {
+                    _spawnPos = dynPos;
+                    _spawnRot = dynRot;
+                }
+            }
             if (_agent.isOnNavMesh)
             {
                 _agent.Warp(_spawnPos);
