@@ -132,6 +132,19 @@ namespace StrikeZone
         public event Action GrenadeThrownByPlayer;
         public event Action SlotSwitchedByPlayer;
 
+        public bool IsHybridLockedSniper { get; private set; }
+        public void ToggleHybridMode()
+        {
+            if (ActiveWeapon == null || ActiveWeapon.id != "hybrid_sniper_ar") return;
+            IsHybridLockedSniper = !IsHybridLockedSniper;
+            AudioManager.Instance?.PlayUiClick();
+            ArsenalChanged?.Invoke();
+        }
+
+        private readonly Dictionary<Renderer, Material[]> _skinOrigMats = new Dictionary<Renderer, Material[]>();
+        private Texture2D _activeSkinTex;
+        private string _appliedSkinId = "";
+
         public void Initialize(PlayerFPSController owner, Transform mount, Camera cam, Transform eyeAnchor)
         {
             _owner = owner;
@@ -158,6 +171,12 @@ namespace StrikeZone
             BuildFpsHands(eyeAnchor);
             ApplyWeaponVisualVariant(0, _slots[0]?.id ?? "hk416");
             ApplyWeaponVisualVariant(1, _slots[1]?.id ?? "m1911");
+            if (GameLoop.Instance != null)
+            {
+                GameLoop.Instance.SkinChanged -= ApplyActiveSkin;
+                GameLoop.Instance.SkinChanged += ApplyActiveSkin;
+                ApplyActiveSkin(GameLoop.Instance.ActiveSkinId);
+            }
             SelectSlot(0);
         }
 
@@ -631,8 +650,8 @@ namespace StrikeZone
         {
             _owner?.ClearSpawnProtectionOnAttack();
             WeaponConfig cfg = ActiveWeapon;
-            bool isHybridSniperMode = cfg.id == "hybrid_sniper_ar" && _owner != null && _owner.IsScoped;
-            _nextFireTime = Time.time + (isHybridSniperMode ? 0.68f : cfg.fireInterval);
+            bool isHybridSniperMode = cfg.id == "hybrid_sniper_ar" && (IsHybridLockedSniper || (_owner != null && _owner.IsScoped));
+            _nextFireTime = Time.time + (isHybridSniperMode ? 0.62f : cfg.fireInterval);
             _magAmmo[ActiveSlot]--;
             GameLoop.Instance?.RecordShotFired();
             ShotFiredByPlayer?.Invoke();
@@ -1310,6 +1329,66 @@ namespace StrikeZone
                     mpb.SetColor("_BaseColor", tint);
                     mpb.SetColor("_Color", tint);
                     r.SetPropertyBlock(mpb);
+                }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (GameLoop.Instance != null)
+                GameLoop.Instance.SkinChanged -= ApplyActiveSkin;
+        }
+
+        public void ApplyActiveSkin(string skinId)
+        {
+            if (string.IsNullOrEmpty(skinId)) skinId = "standard";
+            WeaponSkinDef sk = WeaponSkinCatalog.GetSkin(skinId);
+            _appliedSkinId = sk.id;
+            _activeSkinTex = !string.IsNullOrEmpty(sk.texturePath) ? Resources.Load<Texture2D>(sk.texturePath) : null;
+
+            for (int s = 0; s <= 1; s++)
+            {
+                GameObject root = _viewmodels[s];
+                if (root == null) continue;
+                foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    string n = r.name;
+                    if (n.Contains("Glow") || n.Contains("Dot") || n.Contains("Reticle") || n.Contains("Flash") || n.Contains("Muzzle") || n.Contains("Rail")) continue;
+                    if (!_skinOrigMats.ContainsKey(r))
+                        _skinOrigMats[r] = r.sharedMaterials;
+
+                    if (sk.id == "standard" || (_activeSkinTex == null && sk.tint == Color.white))
+                    {
+                        r.sharedMaterials = _skinOrigMats[r];
+                    }
+                    else
+                    {
+                        Material[] orig = _skinOrigMats[r];
+                        Material[] cloned = new Material[orig.Length];
+                        for (int m = 0; m < orig.Length; m++)
+                        {
+                            Material src = orig[m];
+                            Shader sh = src != null ? src.shader : (Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+                            Material mat = new Material(sh);
+                            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", sk.tint);
+                            if (mat.HasProperty("_Color")) mat.SetColor("_Color", sk.tint);
+                            if (_activeSkinTex != null)
+                            {
+                                if (mat.HasProperty("_BaseMap")) { mat.SetTexture("_BaseMap", _activeSkinTex); mat.SetTextureScale("_BaseMap", new Vector2(2f, 2f)); }
+                                if (mat.HasProperty("_MainTex")) { mat.SetTexture("_MainTex", _activeSkinTex); mat.SetTextureScale("_MainTex", new Vector2(2f, 2f)); }
+                            }
+                            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", sk.metallic);
+                            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", sk.smoothness);
+                            if (sk.emissionColor.maxColorComponent > 0.01f)
+                            {
+                                mat.EnableKeyword("_EMISSION");
+                                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", sk.emissionColor);
+                            }
+                            cloned[m] = mat;
+                        }
+                        r.sharedMaterials = cloned;
+                    }
                 }
             }
         }

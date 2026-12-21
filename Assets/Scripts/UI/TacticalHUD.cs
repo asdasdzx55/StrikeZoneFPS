@@ -121,7 +121,7 @@ namespace StrikeZone
             "القاعدة العسكرية الكبرى (220×220)",
             "قلب المعمل السري (أوميجا)",
             "المعقل التكتيكي (أبراج وسيارات وزحف)",
-            "الفيلا التكتيكية (مبنى متعدد الغرف)",
+            "قرية الغروب (شبه ببجي — 10 بيوت)",
             "المجمع الصناعي (هناجر وجسور)",
             "ساحة المصنع (Asset Store — Map 1)"
         };
@@ -133,7 +133,7 @@ namespace StrikeZone
             "مطار عسكري ضخم بأبراج مراقبة وهناجر وممرات متعددة.",
             "مختبر أوميجا السري تحت الأرض بأنابيب الاحتواء ومنصة الترياق.",
             "ساحة تكتيكية متكاملة فيها أبراج قنص عالية، سيارات للاحتماء، دروع ثقيلة، وأنفاق زحف ومنخفضات تحميك — مثالية لوضع زرع وفك القنبلة!",
-            "مبنى سكني من طابقين بعدة غرف مفتوحة، صالة ومطبخ وغرف علوية وشرفة قنص وساحة خارجية بالسيارات — فريق بالداخل وفريق بالخارج وأعداء يحتمون!",
+            "قرية كاملة تشبه مدن ببجي تضم 10 بيوت متعددة الطوابق والغرف قابلة للدخول، شوارع متقاطعة، سيارات جيب، أشجار وأسوار!",
             "مجمع صناعي ثلاثي الأبعاد ضخم بمبانٍ وهناجر وجسور علوية وطرق متشابكة وخزانات وقود وحاويات وسواتر حقيقية!",
             "ساحة مصنع جديدة من متجر يونتي (Map_v1) بمخازن وممرات وسواتر مفتوحة وإضاءة نهارية واضحة!"
         };
@@ -153,10 +153,23 @@ namespace StrikeZone
         private GameObject _lobbyPageWeapons;
         private GameObject _lobbyPageMaps;
         private GameObject _lobbyPageOnline;
+        private GameObject _lobbyPageProfile;
         private UnityEngine.UI.Button _tabPlayBtn;
         private UnityEngine.UI.Button _tabWeaponsBtn;
         private UnityEngine.UI.Button _tabMapsBtn;
         private UnityEngine.UI.Button _tabOnlineBtn;
+        private UnityEngine.UI.Button _tabProfileBtn;
+
+        // Tab 4 (Profile / Progress & Level) Controls
+        private TMP_Text _profLevelNumText;
+        private TMP_Text _profRankEnText;
+        private UnityEngine.UI.Text _profRankArText;
+        private UnityEngine.UI.Image _profXpFill;
+        private TMP_Text _profXpText;
+        private TMP_Text _profStatValsText;
+        private TMP_Text _profLadderText;
+        private GameObject _omniModeBtnObj;
+        private TMP_Text _omniModeBtnLabel;
 
         // Tab 3 (Online Rooms) Controls
         private GameModeType _onlineMode = GameModeType.TeamDeathmatch;
@@ -246,18 +259,23 @@ namespace StrikeZone
         private TMP_Text _wepActionBtnText;
         private TMP_Text _wepStatusFeedbackText;
         private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[13];
-        private readonly UnityEngine.UI.Button[] _grenadeStripBtns = new UnityEngine.UI.Button[4];
+        private readonly UnityEngine.UI.Button[] _grenadeStripBtns = new UnityEngine.UI.Button[5];
+        private readonly UnityEngine.UI.Button[] _skinStripBtns = new UnityEngine.UI.Button[6];
         private readonly TMP_Text[] _wepStatLabels = new TMP_Text[4];
         private UnityEngine.UI.Button _armoryCatWeaponsBtn;
         private UnityEngine.UI.Button _armoryCatGrenadesBtn;
+        private UnityEngine.UI.Button _armoryCatSkinsBtn;
         private GameObject _wepStripRowObj;
         private GameObject _grenadeStripRowObj;
-        private bool _armoryShowGrenades;
+        private GameObject _skinStripRowObj;
+        private int _armoryCategory; // 0 = Weapons, 1 = Grenades & Armor, 2 = Skins
         private int _grenadeCarouselIndex;
+        private int _skinCarouselIndex;
 
         private struct GrenadeStoreEntry
         {
             public bool isBeltUpgrade;
+            public bool isArmorUpgrade;
             public GrenadeType type;
             public string category;
             public string title;
@@ -267,10 +285,11 @@ namespace StrikeZone
 
         private static readonly GrenadeStoreEntry[] MenuGrenades =
         {
-            new GrenadeStoreEntry { isBeltUpgrade = false, type = GrenadeType.Frag, category = "STANDARD EXPLOSIVE • FREE", title = "M67 FRAG GRENADE", spritePath = "LobbyUI/Wep_GrenadeFrag", arabicDesc = "قنبلة شظايا قياسية مجانية — متوازنة ومثالية لضرب المجموعات" },
-            new GrenadeStoreEntry { isBeltUpgrade = false, type = GrenadeType.HeavyHE, category = "HEAVY BLAST • HIGH DAMAGE", title = "HEAVY C4-FRAG", spritePath = "LobbyUI/Wep_GrenadeHeavy", arabicDesc = "قنبلة شديدة الانفجار — مدى ضخم 11 م وموجة صدمة تدمر الزعماء" },
-            new GrenadeStoreEntry { isBeltUpgrade = false, type = GrenadeType.Incendiary, category = "AREA DENIAL • NAPALM FIRE", title = "NAPALM FIRE BOMB", spritePath = "LobbyUI/Wep_GrenadeFire", arabicDesc = "قنبلة نار حارقة — تشعل الأرض 6.5 ثانية وتحرق الزومبي والأعداء داخلها" },
-            new GrenadeStoreEntry { isBeltUpgrade = true, type = GrenadeType.Frag, category = "TACTICAL GEAR • STACKABLE (MAX +2)", title = "EXTRA GRENADE BELT (+1)", spritePath = "LobbyUI/Wep_GrenadeBelt", arabicDesc = "حزام قنابل إضافي — يزيد عدد القنابل التي تبدأ بها كل جولة (+1 حتى 5 قنابل)" }
+            new GrenadeStoreEntry { isBeltUpgrade = false, isArmorUpgrade = false, type = GrenadeType.Frag, category = "STANDARD EXPLOSIVE • FREE", title = "M67 FRAG GRENADE", spritePath = "LobbyUI/Wep_GrenadeFrag", arabicDesc = "قنبلة شظايا قياسية مجانية — متوازنة ومثالية لضرب المجموعات" },
+            new GrenadeStoreEntry { isBeltUpgrade = false, isArmorUpgrade = false, type = GrenadeType.HeavyHE, category = "HEAVY BLAST • HIGH DAMAGE", title = "HEAVY C4-FRAG", spritePath = "LobbyUI/Wep_GrenadeHeavy", arabicDesc = "قنبلة شديدة الانفجار — مدى ضخم 11 م وموجة صدمة تدمر الزعماء" },
+            new GrenadeStoreEntry { isBeltUpgrade = false, isArmorUpgrade = false, type = GrenadeType.Incendiary, category = "AREA DENIAL • NAPALM FIRE", title = "NAPALM FIRE BOMB", spritePath = "LobbyUI/Wep_GrenadeFire", arabicDesc = "قنبلة نار حارقة — تشعل الأرض 6.5 ثانية وتحرق الزومبي والأعداء داخلها" },
+            new GrenadeStoreEntry { isBeltUpgrade = true, isArmorUpgrade = false, type = GrenadeType.Frag, category = "TACTICAL GEAR • STACKABLE (MAX +2)", title = "EXTRA GRENADE BELT (+1)", spritePath = "LobbyUI/Wep_GrenadeBelt", arabicDesc = "حزام قنابل إضافي — يزيد عدد القنابل التي تبدأ بها كل جولة (+1 حتى 5 قنابل)" },
+            new GrenadeStoreEntry { isBeltUpgrade = false, isArmorUpgrade = true, type = GrenadeType.Frag, category = "PROTECTION GEAR • LV1 → LV4", title = "BALLISTIC ARMOR VEST", spritePath = "LobbyUI/Wep_ArmorVest", arabicDesc = "درع حماية تكتيكي — يرفع درع البداية حتى 100 AP وامتصاص الضرر حتى 55%!" }
         };
 
         // EP 01 Interactive Tutorial + Directional Zombie Proximity Warning
@@ -374,6 +393,7 @@ namespace StrikeZone
         private GameObject _endPanel;
         private RectTransform _endBannerRect;
         private TMP_Text _endTitleText;
+        private UnityEngine.UI.Text _endTitleArText;
         private TMP_Text _endStatsText;
         private TMP_Text _endCashConvertText;
         private TMP_Text _endLiveText;
@@ -982,8 +1002,15 @@ namespace StrikeZone
             bool won = gl != null && gl.LastMatchWon;
             bool zombie = gl != null && gl.SelectedMode == GameModeType.ZombieSurvival;
             bool story = gl != null && gl.SelectedMode == GameModeType.StoryCampaign;
-            _endTitleText.text = won ? (story ? "MISSION COMPLETE!" : (zombie ? "SURVIVED!" : "VICTORY")) : (story ? "MISSION FAILED" : "DEFEAT");
+            _endTitleText.text = won
+                ? (story ? "MISSION COMPLETE!" : (zombie ? "SURVIVED!" : "VICTORY!"))
+                : (story ? "MISSION FAILED" : "DEFEAT");
             _endTitleText.color = won ? Palette.Accent : Palette.DangerRed;
+            if (_endTitleArText != null)
+            {
+                _endTitleArText.color = won ? Palette.HealthGreen : Palette.DangerRed;
+                _endTitleArText.text = ArabicShaper.Shape(won ? "انتصار ساحق! لقد فزت بالمعركة" : "هزيمة — لا تستسلم، حاول مرة أخرى");
+            }
 
             if (gl != null)
             {
@@ -1007,9 +1034,10 @@ namespace StrikeZone
 
                 if (_endCashConvertText != null)
                 {
+                    string lvlTag = gl.LastMatchLeveledUp ? $"   ★ LEVEL UP → LVL {gl.PlayerLevel} (+$250)!" : "";
                     _endCashConvertText.text =
-                        $"MATCH POINTS: {gl.LastMatchPoints:N0} PTS  →  CASH EARNED: +${gl.LastCashConverted:N0}\n" +
-                        $"WALLET BALANCE: ${gl.WalletCash:N0}  (SPEND IN MAIN WEAPONS ARMORY!)";
+                        $"MATCH POINTS: {gl.LastMatchPoints:N0} PTS  →  CASH EARNED: +${gl.LastCashConverted:N0}  |  +{gl.LastMatchXpEarned} XP{lvlTag}\n" +
+                        $"WALLET: ${gl.WalletCash:N0}  •  LEVEL {gl.PlayerLevel} ({gl.CurrentLevelXp}/{gl.NextLevelXp} XP)";
                 }
             }
             if (_endPlayAgainLabel != null)
@@ -1266,6 +1294,16 @@ namespace StrikeZone
                 string gLbl = FragGrenade.GetSpec(gt).shortLabel;
                 _hudGrenadeText.text = $"[G] {gLbl} x{ars.GrenadeCount}";
             }
+            if (_omniModeBtnObj != null)
+            {
+                bool isOmni = w.id == "hybrid_sniper_ar";
+                if (_omniModeBtnObj.activeSelf != isOmni) _omniModeBtnObj.SetActive(isOmni);
+                if (isOmni && _omniModeBtnLabel != null)
+                {
+                    _omniModeBtnLabel.text = ars.IsHybridLockedSniper ? "[V] SNIPER LOCKED" : "[V] AR + SCOPE SNIPER";
+                    _omniModeBtnLabel.color = ars.IsHybridLockedSniper ? Palette.Accent : Palette.HealthGreen;
+                }
+            }
         }
 
         private void OnOutOfAmmoAttempted()
@@ -1453,15 +1491,17 @@ namespace StrikeZone
             subLogo.characterSpacing = 2.0f;
             SetRect(subLogo.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(170f, -22f), new Vector2(300f, 20f));
 
-            // 4 Navigation Tabs cleanly fitted between Title and Wallet Pill
-            _tabPlayBtn = CreateButton(hdr.rectTransform, "TabPlayBtn", "CAMPAIGN / PLAY", new Vector2(-388f, 0f), new Vector2(166f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(0); });
-            _tabWeaponsBtn = CreateButton(hdr.rectTransform, "TabWeaponsBtn", "WEAPONS", new Vector2(-212f, 0f), new Vector2(166f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(1); });
-            _tabMapsBtn = CreateButton(hdr.rectTransform, "TabMapsBtn", "MAPS & STORY", new Vector2(-36f, 0f), new Vector2(166f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(2); });
-            _tabOnlineBtn = CreateButton(hdr.rectTransform, "TabOnlineBtn", "ONLINE ROOMS", new Vector2(140f, 0f), new Vector2(166f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(3); });
+            // 5 Navigation Tabs cleanly fitted between Title and Wallet Pill
+            _tabPlayBtn = CreateButton(hdr.rectTransform, "TabPlayBtn", "PLAY", new Vector2(-416f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(0); });
+            _tabWeaponsBtn = CreateButton(hdr.rectTransform, "TabWeaponsBtn", "ARMORY", new Vector2(-270f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(1); });
+            _tabMapsBtn = CreateButton(hdr.rectTransform, "TabMapsBtn", "MAPS/STORY", new Vector2(-124f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(2); });
+            _tabOnlineBtn = CreateButton(hdr.rectTransform, "TabOnlineBtn", "ONLINE", new Vector2(22f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(3); });
+            _tabProfileBtn = CreateButton(hdr.rectTransform, "TabProfileBtn", "LEVEL/STATS", new Vector2(168f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(4); });
             SetTabFontSize(_tabPlayBtn, 14);
             SetTabFontSize(_tabWeaponsBtn, 14);
-            SetTabFontSize(_tabMapsBtn, 14);
+            SetTabFontSize(_tabMapsBtn, 13);
             SetTabFontSize(_tabOnlineBtn, 14);
+            SetTabFontSize(_tabProfileBtn, 13);
 
             // Wallet Pill + Free Ad Cash + VIP Button on Right Header
             var walletBg = CreatePanel(hdr.rectTransform, "WalletPill", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-375f, 0f), new Vector2(210f, 48f), new Color(0.11f, 0.22f, 0.17f, 0.96f));
@@ -1492,6 +1532,7 @@ namespace StrikeZone
             BuildLobbyWeaponsCarouselPage(shell.rectTransform);
             BuildLobbyMapsCarouselPage(shell.rectTransform);
             BuildLobbyOnlinePage(shell.rectTransform);
+            BuildLobbyProfilePage(shell.rectTransform);
 
             // BOTTOM BAR: MAIN DEPLOY BUTTON & ARABIC CREDIT
             var botBar = CreatePanel(shell.rectTransform, "BottomBar", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 52f), new Vector2(1620f, 82f), new Color(0.07f, 0.10f, 0.14f, 0.95f));
@@ -1749,28 +1790,37 @@ namespace StrikeZone
             var card = CreatePanel(rt, "WeaponShowcaseCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 38f), new Vector2(1380f, 488f), new Color(0.08f, 0.11f, 0.16f, 0.96f));
             CreatePanel(card.rectTransform, "WepTopBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
 
-            // Top Armory Sub-Tab Toggle: WEAPONS (13) vs GRENADES & GEAR (4)
-            _armoryCatWeaponsBtn = CreateButton(rt, "ArmoryCatWeapons", "WEAPONS (13)", new Vector2(-175f, 314f), new Vector2(330f, 42f), () =>
+            // Top Armory 3-Sub-Tab Toggle: WEAPONS (13) / GRENADES & ARMOR (5) / SKINS (6)
+            _armoryCatWeaponsBtn = CreateButton(rt, "ArmoryCatWeapons", "WEAPONS (13)", new Vector2(-340f, 314f), new Vector2(310f, 42f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
-                _armoryShowGrenades = false;
+                _armoryCategory = 0;
                 RefreshWeaponCarouselVisuals();
             });
-            _armoryCatGrenadesBtn = CreateButton(rt, "ArmoryCatGrenades", "GRENADES & GEAR (4)", new Vector2(175f, 314f), new Vector2(330f, 42f), () =>
+            _armoryCatGrenadesBtn = CreateButton(rt, "ArmoryCatGrenades", "GRENADES & ARMOR (5)", new Vector2(0f, 314f), new Vector2(330f, 42f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
-                _armoryShowGrenades = true;
+                _armoryCategory = 1;
                 RefreshWeaponCarouselVisuals();
             });
-            SetTabFontSize(_armoryCatWeaponsBtn, 16);
-            SetTabFontSize(_armoryCatGrenadesBtn, 16);
+            _armoryCatSkinsBtn = CreateButton(rt, "ArmoryCatSkins", "WEAPON SKINS (6)", new Vector2(340f, 314f), new Vector2(310f, 42f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                _armoryCategory = 2;
+                RefreshWeaponCarouselVisuals();
+            });
+            SetTabFontSize(_armoryCatWeaponsBtn, 15);
+            SetTabFontSize(_armoryCatGrenadesBtn, 15);
+            SetTabFontSize(_armoryCatSkinsBtn, 15);
 
             // Left / Right Carousel Arrows
             var prevBtn = CreateButton(rt, "WepPrevBtn", "<", new Vector2(-745f, 38f), new Vector2(80f, 150f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
-                if (_armoryShowGrenades)
+                if (_armoryCategory == 1)
                     _grenadeCarouselIndex = (_grenadeCarouselIndex - 1 + MenuGrenades.Length) % MenuGrenades.Length;
+                else if (_armoryCategory == 2)
+                    _skinCarouselIndex = (_skinCarouselIndex - 1 + WeaponSkinCatalog.Skins.Length) % WeaponSkinCatalog.Skins.Length;
                 else
                     _weaponCarouselIndex = (_weaponCarouselIndex - 1 + MenuWeapons.Length) % MenuWeapons.Length;
                 RefreshWeaponCarouselVisuals();
@@ -1781,8 +1831,10 @@ namespace StrikeZone
             var nextBtn = CreateButton(rt, "WepNextBtn", ">", new Vector2(745f, 38f), new Vector2(80f, 150f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
-                if (_armoryShowGrenades)
+                if (_armoryCategory == 1)
                     _grenadeCarouselIndex = (_grenadeCarouselIndex + 1) % MenuGrenades.Length;
+                else if (_armoryCategory == 2)
+                    _skinCarouselIndex = (_skinCarouselIndex + 1) % WeaponSkinCatalog.Skins.Length;
                 else
                     _weaponCarouselIndex = (_weaponCarouselIndex + 1) % MenuWeapons.Length;
                 RefreshWeaponCarouselVisuals();
@@ -1860,16 +1912,16 @@ namespace StrikeZone
                 _wepStripBtns[i] = b;
             }
 
-            // Bottom Strip: Grenades & Gear (4)
+            // Bottom Strip: Grenades & Armor (5)
             _grenadeStripRowObj = new GameObject("GrenadeStripRow");
             RectTransform gsRt = _grenadeStripRowObj.AddComponent<RectTransform>();
             gsRt.SetParent(rt, false);
             gsRt.anchoredPosition = new Vector2(0f, -274f);
-            gsRt.sizeDelta = new Vector2(1380f, 92f);
+            gsRt.sizeDelta = new Vector2(1420f, 92f);
             for (int g = 0; g < MenuGrenades.Length; g++)
             {
                 int idx = g;
-                var b = CreateButton(gsRt, $"GrenStrip_{g}", MenuGrenades[g].title, new Vector2(-465f + g * 310f, 0f), new Vector2(288f, 86f), () =>
+                var b = CreateButton(gsRt, $"GrenStrip_{g}", MenuGrenades[g].title, new Vector2(-540f + g * 270f, 0f), new Vector2(256f, 86f), () =>
                 {
                     AudioManager.Instance?.PlayUiClick();
                     _grenadeCarouselIndex = idx;
@@ -1878,15 +1930,44 @@ namespace StrikeZone
                 var lbl = b.GetComponentInChildren<TMP_Text>();
                 if (lbl != null)
                 {
-                    lbl.fontSize = 13;
-                    SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 18f), new Vector2(-12f, 34f));
+                    lbl.fontSize = 12;
+                    SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 18f), new Vector2(-10f, 34f));
                 }
-                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuGrenades[g].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(110f, 44f), Color.white);
+                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuGrenades[g].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(106f, 44f), Color.white);
                 thumb.preserveAspect = true;
                 thumb.raycastTarget = false;
                 _grenadeStripBtns[g] = b;
             }
             _grenadeStripRowObj.SetActive(false);
+
+            // Bottom Strip: Weapon Skins (6)
+            _skinStripRowObj = new GameObject("SkinStripRow");
+            RectTransform skRt = _skinStripRowObj.AddComponent<RectTransform>();
+            skRt.SetParent(rt, false);
+            skRt.anchoredPosition = new Vector2(0f, -274f);
+            skRt.sizeDelta = new Vector2(1420f, 92f);
+            for (int s = 0; s < WeaponSkinCatalog.Skins.Length; s++)
+            {
+                int idx = s;
+                WeaponSkinDef sk = WeaponSkinCatalog.Skins[s];
+                var b = CreateButton(skRt, $"SkinStrip_{s}", sk.displayName, new Vector2(-575f + s * 230f, 0f), new Vector2(216f, 86f), () =>
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    _skinCarouselIndex = idx;
+                    RefreshWeaponCarouselVisuals();
+                });
+                var lbl = b.GetComponentInChildren<TMP_Text>();
+                if (lbl != null)
+                {
+                    lbl.fontSize = 11;
+                    SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 18f), new Vector2(-8f, 34f));
+                }
+                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(sk.previewPath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(140f, 44f), Color.white);
+                thumb.preserveAspect = true;
+                thumb.raycastTarget = false;
+                _skinStripBtns[s] = b;
+            }
+            _skinStripRowObj.SetActive(false);
         }
 
         private void BuildLobbyMapsCarouselPage(RectTransform shellRt)
@@ -1987,7 +2068,7 @@ namespace StrikeZone
             SetTabFontSize(_onlineModeBombBtn, 14);
             SetTabFontSize(_onlineModeZomBtn, 14);
 
-            string[] mapShort = { "HANGAR", "DESERT", "MEGA", "LAB", "FORT", "VILLA", "INDUST", "FACTORY" };
+            string[] mapShort = { "HANGAR", "DESERT", "MEGA", "LAB", "FORT", "VILLAGE", "INDUST", "FACTORY" };
             for (int i = 0; i < 8; i++)
             {
                 int idx = i;
@@ -2495,19 +2576,22 @@ namespace StrikeZone
                 StopQrScanner();
                 if (_qrShowModal != null) _qrShowModal.SetActive(false);
             }
-            _activeLobbyTab = Mathf.Clamp(tab, 0, 3);
+            _activeLobbyTab = Mathf.Clamp(tab, 0, 4);
             if (_lobbyPagePlay != null) _lobbyPagePlay.SetActive(_activeLobbyTab == 0);
             if (_lobbyPageWeapons != null) _lobbyPageWeapons.SetActive(_activeLobbyTab == 1);
             if (_lobbyPageMaps != null) _lobbyPageMaps.SetActive(_activeLobbyTab == 2);
             if (_lobbyPageOnline != null) _lobbyPageOnline.SetActive(_activeLobbyTab == 3);
+            if (_lobbyPageProfile != null) _lobbyPageProfile.SetActive(_activeLobbyTab == 4);
 
             SetButtonAccentColor(_tabPlayBtn, _activeLobbyTab == 0 ? Palette.Accent : Palette.PanelMid, _activeLobbyTab == 0 ? Palette.Shadow : Palette.TextLight);
             SetButtonAccentColor(_tabWeaponsBtn, _activeLobbyTab == 1 ? Palette.Accent : Palette.PanelMid, _activeLobbyTab == 1 ? Palette.Shadow : Palette.TextLight);
             SetButtonAccentColor(_tabMapsBtn, _activeLobbyTab == 2 ? Palette.Accent : Palette.PanelMid, _activeLobbyTab == 2 ? Palette.Shadow : Palette.TextLight);
             SetButtonAccentColor(_tabOnlineBtn, _activeLobbyTab == 3 ? Palette.HealthGreen : Palette.PanelMid, _activeLobbyTab == 3 ? Palette.Shadow : Palette.TextLight);
+            SetButtonAccentColor(_tabProfileBtn, _activeLobbyTab == 4 ? Palette.ArmorBlue : Palette.PanelMid, _activeLobbyTab == 4 ? Palette.Shadow : Palette.TextLight);
 
             RefreshTitleLobbyVisuals();
             RefreshOnlineRoomVisuals();
+            RefreshProfilePageVisuals();
         }
 
         private void FlashPlayLockHint(string arMsg)
@@ -2520,10 +2604,50 @@ namespace StrikeZone
         private void OnWeaponCarouselActionClicked()
         {
             if (GameLoop.Instance == null) return;
-            if (_armoryShowGrenades)
+            if (_armoryCategory == 2)
+            {
+                WeaponSkinDef sk = WeaponSkinCatalog.Skins[Mathf.Clamp(_skinCarouselIndex, 0, WeaponSkinCatalog.Skins.Length - 1)];
+                bool ok = GameLoop.Instance.BuyOrEquipSkin(sk.id);
+                if (ok) AudioManager.Instance?.PlayBuyConfirm();
+                else AudioManager.Instance?.PlayDryFire();
+                if (_wepStatusFeedbackText != null)
+                {
+                    _wepStatusFeedbackText.text = ok
+                        ? $"SKIN EQUIPPED: {sk.displayName} — APPLIED TO YOUR WEAPON!"
+                        : $"NEED ${sk.cost - GameLoop.Instance.WalletCash:N0} MORE FOR {sk.displayName}!";
+                    _wepStatusFeedbackText.color = ok ? Palette.HealthGreen : Palette.DangerRed;
+                }
+                RefreshTitleLobbyVisuals();
+                return;
+            }
+            if (_armoryCategory == 1)
             {
                 GrenadeStoreEntry ge = MenuGrenades[Mathf.Clamp(_grenadeCarouselIndex, 0, MenuGrenades.Length - 1)];
-                if (ge.isBeltUpgrade)
+                if (ge.isArmorUpgrade)
+                {
+                    if (GameLoop.Instance.BuyArmorUpgrade())
+                    {
+                        AudioManager.Instance?.PlayBuyConfirm();
+                        if (_wepStatusFeedbackText != null)
+                        {
+                            _wepStatusFeedbackText.text = $"ARMOR UPGRADED! {GameLoop.ArmorTierLabels[GameLoop.Instance.ArmorTier]} ({GameLoop.Instance.StartingArmor} AP • {Mathf.RoundToInt(GameLoop.Instance.ArmorAbsorbRatio * 100)}% ABSORB)";
+                            _wepStatusFeedbackText.color = Palette.HealthGreen;
+                        }
+                    }
+                    else
+                    {
+                        AudioManager.Instance?.PlayDryFire();
+                        int next = GameLoop.Instance.ArmorTier + 1;
+                        if (_wepStatusFeedbackText != null)
+                        {
+                            _wepStatusFeedbackText.text = next >= GameLoop.ArmorTierValues.Length
+                                ? "ARMOR VEST ALREADY MAXED (LV4 — 100 AP)!"
+                                : $"NEED ${GameLoop.ArmorTierCosts[next] - GameLoop.Instance.WalletCash:N0} MORE!";
+                            _wepStatusFeedbackText.color = Palette.DangerRed;
+                        }
+                    }
+                }
+                else if (ge.isBeltUpgrade)
                 {
                     if (GameLoop.Instance.BuyGrenadeBeltUpgrade())
                     {
@@ -2758,16 +2882,24 @@ namespace StrikeZone
         private void RefreshWeaponCarouselVisuals()
         {
             if (_wepCarImg == null || GameLoop.Instance == null) return;
-            if (_wepStripRowObj != null) _wepStripRowObj.SetActive(!_armoryShowGrenades);
-            if (_grenadeStripRowObj != null) _grenadeStripRowObj.SetActive(_armoryShowGrenades);
+            if (_wepStripRowObj != null) _wepStripRowObj.SetActive(_armoryCategory == 0);
+            if (_grenadeStripRowObj != null) _grenadeStripRowObj.SetActive(_armoryCategory == 1);
+            if (_skinStripRowObj != null) _skinStripRowObj.SetActive(_armoryCategory == 2);
             if (_armoryCatWeaponsBtn != null)
-                SetButtonAccentColor(_armoryCatWeaponsBtn, !_armoryShowGrenades ? Palette.Accent : Palette.PanelMid, !_armoryShowGrenades ? Palette.Shadow : Palette.TextLight);
+                SetButtonAccentColor(_armoryCatWeaponsBtn, _armoryCategory == 0 ? Palette.Accent : Palette.PanelMid, _armoryCategory == 0 ? Palette.Shadow : Palette.TextLight);
             if (_armoryCatGrenadesBtn != null)
-                SetButtonAccentColor(_armoryCatGrenadesBtn, _armoryShowGrenades ? Palette.HealthGreen : Palette.PanelMid, _armoryShowGrenades ? Palette.Shadow : Palette.TextLight);
+                SetButtonAccentColor(_armoryCatGrenadesBtn, _armoryCategory == 1 ? Palette.HealthGreen : Palette.PanelMid, _armoryCategory == 1 ? Palette.Shadow : Palette.TextLight);
+            if (_armoryCatSkinsBtn != null)
+                SetButtonAccentColor(_armoryCatSkinsBtn, _armoryCategory == 2 ? Palette.ArmorBlue : Palette.PanelMid, _armoryCategory == 2 ? Palette.Shadow : Palette.TextLight);
 
-            if (_armoryShowGrenades)
+            if (_armoryCategory == 1)
             {
                 RefreshGrenadeStoreVisuals();
+                return;
+            }
+            if (_armoryCategory == 2)
+            {
+                RefreshSkinStoreVisuals();
                 return;
             }
 
@@ -2873,7 +3005,31 @@ namespace StrikeZone
             for (int i = 0; i < 4; i++)
                 if (_wepStatLabels[i] != null) _wepStatLabels[i].text = gLabels[i];
 
-            if (ge.isBeltUpgrade)
+            if (ge.isArmorUpgrade)
+            {
+                int tier = GameLoop.Instance.ArmorTier;
+                bool maxed = tier >= GameLoop.ArmorTierValues.Length - 1;
+                int nextCost = maxed ? 0 : GameLoop.ArmorTierCosts[tier + 1];
+                bool canAfford = !maxed && wallet >= nextCost;
+                _wepCarPriceBadgeBg.color = maxed ? Palette.HealthGreen : (canAfford ? Palette.Accent : Palette.DangerRed);
+                _wepCarPriceBadgeText.color = (maxed || canAfford) ? Palette.Shadow : Palette.TextLight;
+                _wepCarPriceBadgeText.text = maxed ? "MAXED • LV4 (100 AP)" : $"LV{tier + 1} → LV{tier + 2}  •  ${nextCost:N0}";
+
+                float ap = GameLoop.Instance.StartingArmor;
+                float abs = GameLoop.Instance.ArmorAbsorbRatio;
+                float[] fills = { ap / 100f, abs / 0.55f, (tier + 1) / 4f, 1f };
+                string[] vals = { $"{ap:F0} AP", $"{Mathf.RoundToInt(abs * 100)}%", $"LV {tier + 1}/4", "ALL MODES" };
+                string[] aLabels = { "START ARMOR", "DMG ABSORB", "ARMOR TIER", "COVERAGE" };
+                for (int i = 0; i < 4; i++)
+                {
+                    if (_wepStatLabels[i] != null) _wepStatLabels[i].text = aLabels[i];
+                    _wepStatBars[i].fillAmount = fills[i];
+                    _wepStatValTexts[i].text = vals[i];
+                }
+                SetButtonAccentColor(_wepActionBtn, maxed ? Palette.HealthGreen : (canAfford ? Palette.Accent : new Color(0.28f, 0.14f, 0.16f, 0.96f)), (maxed || canAfford) ? Palette.Shadow : Palette.TextLight);
+                _wepActionBtnText.text = maxed ? "BALLISTIC ARMOR MAXED (LV4)" : (canAfford ? $"UPGRADE TO LV{tier + 2}  (${nextCost:N0})" : $"NEED ${nextCost - wallet:N0} MORE");
+            }
+            else if (ge.isBeltUpgrade)
             {
                 bool maxed = bonus >= 2;
                 bool canAfford = wallet >= GameLoop.GrenadeBeltUpgradeCost;
@@ -2927,7 +3083,12 @@ namespace StrikeZone
                 var gl = _grenadeStripBtns[g].GetComponentInChildren<TMP_Text>();
                 if (gl != null)
                 {
-                    if (item.isBeltUpgrade)
+                    if (item.isArmorUpgrade)
+                    {
+                        int t = GameLoop.Instance.ArmorTier;
+                        gl.text = t >= GameLoop.ArmorTierValues.Length - 1 ? "ARMOR LV4 [MAX]" : $"ARMOR LV{t + 2} ${GameLoop.ArmorTierCosts[t + 1]:N0}";
+                    }
+                    else if (item.isBeltUpgrade)
                         gl.text = bonus >= 2 ? "BELT +2 [MAX]" : $"BELT +{bonus + 1}  ${GameLoop.GrenadeBeltUpgradeCost:N0}";
                     else
                     {
@@ -2935,6 +3096,146 @@ namespace StrikeZone
                         gl.text = activeEq ? $"{sp.shortLabel} [ON]" : (own ? $"{sp.shortLabel} [OWNED]" : $"{sp.shortLabel}  ${sp.cost:N0}");
                     }
                 }
+            }
+        }
+
+        private void RefreshSkinStoreVisuals()
+        {
+            _skinCarouselIndex = Mathf.Clamp(_skinCarouselIndex, 0, WeaponSkinCatalog.Skins.Length - 1);
+            WeaponSkinDef sk = WeaponSkinCatalog.Skins[_skinCarouselIndex];
+            int wallet = GameLoop.Instance.WalletCash;
+            bool unlocked = GameLoop.Instance.IsSkinUnlocked(sk.id);
+            bool eq = GameLoop.Instance.ActiveSkinId == sk.id;
+            bool canAfford = wallet >= sk.cost;
+
+            _wepCarImg.sprite = LoadLobbySprite(sk.previewPath);
+            _wepCarCatText.text = unlocked ? "WEAPON CAMO SKIN • UNLOCKED" : "WEAPON CAMO SKIN • PREMIUM";
+            _wepCarTitleText.text = sk.displayName;
+            _wepCarDescArText.text = ArabicShaper.ShapeParagraph(sk.arabicDesc, 52);
+
+            string[] sLabels = { "METALLIC", "GLOSS SHINE", "GLOW FX", "RARITY" };
+            float[] fills = { sk.metallic, sk.smoothness, Mathf.Clamp01(sk.emissionColor.maxColorComponent * 2.5f), Mathf.Clamp01((sk.cost + 400f) / 2900f) };
+            string[] vals = { $"{Mathf.RoundToInt(sk.metallic * 100)}%", $"{Mathf.RoundToInt(sk.smoothness * 100)}%", sk.emissionColor.maxColorComponent > 0.05f ? "GLOWING" : "CLEAN", sk.cost >= 1800 ? "LEGEND" : (sk.cost >= 900 ? "RARE" : "COMMON") };
+            for (int i = 0; i < 4; i++)
+            {
+                if (_wepStatLabels[i] != null) _wepStatLabels[i].text = sLabels[i];
+                _wepStatBars[i].fillAmount = fills[i];
+                _wepStatValTexts[i].text = vals[i];
+            }
+
+            _wepCarPriceBadgeBg.color = eq ? Palette.HealthGreen : (unlocked ? Palette.ArmorBlue : (canAfford ? Palette.Accent : Palette.DangerRed));
+            _wepCarPriceBadgeText.color = (eq || unlocked || canAfford) ? Palette.Shadow : Palette.TextLight;
+            _wepCarPriceBadgeText.text = eq ? "EQUIPPED ON GUN" : (unlocked ? "OWNED — EQUIP" : $"LOCKED  •  ${sk.cost:N0}");
+
+            SetButtonAccentColor(_wepActionBtn, eq ? Palette.HealthGreen : (unlocked ? Palette.ArmorBlue : (canAfford ? Palette.Accent : new Color(0.28f, 0.14f, 0.16f, 0.96f))), (eq || unlocked || canAfford) ? Palette.Shadow : Palette.TextLight);
+            _wepActionBtnText.text = eq ? "CURRENTLY APPLIED" : (unlocked ? $"APPLY {sk.displayName}" : (canAfford ? $"BUY & APPLY  (${sk.cost:N0})" : $"NEED ${sk.cost - wallet:N0} MORE"));
+
+            for (int s = 0; s < _skinStripBtns.Length; s++)
+            {
+                if (_skinStripBtns[s] == null) continue;
+                WeaponSkinDef item = WeaponSkinCatalog.Skins[s];
+                bool focused = s == _skinCarouselIndex;
+                bool activeEq = GameLoop.Instance.ActiveSkinId == item.id;
+                bool own = GameLoop.Instance.IsSkinUnlocked(item.id);
+                Color bg = focused ? Palette.Accent : (activeEq ? Palette.HealthGreen : (own ? Palette.CharacterPrimary : new Color(0.11f, 0.13f, 0.17f, 0.92f)));
+                Color tc = (focused || activeEq) ? Palette.Shadow : Palette.TextLight;
+                SetButtonAccentColor(_skinStripBtns[s], bg, tc);
+                var sl = _skinStripBtns[s].GetComponentInChildren<TMP_Text>();
+                if (sl != null)
+                    sl.text = activeEq ? $"{item.displayName.Split(' ')[0]} [ON]" : (own ? $"{item.displayName.Split(' ')[0]} [OWN]" : $"{item.displayName.Split(' ')[0]} ${item.cost:N0}");
+            }
+        }
+
+        private void BuildLobbyProfilePage(RectTransform shellRt)
+        {
+            _lobbyPageProfile = new GameObject("LobbyPageProfile");
+            RectTransform rt = _lobbyPageProfile.AddComponent<RectTransform>();
+            rt.SetParent(shellRt, false);
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, -6f);
+            rt.sizeDelta = new Vector2(1600f, 700f);
+
+            // LEFT CARD: Level Badge + Rank + XP Bar
+            var left = CreatePanel(rt, "ProfileLevelCard", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(360f, 0f), new Vector2(680f, 650f), new Color(0.08f, 0.11f, 0.16f, 0.96f));
+            CreatePanel(left.rectTransform, "ProfTopL", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.ArmorBlue).raycastTarget = false;
+
+            var emblem = CreatePanel(left.rectTransform, "LevelEmblem", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -135f), new Vector2(210f, 170f), new Color(0.10f, 0.20f, 0.34f, 0.98f));
+            CreatePanel(emblem.rectTransform, "EmbRim", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -3f), new Vector2(0f, 6f), Palette.Accent).raycastTarget = false;
+            TMP_Text lHdr = CreateText(emblem.rectTransform, "LvlHdr", "LEVEL", 18, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(lHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(180f, 26f));
+            _profLevelNumText = CreateText(emblem.rectTransform, "LvlNum", "1", 78, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_profLevelNumText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -18f), new Vector2(190f, 92f));
+
+            _profRankEnText = CreateText(left.rectTransform, "RankEn", "RECRUIT", 34, Palette.HealthGreen, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_profRankEnText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 62f), new Vector2(600f, 44f));
+
+            _profRankArText = CreateArabicText(left.rectTransform, "RankAr", 28, Palette.TextLight, TextAnchor.MiddleCenter);
+            SetRect(_profRankArText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 14f), new Vector2(600f, 40f));
+
+            var xpBg = CreatePanel(left.rectTransform, "XpTrack", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -64f), new Vector2(560f, 34f), Palette.PanelMid);
+            _profXpFill = CreateFilledBar(xpBg.rectTransform, "XpFill", Palette.HealthGreen);
+            _profXpText = CreateText(xpBg.rectTransform, "XpTxt", "0 / 250 XP", 17, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_profXpText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            var rHint = CreateArabicText(left.rectTransform, "XpHintAr", 18, Palette.Accent, TextAnchor.MiddleCenter);
+            SetRect(rHint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -118f), new Vector2(600f, 34f));
+            rHint.text = ArabicShaper.Shape("كل ترقية ليفل تمنحك +$250 مكافأة تلقائية للمحفظة!");
+
+            _profLadderText = CreateText(left.rectTransform, "RankLadder", "", 15, Palette.TextMuted, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_profLadderText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 108f), new Vector2(600f, 150f));
+
+            // RIGHT CARD: Career Stats Dashboard
+            var right = CreatePanel(rt, "ProfileStatsCard", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-430f, 0f), new Vector2(840f, 650f), new Color(0.08f, 0.11f, 0.16f, 0.96f));
+            CreatePanel(right.rectTransform, "ProfTopR", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.HealthGreen).raycastTarget = false;
+
+            TMP_Text stHdr = CreateText(right.rectTransform, "StatsHdr", "CAREER PROGRESS & STATS", 26, Palette.Accent, TextAlignmentOptions.Left, FontStyles.Bold);
+            SetRect(stHdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -44f), new Vector2(740f, 38f));
+
+            var stAr = CreateArabicText(right.rectTransform, "StatsHdrAr", 22, Palette.HealthGreen, TextAnchor.MiddleRight);
+            SetRect(stAr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -88f), new Vector2(740f, 34f));
+            stAr.text = ArabicShaper.Shape("ملخص تقدمك وإنجازاتك في القصة والأونلاين والأسلحة");
+
+            var gridBg = CreatePanel(right.rectTransform, "StatsBodyBg", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -38f), new Vector2(760f, 470f), new Color(0.04f, 0.06f, 0.09f, 0.95f));
+            _profStatValsText = CreateText(gridBg.rectTransform, "ProfileStatsText", "", 22, Palette.TextLight, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            SetRect(_profStatValsText.rectTransform, Vector2.zero, Vector2.one, new Vector2(28f, -22f), new Vector2(-56f, -44f));
+
+            _lobbyPageProfile.SetActive(false);
+        }
+
+        private void RefreshProfilePageVisuals()
+        {
+            if (_lobbyPageProfile == null || GameLoop.Instance == null) return;
+            GameLoop gl = GameLoop.Instance;
+            int lvl = gl.PlayerLevel;
+            var (en, ar) = GameLoop.GetRankForLevel(lvl);
+            if (_profLevelNumText != null) _profLevelNumText.text = lvl.ToString();
+            if (_profRankEnText != null) _profRankEnText.text = en;
+            if (_profRankArText != null) _profRankArText.text = ArabicShaper.Shape(ar);
+            if (_profXpFill != null) _profXpFill.fillAmount = gl.NextLevelXp > 0 ? Mathf.Clamp01((float)gl.CurrentLevelXp / gl.NextLevelXp) : 1f;
+            if (_profXpText != null) _profXpText.text = $"{gl.CurrentLevelXp:N0} / {gl.NextLevelXp:N0} XP  (TOTAL: {gl.TotalXp:N0})";
+            if (_profLadderText != null)
+            {
+                _profLadderText.text =
+                    "RANK PROGRESSION LADDER\n" +
+                    "LV 1 RECRUIT  •  LV 2 PRIVATE  •  LV 4 SERGEANT  •  LV 6 LIEUTENANT\n" +
+                    "LV 9 CAPTAIN  •  LV 12 MAJOR  •  LV 16 COLONEL  •  LV 20 GENERAL  •  LV 25 LEGEND\n\n" +
+                    "XP REWARDS:  KILL +25  |  HEADSHOT +15  |  BOSS +70  |  WIN +200  |  STORY EP +180";
+            }
+            if (_profStatValsText != null)
+            {
+                int storyDone = Mathf.Clamp(gl.UnlockedStoryEpisode, 0, StoryMissionManager.Episodes.Length);
+                _profStatValsText.text =
+                    $"MATCHES PLAYED:      {gl.CareerMatches:N0}\n" +
+                    $"VICTORIES:           {gl.CareerWins:N0}   ({gl.CareerWinRate:F0}% WIN RATE)\n\n" +
+                    $"TOTAL KILLS:         {gl.CareerKills:N0}\n" +
+                    $"TOTAL HEADSHOTS:     {gl.CareerHeadshots:N0}\n" +
+                    $"BEST ZOMBIE WAVE:    WAVE {Mathf.Max(1, gl.CareerBestZombieWave)}\n\n" +
+                    $"STORY CAMPAIGN:      {storyDone} / {StoryMissionManager.Episodes.Length} EPISODES UNLOCKED\n" +
+                    $"WEAPONS OWNED:       {gl.OwnedWeaponCount} / {MenuWeapons.Length}\n" +
+                    $"SKINS OWNED:         {gl.UnlockedSkinCount} / {WeaponSkinCatalog.Skins.Length}  ({WeaponSkinCatalog.GetSkin(gl.ActiveSkinId).displayName})\n" +
+                    $"ARMOR VEST:          {GameLoop.ArmorTierLabels[gl.ArmorTier]}  ({gl.StartingArmor} AP • {Mathf.RoundToInt(gl.ArmorAbsorbRatio * 100)}% ABSORB)\n" +
+                    $"GRENADE CARRY:       {3 + gl.BonusGrenades} PER MATCH  ({FragGrenade.GetSpec(gl.SelectedGrenadeType).shortLabel})";
             }
         }
 
@@ -3110,7 +3411,7 @@ namespace StrikeZone
                 "MegaOutpost" => "LobbyUI/Map_2",
                 "SecretLabCore" => "LobbyUI/Map_3",
                 "TacticalStronghold" => "LobbyUI/Map_4",
-                "TacticalHouse" => "LobbyUI/Map_5",
+                "PubgVillage" => "LobbyUI/Map_5",
                 "IndustrialDistrict" => "LobbyUI/Map_6",
                 "FactoryYard" => "LobbyUI/Map_7",
                 _ => "LobbyUI/Map_Story"
@@ -3270,6 +3571,13 @@ namespace StrikeZone
             _desktopRallyBtnObj = dRallyImg.gameObject;
             _hudGrenadeText = CreateText(rt, "HudGrenadeLbl", "[G] FRAG x2", 15, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
             SetRect(_hudGrenadeText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 212f), new Vector2(120f, 24f));
+
+            // Clickable/Touchable OMNI-X Dual Mode Pill (only visible when OMNI-X HYBRID is equipped!)
+            var omniBtn = CreateInstantAnchoredButton(rt, "OmniModeToggleBtn", "[V] AR + SCOPE SNIPER", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-190f, 252f), new Vector2(268f, 34f), () => GameLoop.Instance?.Player?.Arsenal?.ToggleHybridMode());
+            _omniModeBtnObj = omniBtn.gameObject;
+            _omniModeBtnLabel = omniBtn.GetComponentInChildren<TMP_Text>();
+            if (_omniModeBtnLabel != null) { _omniModeBtnLabel.fontSize = 13; _omniModeBtnLabel.color = Palette.HealthGreen; }
+            _omniModeBtnObj.SetActive(false);
 
             // Top-Right Kill Feed
             var kfBg = CreatePanel(rt, "KillFeedPanel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -24f), new Vector2(420f, 128f), Palette.PanelDark);
@@ -3661,11 +3969,13 @@ namespace StrikeZone
             _endBannerRect = card.rectTransform;
             CreatePanel(card.rectTransform, "EndTopAccent", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
 
-            _endTitleText = CreateText(card.rectTransform, "EndTitle", "VICTORY", 52, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_endTitleText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -56f), new Vector2(740f, 66f));
+            _endTitleText = CreateText(card.rectTransform, "EndTitle", "VICTORY!", 50, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+            SetRect(_endTitleText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(740f, 60f));
+            _endTitleArText = CreateArabicText(card.rectTransform, "EndTitleAr", 26, Palette.HealthGreen, TextAnchor.MiddleCenter);
+            SetRect(_endTitleArText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(740f, 40f));
 
             _endStatsText = CreateText(card.rectTransform, "EndStats", "", 21, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold);
-            SetRect(_endStatsText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 78f), new Vector2(740f, 118f));
+            SetRect(_endStatsText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 62f), new Vector2(740f, 106f));
 
             // Points -> Cash Conversion Box
             var convBox = CreatePanel(card.rectTransform, "CashConvertBox", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -34f), new Vector2(720f, 84f), new Color(0.10f, 0.21f, 0.16f, 0.96f));

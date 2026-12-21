@@ -328,7 +328,14 @@ namespace StrikeZone
         }
         public void PlayGrenadeThrow() => Play2D(_grenadeThrowClip, 0.8f, Random.Range(0.95f, 1.06f));
         public void PlayExplosion(Vector3 pos) => Play3D(_explosionClip, pos, 1.0f, Random.Range(0.92f, 1.06f));
-        public void PlayMilestone(bool victory) => Play2D(victory ? _winStingClip : _loseStingClip, 0.85f, 1f);
+        public void PlayMilestone(bool victory)
+        {
+            AudioClip c = victory ? _winStingClip : _loseStingClip;
+            if (c != null && _uiSource != null)
+                _uiSource.PlayOneShot(c, Mathf.Max(0.75f, sfxVol) * 1.0f);
+            else
+                Play2D(c, 1.0f, 1f);
+        }
         public void PlayBombTick(Vector3 pos, bool urgent) => Play3D(_blipClip, pos, urgent ? 0.85f : 0.58f, urgent ? 1.48f : 1.08f);
         public void PlayZombieProximityWarning()
         {

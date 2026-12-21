@@ -104,7 +104,7 @@ namespace StrikeZone
             _yaw = transform.eulerAngles.y;
 
             Health = maxHealth;
-            Armor = 25;
+            Armor = GameLoop.Instance != null ? GameLoop.Instance.StartingArmor : 25;
 
             if (impulseSource == null)
                 impulseSource = GetComponent<CinemachineImpulseSource>();
@@ -392,6 +392,7 @@ namespace StrikeZone
                     else if (kb.digit2Key.wasPressedThisFrame) { _isScoped = false; arsenal.SelectSlot(1); }
                     else if (kb.digit3Key.wasPressedThisFrame) { _isScoped = false; arsenal.SelectSlot(2); }
                     else if (kb.gKey.wasPressedThisFrame || kb.digit4Key.wasPressedThisFrame) arsenal.TryThrowGrenade();
+                    else if (kb.vKey.wasPressedThisFrame && arsenal.ActiveWeapon != null && arsenal.ActiveWeapon.id == "hybrid_sniper_ar") arsenal.ToggleHybridMode();
                 }
 
                 if (touch != null && touch.ConsumeGrenadePressed())
@@ -536,7 +537,8 @@ namespace StrikeZone
             if (IsDead || HasSpawnProtection || SoldierBot.AreAllied(attackerTeam, Team)) return false;
             if (GameLoop.Instance == null || GameLoop.Instance.State != GameState.Playing) return false;
 
-            int armorAbsorb = Mathf.Min(Armor, Mathf.RoundToInt(amount * 0.35f));
+            float absorbRatio = GameLoop.Instance != null ? GameLoop.Instance.ArmorAbsorbRatio : 0.35f;
+            int armorAbsorb = Mathf.Min(Armor, Mathf.RoundToInt(amount * absorbRatio));
             Armor -= armorAbsorb;
             int hpLoss = Mathf.Max(2, amount - armorAbsorb);
             Health = Mathf.Max(0, Health - hpLoss);
@@ -750,7 +752,7 @@ namespace StrikeZone
             _noRevivesDefeatPending = false;
             _deathRoll = 0f;
             Health = maxHealth;
-            Armor = Mathf.Max(Armor, 25);
+            Armor = Mathf.Max(Armor, GameLoop.Instance != null ? GameLoop.Instance.StartingArmor : 25);
             _cc.enabled = false;
             _cc.radius = _defaultCcRadius;
             _cc.height = 1.85f;

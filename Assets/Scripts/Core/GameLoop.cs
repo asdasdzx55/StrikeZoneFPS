@@ -67,6 +67,64 @@ namespace StrikeZone
         public int SelectedSecondaryIndex { get; private set; }
         public GrenadeType SelectedGrenadeType { get; private set; } = GrenadeType.Frag;
         public int BonusGrenades { get; private set; }
+        public int ArmorTier { get; private set; } // 0..3 (Lv1=25AP Free, Lv2=55AP, Lv3=85AP, Lv4=100AP+55% absorb)
+        public static readonly int[] ArmorTierValues = { 25, 55, 85, 100 };
+        public static readonly float[] ArmorTierAbsorb = { 0.35f, 0.42f, 0.48f, 0.55f };
+        public static readonly int[] ArmorTierCosts = { 0, 700, 1250, 1950 };
+        public static readonly string[] ArmorTierLabels = { "KEVLAR LV1", "TACTICAL LV2", "HEAVY OPS LV3", "JUGGERNAUT LV4" };
+        public int StartingArmor => ArmorTierValues[Mathf.Clamp(ArmorTier, 0, ArmorTierValues.Length - 1)];
+        public float ArmorAbsorbRatio => ArmorTierAbsorb[Mathf.Clamp(ArmorTier, 0, ArmorTierAbsorb.Length - 1)];
+
+        public string ActiveSkinId { get; private set; } = "standard";
+        private readonly HashSet<string> _unlockedSkins = new HashSet<string>();
+        public int UnlockedSkinCount => _unlockedSkins.Count;
+        public event Action<string> SkinChanged;
+
+        // Career Progress & Level System
+        public int TotalXp { get; private set; }
+        public int CareerKills { get; private set; }
+        public int CareerHeadshots { get; private set; }
+        public int CareerMatches { get; private set; }
+        public int CareerWins { get; private set; }
+        public int CareerBestZombieWave { get; private set; }
+        public int LastMatchXpEarned { get; private set; }
+        public bool LastMatchLeveledUp { get; private set; }
+        private int _matchXpAccum;
+
+        public int PlayerLevel => GetLevelFromXp(TotalXp, out _, out _);
+        public int CurrentLevelXp { get { GetLevelFromXp(TotalXp, out int cur, out _); return cur; } }
+        public int NextLevelXp { get { GetLevelFromXp(TotalXp, out _, out int req); return req; } }
+        public float CareerWinRate => CareerMatches > 0 ? (100f * CareerWins / CareerMatches) : 0f;
+        public int OwnedWeaponCount => _unlockedWeapons.Count;
+
+        public static int GetLevelFromXp(int xp, out int intoLevel, out int reqForNext)
+        {
+            int lvl = 1;
+            int rem = Mathf.Max(0, xp);
+            while (lvl < 99)
+            {
+                int need = 250 + (lvl - 1) * 140;
+                if (rem < need) { intoLevel = rem; reqForNext = need; return lvl; }
+                rem -= need;
+                lvl++;
+            }
+            intoLevel = 0; reqForNext = 1;
+            return 99;
+        }
+
+        public static (string en, string ar) GetRankForLevel(int lvl)
+        {
+            if (lvl >= 25) return ("OMEGA LEGEND", "أسطورة أوميجا");
+            if (lvl >= 20) return ("GENERAL", "لواء");
+            if (lvl >= 16) return ("COLONEL", "عقيد");
+            if (lvl >= 12) return ("MAJOR", "رائد");
+            if (lvl >= 9)  return ("CAPTAIN", "نقيب");
+            if (lvl >= 6)  return ("LIEUTENANT", "ملازم");
+            if (lvl >= 4)  return ("SERGEANT", "رقيب");
+            if (lvl >= 2)  return ("PRIVATE", "جندي أول");
+            return ("RECRUIT", "مجند جديد");
+        }
+
         public float ZombieGraceUntil { get; private set; }
         public bool IsZombieGraceActive => Time.time < ZombieGraceUntil;
         public void TriggerZombieGracePeriod(float seconds = 3.0f) { ZombieGraceUntil = Mathf.Max(ZombieGraceUntil, Time.time + seconds); }
@@ -87,7 +145,7 @@ namespace StrikeZone
         private float _lastRallyCallTime = -10f;
         public bool CanTriggerRally => State == GameState.Playing && Player != null && !Player.IsDead && SelectedMode != GameModeType.StoryCampaign && Time.time - _lastRallyCallTime >= 3.5f;
 
-        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "TacticalHouse", "IndustrialDistrict", "FactoryYard" };
+        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "PubgVillage", "IndustrialDistrict", "FactoryYard" };
 
         public const int MaxRevivesPerMatch = 3;
         public bool UsesLimitedRevives => !NetworkSessionService.IsOnlineActive && (SelectedMode == GameModeType.StoryCampaign || SelectedMode == GameModeType.ZombieSurvival);
@@ -177,6 +235,25 @@ namespace StrikeZone
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 2);
             SelectedGrenadeType = (GrenadeType)Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_GrenadeType", 0), 0, 2);
             BonusGrenades = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_BonusGrenades", 0), 0, 2);
+            ArmorTier = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ArmorTier", 0), 0, ArmorTierValues.Length - 1);
+            _unlockedSkins.Clear();
+            _unlockedSkins.Add("standard");
+            string us = PlayerPrefs.GetString("StrikeZone_UnlockedSkins", "standard");
+            foreach (string s in us.Split(','))
+            {
+                string trimmed = s.Trim();
+                if (!string.IsNullOrEmpty(trimmed)) _unlockedSkins.Add(trimmed);
+            }
+            ActiveSkinId = PlayerPrefs.GetString("StrikeZone_ActiveSkin", "standard");
+            if (!_unlockedSkins.Contains(ActiveSkinId)) ActiveSkinId = "standard";
+
+            TotalXp = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_TotalXp", 0));
+            CareerKills = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_CareerKills", 0));
+            CareerHeadshots = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_CareerHS", 0));
+            CareerMatches = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_CareerMatches", 0));
+            CareerWins = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_CareerWins", 0));
+            CareerBestZombieWave = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_BestWave", 0));
+
             _unlockedGrenades.Clear();
             _unlockedGrenades.Add(0);
             string ug = PlayerPrefs.GetString("StrikeZone_UnlockedGrenades", "0");
@@ -290,6 +367,72 @@ namespace StrikeZone
             PlayerPrefs.Save();
             LobbyOptionsChanged?.Invoke();
             return true;
+        }
+
+        public bool BuyArmorUpgrade()
+        {
+            int next = ArmorTier + 1;
+            if (next >= ArmorTierValues.Length) return false;
+            int cost = ArmorTierCosts[next];
+            if (WalletCash < cost) return false;
+            WalletCash -= cost;
+            ArmorTier = next;
+            PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
+            PlayerPrefs.SetInt("StrikeZone_ArmorTier", ArmorTier);
+            PlayerPrefs.Save();
+            LobbyOptionsChanged?.Invoke();
+            return true;
+        }
+
+        public bool IsSkinUnlocked(string skinId)
+        {
+            if (string.IsNullOrEmpty(skinId) || skinId == "standard") return true;
+            if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass) return true;
+            return _unlockedSkins.Contains(skinId);
+        }
+
+        public bool BuyOrEquipSkin(string skinId)
+        {
+            WeaponSkinDef sk = WeaponSkinCatalog.GetSkin(skinId);
+            if (IsSkinUnlocked(sk.id))
+            {
+                ActiveSkinId = sk.id;
+                PlayerPrefs.SetString("StrikeZone_ActiveSkin", ActiveSkinId);
+                PlayerPrefs.Save();
+                SkinChanged?.Invoke(ActiveSkinId);
+                LobbyOptionsChanged?.Invoke();
+                return true;
+            }
+            if (WalletCash < sk.cost) return false;
+            WalletCash -= sk.cost;
+            _unlockedSkins.Add(sk.id);
+            ActiveSkinId = sk.id;
+            PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
+            PlayerPrefs.SetString("StrikeZone_UnlockedSkins", string.Join(",", _unlockedSkins));
+            PlayerPrefs.SetString("StrikeZone_ActiveSkin", ActiveSkinId);
+            PlayerPrefs.Save();
+            SkinChanged?.Invoke(ActiveSkinId);
+            LobbyOptionsChanged?.Invoke();
+            return true;
+        }
+
+        public bool AwardXp(int amount)
+        {
+            if (amount <= 0) return false;
+            int beforeLvl = PlayerLevel;
+            TotalXp += amount;
+            _matchXpAccum += amount;
+            int afterLvl = PlayerLevel;
+            PlayerPrefs.SetInt("StrikeZone_TotalXp", TotalXp);
+            bool leveled = afterLvl > beforeLvl;
+            if (leveled)
+            {
+                int reward = (afterLvl - beforeLvl) * 250;
+                WalletCash += reward;
+                PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
+                FloatingBannerRequested?.Invoke($"LEVEL UP! LVL {afterLvl}  (+${reward})", Palette.Accent);
+            }
+            return leveled;
         }
 
         public void SelectWeaponIfUnlocked(WeaponConfig cfg)
@@ -1359,6 +1502,21 @@ namespace StrikeZone
                 PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
             }
 
+            // Record Lifetime Career Stats & Award Match XP
+            CareerMatches++;
+            if (won) CareerWins++;
+            if (SelectedMode == GameModeType.ZombieSurvival && ZombieWave > CareerBestZombieWave)
+                CareerBestZombieWave = ZombieWave;
+            PlayerPrefs.SetInt("StrikeZone_CareerMatches", CareerMatches);
+            PlayerPrefs.SetInt("StrikeZone_CareerWins", CareerWins);
+            PlayerPrefs.SetInt("StrikeZone_BestWave", CareerBestZombieWave);
+            int endBonusXp = 60 + (won ? 200 : 0) + (won && SelectedMode == GameModeType.StoryCampaign ? 180 : 0);
+            int prevLvl = GetLevelFromXp(Mathf.Max(0, TotalXp - _matchXpAccum), out _, out _);
+            AwardXp(endBonusXp);
+            LastMatchXpEarned = _matchXpAccum;
+            LastMatchLeveledUp = PlayerLevel > prevLvl;
+            _matchXpAccum = 0;
+
             if (won && SelectedMode == GameModeType.StoryCampaign)
             {
                 int nextEp = SelectedStoryEpisode + 1;
@@ -1420,10 +1578,14 @@ namespace StrikeZone
             if (killerIsPlayer)
             {
                 PlayerKills++;
-                if (headshot) PlayerHeadshots++;
+                CareerKills++;
+                if (headshot) { PlayerHeadshots++; CareerHeadshots++; }
                 bool isBossVictim = victimName.Contains("TITAN") || victimName.Contains("BOSS");
                 int pts = isBossVictim ? 450 : 150;
                 if (headshot) pts += 75;
+                AwardXp((isBossVictim ? 70 : 25) + (headshot ? 15 : 0));
+                PlayerPrefs.SetInt("StrikeZone_CareerKills", CareerKills);
+                PlayerPrefs.SetInt("StrikeZone_CareerHS", CareerHeadshots);
                 AudioManager.Instance?.PlayKillConfirm(headshot, isBossVictim);
                 FloatingBannerRequested?.Invoke(headshot ? $"HEADSHOT +{pts} PTS" : $"ELIMINATED +{pts} PTS", headshot ? Palette.Accent : Palette.HealthGreen);
             }

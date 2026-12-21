@@ -121,16 +121,17 @@ namespace StrikeZone
                 storyNarrativeAr = "عند الغروب تتسلل من الجناح الشمالي المعاكس للوادي لمباغتة قائد المرتزقة 'الأفعى الحمراء' وانتزاع بطاقة الدخول المشفرة."
             },
             new StoryEpisodeDef {
-                index = 6, code = "EP 07", title = "VILLA SAFEHOUSE", titleAr = "اقتحام الفيلا التكتيكية", sceneName = "TacticalHouse", isCorridorSectors = false,
-                soldiers = 7, zombies = 2, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
-                hasSectorRoute = true, sectorTag = "YARD -> VILLA", playerStartPos = new Vector3(0f, 0.12f, -30f), playerStartYaw = 0f,
-                enemyZoneCenter = new Vector3(0f, 0f, 0f), enemyZoneRadius = 18f, hasCheckpoint = true, checkpointPos = new Vector3(0f, 0.12f, -4f),
-                extractionPos = new Vector3(-2f, 0.12f, 24f),
+                index = 6, code = "EP 07", title = "SUNSET VILLAGE", titleAr = "اقتحام قرية الغروب (ببجي)", sceneName = "PubgVillage", isCorridorSectors = false,
+                soldiers = 8, zombies = 2, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
+                hasSectorRoute = true, sectorTag = "TOWN • MAIN STREET", playerStartPos = new Vector3(0f, 0.12f, -44f), playerStartYaw = 0f,
+                enemyZoneCenter = new Vector3(0f, 0f, 0f), enemyZoneRadius = 32f, hasCheckpoint = true, checkpointPos = new Vector3(0f, 0.12f, -4f),
+                extractionPos = new Vector3(0f, 0.12f, 44f),
+                sunTint = new Color(1.0f, 0.90f, 0.72f), sunIntensity = 1.55f,
                 enemyHpScale = 1.10f, enemySpeedScale = 1.03f, completionBonusCash = 580,
-                shortDesc = "MULTI-ROOM VILLA • BREACH YARD, CLEAR INSIDE & EXTRACT",
-                shortDescAr = "الفيلا متعددة الغرف • اقتحم الساحة ثم طهّر الداخل واخرج شمالاً",
-                storyNarrative = "Syndicate couriers fortified a 2-story safehouse villa. Push past the parked jeeps into the foyer, clear the rooms inside, and extract from the north courtyard.",
-                storyNarrativeAr = "اتخذ المرتزقة فيلا من طابقين مخبأً سرياً. اخترق الساحة الأمامية واقتحم الغرف الداخلية ثم أخلِ المنطقة من الفناء الشمالي."
+                shortDesc = "PUBG-STYLE VILLAGE • 10 ENTERABLE HOUSES & STREETS",
+                shortDescAr = "قرية البيوت الواسعة • قتال بين 10 منازل متعددة الغرف وشوارع مفتوحة",
+                storyNarrative = "Syndicate squads hold a sprawling sunset village of enterable houses, courtyards, and sniper balconies. Clear the streets house-to-house and extract north.",
+                storyNarrativeAr = "تتحصّن فرق المرتزقة داخل قرية كاملة تشبه مدن الباتل رويال تضم 10 بيوت قابلة للدخول وشوارع وسيارات. طهّر الشارع الرئيسي والبيوت ثم أخلِ شمالاً."
             },
             new StoryEpisodeDef {
                 index = 7, code = "EP 08", title = "FACTORY GATEWAY (A)", titleAr = "بوابة المصنع (الجزء 1)", sceneName = "FactoryYard", isCorridorSectors = false,

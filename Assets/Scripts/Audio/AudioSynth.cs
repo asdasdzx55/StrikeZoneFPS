@@ -219,28 +219,94 @@ namespace StrikeZone
 
         public static AudioClip CreateMilestoneSting(bool victory)
         {
-            float[] notes = victory ? new[] { 523.25f, 659.25f, 783.99f } : new[] { 392.00f, 349.23f, 293.66f };
-            float noteDur = 0.14f;
-            float overlap = 0.02f;
-            float totalDur = notes.Length * (noteDur - overlap) + overlap + 0.15f;
-            int totalSamples = Mathf.CeilToInt(SampleRate * totalDur);
-            float[] data = new float[totalSamples];
-
-            for (int n = 0; n < notes.Length; n++)
+            if (victory)
             {
-                int startSample = Mathf.FloorToInt(n * (noteDur - overlap) * SampleRate);
-                int len = Mathf.CeilToInt((noteDur + 0.12f) * SampleRate);
-                float phase = 0f;
-                for (int j = 0; j < len && (startSample + j) < totalSamples; j++)
+                // Epic 2.9s triumphant brass/chime Victory Fanfare!
+                float totalDur = 2.95f;
+                int totalSamples = Mathf.CeilToInt(SampleRate * totalDur);
+                float[] data = new float[totalSamples];
+
+                // Timpani opening punch
+                for (int j = 0; j < Mathf.Min(totalSamples, (int)(0.42f * SampleRate)); j++)
                 {
-                    float t = (float)j / len;
-                    phase += (2f * Mathf.PI * notes[n]) / SampleRate;
-                    float env = Envelope(j, len) * Mathf.Exp(-2.2f * t);
-                    float wave = Mathf.Sin(phase) * 0.7f + Mathf.Sin(phase * 2f) * 0.15f;
-                    data[startSample + j] += wave * env * 0.35f;
+                    float t = (float)j / SampleRate;
+                    float f = Mathf.Lerp(145f, 52f, Mathf.Clamp01(t * 4.5f));
+                    data[j] += Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-7.5f * t) * 0.42f;
                 }
+
+                // Rising heroic brass fanfare motif: C4 -> E4 -> G4 -> C5 -> triumphant hold
+                (float start, float dur, float hz, float amp)[] motif = {
+                    (0.04f, 0.22f, 261.63f, 0.28f),
+                    (0.24f, 0.22f, 329.63f, 0.30f),
+                    (0.44f, 0.22f, 392.00f, 0.32f),
+                    (0.66f, 0.40f, 523.25f, 0.38f),
+                    (1.02f, 1.85f, 523.25f, 0.24f), // C5
+                    (1.02f, 1.85f, 659.25f, 0.22f), // E5
+                    (1.02f, 1.85f, 783.99f, 0.22f), // G5
+                    (1.02f, 1.85f, 1046.5f, 0.16f), // C6 shimmer
+                    (1.02f, 1.85f, 261.63f, 0.22f), // bass C4
+                };
+                foreach (var n in motif)
+                {
+                    int s0 = Mathf.FloorToInt(n.start * SampleRate);
+                    int len = Mathf.CeilToInt(n.dur * SampleRate);
+                    float ph = 0f;
+                    for (int j = 0; j < len && s0 + j < totalSamples; j++)
+                    {
+                        float t = (float)j / len;
+                        ph += 2f * Mathf.PI * n.hz / SampleRate;
+                        float att = Mathf.Clamp01(j / (0.025f * SampleRate));
+                        float dec = n.dur > 0.6f ? Mathf.Exp(-1.6f * t) : Mathf.Exp(-2.8f * t);
+                        float brass = Mathf.Sin(ph) * 0.55f + Mathf.Sin(ph * 2f) * 0.26f + Mathf.Sin(ph * 3f) * 0.12f;
+                        data[s0 + j] += brass * att * dec * n.amp;
+                    }
+                }
+                for (int i = 0; i < totalSamples; i++) data[i] = Mathf.Clamp(data[i] * 1.15f, -0.95f, 0.95f);
+                return BuildClip("SynthVictoryFanfare", data);
             }
-            return BuildClip(victory ? "SynthWinSting" : "SynthLoseSting", data);
+            else
+            {
+                // Unmistakable 2.8s dramatic low minor Defeat Sting!
+                float totalDur = 2.85f;
+                int totalSamples = Mathf.CeilToInt(SampleRate * totalDur);
+                float[] data = new float[totalSamples];
+
+                // Heavy low somber sub thud
+                for (int j = 0; j < Mathf.Min(totalSamples, (int)(0.75f * SampleRate)); j++)
+                {
+                    float t = (float)j / SampleRate;
+                    float f = Mathf.Lerp(95f, 36f, Mathf.Clamp01(t * 2.2f));
+                    data[j] += Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-3.8f * t) * 0.45f;
+                }
+
+                // Descending minor horn phrase: D4 -> C4 -> Bb3 -> A3 -> dark D minor chord
+                (float start, float dur, float hz, float amp)[] motif = {
+                    (0.05f, 0.46f, 293.66f, 0.30f), // D4
+                    (0.46f, 0.46f, 261.63f, 0.30f), // C4
+                    (0.88f, 0.48f, 233.08f, 0.32f), // Bb3
+                    (1.30f, 1.48f, 220.00f, 0.34f), // A3
+                    (1.30f, 1.48f, 146.83f, 0.28f), // D3
+                    (1.30f, 1.48f, 174.61f, 0.24f), // F3
+                    (1.30f, 1.48f, 73.42f,  0.26f), // deep D2 drone
+                };
+                foreach (var n in motif)
+                {
+                    int s0 = Mathf.FloorToInt(n.start * SampleRate);
+                    int len = Mathf.CeilToInt(n.dur * SampleRate);
+                    float ph = 0f;
+                    for (int j = 0; j < len && s0 + j < totalSamples; j++)
+                    {
+                        float t = (float)j / len;
+                        ph += 2f * Mathf.PI * n.hz / SampleRate;
+                        float att = Mathf.Clamp01(j / (0.045f * SampleRate));
+                        float dec = n.dur > 0.8f ? Mathf.Exp(-1.55f * t) : Mathf.Exp(-2.2f * t);
+                        float horn = Mathf.Sin(ph) * 0.62f + Mathf.Sin(ph * 2f) * 0.22f + Mathf.Sin(ph * 3f) * 0.08f;
+                        data[s0 + j] += horn * att * dec * n.amp;
+                    }
+                }
+                for (int i = 0; i < totalSamples; i++) data[i] = Mathf.Clamp(data[i] * 1.15f, -0.95f, 0.95f);
+                return BuildClip("SynthDefeatSting", data);
+            }
         }
 
         public static AudioClip CreateAmbientDepotLoop()

@@ -1,6 +1,6 @@
 # StrikeZoneFPS — AI & Developer Handoff Guide (ملف متابعة المشروع)
 
-> **آخر تحديث:** 2026-12-21 (`v37` — Step-by-Step Beginner EP01, Safe Zombie Spawn + 3s Grace, Dedicated Grenades & Gear Store, 2-Row Story Episode Grid, Easy Walkable Extraction + Floor Guiding Arrows & Online Room Code/QR Choice)  
+> **آخر تحديث:** 2026-12-21 (`v38` — Dual-Mode OMNI-X Toggle, 6 Purchasable 3D Weapon Skins, PubgVillage 10-House Map replacing TacticalHouse, Ballistic Armor Vest Lv1–4, Cinematic Victory/Defeat Fanfare & Level/Stats Progress Page)  
 > **للمستخدم:** تقدر تعطي هذا الملف (`HANDOFF_AI.md`) لأي AI جديد أو تفتحه في محادثة جديدة، وهيفهم فوراً إحنا وصلنا لفين، بنية المشروع، إزاي يبني APK/EXE بدون مشاكل، وإزاي يكمّل شغل على اللعبة مباشرة.
 
 ---
@@ -161,21 +161,17 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v37)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v38)
 
-- **تحديث `v37` — تدرّج تعليمي للمرحلة الأولى `EP 01` + مسافة نزول آمنة للزومبي ومهلة 3 ثوانٍ + قسم مستقل لشراء القنابل والحزام + شبكة الحلقات الـ15 في صفين + أسهم إرشادية للأرض والـHUD + اختيار الاتصال برقم الغرفة أو رمز `QR`:**
-  - **المرحلة الأولى التعليمية (`EP 01` — `StoryMissionManager.cs`, `SoldierBot.cs`):** القطاع الأول (`SEC 1`) يظهر فيه **حارس تدريبي واحد فقط** (`IsTutorialGuard=true`, `70 HP`, `4 dmg`, مهلة `2.65s`, انتشار `0.28f`) بدون شريط الزعيم الأحمر (`GetActiveBoss()` يتجاهل `!HoldInStandby`)، ثم `2` حراس (`SEC 2`)، ثم `2` زومبي بطيئين (`SEC 3` مع مهلة 3 ثوانٍ)، ثم زعيم مصغر مخفف (`300 HP`, `SEC 4`).
-  - **مسافة نزول آمنة للزومبي + مهلة 3 ثوانٍ (`GameLoop.cs`, `SoldierBot.cs`, `StoryMissionManager.cs`):** في طوري القصة والزومبي لا ينزل الزومبي أمام اللاعب مباشرة (`minDist >= 20m` أساسي / `16m` بديل)، وتبدأ مهلة `3.0s` عند بداية الجيم/الموجة/القطاع لا يركض أو يهاجم فيها الزومبي (`IsZombieGraceActive`).
-  - **قسم متجر القنابل والعتاد المستقل داخل `WEAPONS` (`TacticalHUD.cs`, `WeaponArsenal.cs`, `GameLoop.cs`):** تبديل بين **`WEAPONS (13)`** و**`GRENADES & GEAR (4)`** بأيقونات PNG شفافة جديدة (`Wep_GrenadeFrag/Heavy/Fire/Belt.png`) لعرض وشراء `FRAG ($0)`، `HEAVY C4-FRAG ($1,100)`، `NAPALM FIRE BOMB ($1,350)`، و**حزام القنابل الإضافي `+1 CARRY` (`$600`, حتى `+2` = `5` قنابل بداية)**.
-  - **إصلاح شريط اختيار حلقات القصة (`TacticalHUD.RebuildMapStrip`):** استبدال الصف الواحد المقصوص خارج الشاشة بشبكة **صفين نظيفين** داخل `1360px` (`EP 01..08` ثم `EP 09..15`، أقصى طرف `667px`).
-  - **منطقة نهاية سهلة الوصول + أسهم توجيه (`StoryMissionManager.cs`, `TacticalHUD.cs`):** دالة `ResolveEasyWalkableTarget` تثبّت كل `Checkpoint` و`Extraction` على أرض مستوية متصلة بالـ`NavMesh` (`|y - startY| <= 1.6m`) دون عوائق أو قفز، مع **6 أسهم أرضية متوهجة (`URP/Lit` + `_EMISSION`)** تتدفق نحو الهدف (`StoryGuideArrow_0..5`) + مؤشر علوي **`▲ / ◄ / ► XXm`** داخل شريط الهدف.
-  - **اختيار الاتصال بين اللاعبين: رقم الغرفة أو `QR` (`RoomQrService.cs`, `Assets/Plugins/ZXing/zxing.dll`, `TacticalHUD.cs`):** المضيف يملك `COPY CODE` و**`SHOW QR`** (نافذة `QR` عالية التباين عبر مكتبة `ZXing.Net 0.16.9` MIT)، والمنضم يملك إدخال الرقم/`PASTE`/`JOIN ROOM` أو **`SCAN QR`** عبر كاميرا `WebCamTexture` مع طلب صلاحية الكاميرا على أندرويد ورسالة احتياطية آمنة عند عدم توفر الكاميرا.
-- **نتائج الفحص التلقائي والبصري (`VerifyV37Runtime`, Win64 Standalone):**
-  - الجولة 1: `PASS=9 FAIL=1` وكشفت خطأ شيدر `Unlit` منزوع عند البناء في `EnsurePathArrowPool()` — تم الإصلاح فوراً إلى `Universal Render Pipeline/Lit` مع `_EMISSION` + تصغير placeholder خانة `ROOM CODE`.
-  - الجولة 2: **`PASS=9 FAIL=1 EXCEPTIONS=0`** (الوحيد الذي فشل كان لأن التشغيل الأول حفظ `ZombieSurvival` في `PlayerPrefs` فظهرت 8 خرائط في `01`؛ وقد تأكدنا من لقطة الجولة 1 أن `15` حلقة قصة في صفين `maxEdgeX=667.0`، وفي الجولة 2 أن `arrows=6` واضحة بالصورة المكبّرة وتتجه للأمام نحو الحارس الوحيد `active=1 tut=True`، و`Boss bar hidden`، و`graceActive=True`، و`zCount=6 minDist=18.9m`، و`ZXing QR` تشفير+فك تشفير متطابق `AB12CD`، وشراء حزام القنابل `bonus=1`).
-- **Win64 Build (`Build/StrikeZoneFPS.exe`):** ناجح بدون أخطاء (`SHIP_WIN64_EXIT=0`, `Result=Succeeded Errors=0 Warnings=4 Size=684883599`).
-- **Android APK (`Build/StrikeZoneFPS.apk`):** ناجح بدون أخطاء (`SHIP_APK_EXIT=0`, `Result=Succeeded Errors=0 Warnings=18 Size=1941871410`, حجم ملف الـ APK: `318,573,005` bytes).
-- **GitHub Releases (`asdasdzx55/StrikeZoneFPS`):** مرفوع على فرع `main` وإصدار `v37`.
+- **تحديث `v38` — ترقية `OMNI-X HYBRID` (قناص + رشاش مع زر تبديل `[V]`) + متجر 6 سكنات ثلاثية الأبعاد للأسلحة + حذف `TacticalHouse` واستبدالها بقرية `PubgVillage` (10 بيوت شبه ببجي) + شراء وترقية درع الحماية (`LV1..LV4`) + أصوات انتصار وهزيمة سينمائية + صفحة كاملة للتقدم والليفل (`LEVEL/STATS`):**
+  - **سلاح `OMNI-X HYBRID (SNIPER+AR)` (`WeaponData.cs`, `WeaponArsenal.cs`, `PlayerFPSController.cs`, `TacticalHUD.cs`):** رُفع جانب الرشاش (`34 dmg`, `652 RPM`, مخزن `35 / 140`) مع بقاء السكوب `105 dmg` (`18°`) + إضافة زر تبديل فوري **`[V]`** وشارة HUD تفاعلية **`[V] AR + SCOPE SNIPER` ↔ `[V] SNIPER LOCKED`** تتيح القنص المباشر أو التبديل الفوري بين القناص والرشاش!
+  - **متجر السكنات `WEAPON SKINS (6)` (`WeaponSkinData.cs`, `Assets/Resources/Skins/`, `Assets/Resources/LobbyUI/Skin_*.png`, `WeaponArsenal.ApplyActiveSkin`):** `STANDARD OPS ($0)`، `DESERT SANDSTORM ($750)`، `ARCTIC GHOST ($950)`، `CRIMSON VIPER ($1,200)`، `CYBER NEON ($1,800)`، **`ROYAL GOLD 24K ($2,500)`** — تُطبَّق فعلياً على مجسم السلاح ثلاثي الأبعاد باللمعان والإضاءة.
+  - **حذف الماب الضعيف وإضافة قرية `PubgVillage.unity` (`Assets/Editor/PubgVillageBuilder.cs`, `BatchApkBuilder.cs`, `EnvironmentRealismEnhancer.cs`, `StoryMissionManager.cs`):** إزالة `TacticalHouse` (البيت الوحيد الفارغ) من البناء والاستبدال في الخانة رقم `5` بماب **`PubgVillage`** (`132m × 132m` تضم **10 بيوت قابلة للدخول** منها 4 بطابقين بسلالم داخلية وشرفات، طرق متقاطعة، أسوار، 22 شجرة، 4 سيارات `Jeep Renegade 2016`، تلال خضراء، و`NavMesh` مخبوز + صورة معاينة GPU حقيقية `Map_5.png`).
+  - **شراء وترقية درع الحماية (`GRENADES & ARMOR (5)` — `GameLoop.cs`, `PlayerFPSController.cs`, `Wep_ArmorVest.png`):** 4 مستويات (`LV1 25AP / 35%` مجاني ← `LV2 55AP / 42%` `$700` ← `LV3 85AP / 48%` `$1,250` ← **`LV4 100AP / 55%` `$1,950`**) تطبق عند النزول وإعادة النزول في كل الأطوار.
+  - **أصوات انتصار وهزيمة واضحة ومميزة (`AudioSynth.cs`, `AudioManager.cs`, `TacticalHUD.cs`):** معزوفة انتصار **`2.95s`** نحاسية متصاعدة + طبل `Timpani` مقابل لحن هزيمة **`2.85s`** هابط عميق، مع عنوان `VICTORY! / DEFEAT` + سطر عربي سليم (`UnityEngine.UI.Text` + `ArabicShaper`) وعرض **`+XP`** و**`LEVEL UP!`** في شاشة النهاية.
+  - **صفحة التقدم والمستوى الجديدة (`LEVEL/STATS` — تبويب 4 في `TacticalHUD.cs` + `GameLoop.cs`):** نظام `XP` ومستويات `1..99` ورتب عربية/إنجليزية (`مجند جديد` حتى `أسطورة أوميجا`) مع مكافأة **`+$250`** تلقائية لكل ترقية ليفل وشريط `XP` وسجل كامل (`المباريات، الانتصارات، نسبة الفوز، القتلات، الهيدشوت، أفضل موجة زومبي، القصة، الأسلحة، السكنات، الدرع، القنابل`).
+- **نتائج الفحص التلقائي والبصري (`VerifyV38Runtime`, Win64 Standalone):** الجولة الأولى (`9/11`) التقطت مربعات عربي في `TMP_Text` لعنوان النهاية و`Map_5` الرمادي — أُصلحت بالكامل في الجولة الثانية: **`PASS=11 FAIL=0 EXCEPTIONS=0 RUNTIME2_EXIT=0`**.
+- **Win64 & Android APK:** تم تحديث البناء النهائي بالكامل وإصدار **`v38`** على GitHub (`asdasdzx55/StrikeZoneFPS`).
 
 ---
 
@@ -187,6 +183,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v37 — مرحلة أولى تعليمية EP 01 بحارس واحد خفيف، مسافة آمنة للزومبي ومهلة 3 ثوانٍ، قسم مستقل للقنابل والحزام +1 داخل المتجر بأيقونات جديدة، شبكة 15 حلقة قصة في صفين بدون قص خارج الشاشة، نقطة نهاية سهلة مع 6 أسهم أرضية متوهجة ومؤشر علوي، واختيار الاتصال أونلاين برقم الغرفة أو رمز QR عبر ZXing.Net، إضافة لأنظمة v25–v36) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v38 — سلاح OMNI-X HYBRID مزدوج قناص+رشاش بزر تبديل [V]، متجر 6 سكنات ثلاثية الأبعاد تُطبَّق على السلاح، استبدال TacticalHouse بقرية PubgVillage من 10 بيوت قابلة للدخول، شراء درع حماية LV1–LV4، أصوات انتصار 2.95s وهزيمة 2.85s واضحة، وصفحة LEVEL/STATS لمتابعة التقدم والرتب والـXP، إضافة لأنظمة v25–v37) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

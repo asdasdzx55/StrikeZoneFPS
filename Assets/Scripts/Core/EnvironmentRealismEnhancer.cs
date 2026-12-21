@@ -49,7 +49,7 @@ namespace StrikeZone
             bool isStory = sName == "StoryCampaign";
             bool isStronghold = sName == "TacticalStronghold";
             bool isHouse = sName == "TacticalHouse";
-            bool isIndustrial = sName == "IndustrialDistrict" || sName == "FactoryYard";
+            bool isIndustrial = sName == "IndustrialDistrict" || sName == "FactoryYard" || sName == "PubgVillage";
 
             if (!isIndustrial)
                 ApplyPbrSurfaceTextures(isMega, isDesert, isLab, isStory || isStronghold || isHouse);
@@ -169,7 +169,7 @@ namespace StrikeZone
         {
             while (t != null)
             {
-                if (t.name.StartsWith("ArmoredSUV") || t.name.StartsWith("TacticalVehicle") || t.name.StartsWith("VillaHouse") || t.name.StartsWith("IndustrialWorld"))
+                if (t.name.StartsWith("ArmoredSUV") || t.name.StartsWith("TacticalVehicle") || t.name.StartsWith("VillaHouse") || t.name.StartsWith("IndustrialWorld") || t.name.StartsWith("VillageHouses") || t.name.StartsWith("Jeep_") || t.name.StartsWith("Tree_") || t.name.StartsWith("Fence_") || t.name.StartsWith("Hill_"))
                     return true;
                 t = t.parent;
             }
