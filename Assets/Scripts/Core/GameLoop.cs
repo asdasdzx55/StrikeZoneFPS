@@ -80,6 +80,11 @@ namespace StrikeZone
         public int UnlockedSkinCount => _unlockedSkins.Count;
         public event Action<string> SkinChanged;
 
+        public string ActivePlayerSkinId { get; private set; } = "swat_default";
+        private readonly HashSet<string> _unlockedPlayerSkins = new HashSet<string>();
+        public int UnlockedPlayerSkinCount => _unlockedPlayerSkins.Count;
+        public event Action<string> PlayerSkinChanged;
+
         // Career Progress & Level System
         public int TotalXp { get; private set; }
         public int CareerKills { get; private set; }
@@ -247,6 +252,17 @@ namespace StrikeZone
             ActiveSkinId = PlayerPrefs.GetString("StrikeZone_ActiveSkin", "standard");
             if (!_unlockedSkins.Contains(ActiveSkinId)) ActiveSkinId = "standard";
 
+            _unlockedPlayerSkins.Clear();
+            _unlockedPlayerSkins.Add("swat_default");
+            string ups = PlayerPrefs.GetString("StrikeZone_UnlockedPlayerSkins", "swat_default");
+            foreach (string s in ups.Split(','))
+            {
+                string trimmed = s.Trim();
+                if (!string.IsNullOrEmpty(trimmed)) _unlockedPlayerSkins.Add(trimmed);
+            }
+            ActivePlayerSkinId = PlayerPrefs.GetString("StrikeZone_ActivePlayerSkin", "swat_default");
+            if (!_unlockedPlayerSkins.Contains(ActivePlayerSkinId)) ActivePlayerSkinId = "swat_default";
+
             TotalXp = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_TotalXp", 0));
             CareerKills = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_CareerKills", 0));
             CareerHeadshots = Mathf.Max(0, PlayerPrefs.GetInt("StrikeZone_CareerHS", 0));
@@ -412,6 +428,38 @@ namespace StrikeZone
             PlayerPrefs.SetString("StrikeZone_ActiveSkin", ActiveSkinId);
             PlayerPrefs.Save();
             SkinChanged?.Invoke(ActiveSkinId);
+            LobbyOptionsChanged?.Invoke();
+            return true;
+        }
+
+        public bool IsPlayerSkinUnlocked(string skinId)
+        {
+            if (string.IsNullOrEmpty(skinId) || skinId == "swat_default") return true;
+            if (StoreManager.Instance != null && StoreManager.Instance.HasVipPass) return true;
+            return _unlockedPlayerSkins.Contains(skinId);
+        }
+
+        public bool BuyOrEquipPlayerSkin(string skinId)
+        {
+            PlayerSkinDef sk = PlayerSkinCatalog.GetSkin(skinId);
+            if (IsPlayerSkinUnlocked(sk.id))
+            {
+                ActivePlayerSkinId = sk.id;
+                PlayerPrefs.SetString("StrikeZone_ActivePlayerSkin", ActivePlayerSkinId);
+                PlayerPrefs.Save();
+                PlayerSkinChanged?.Invoke(ActivePlayerSkinId);
+                LobbyOptionsChanged?.Invoke();
+                return true;
+            }
+            if (WalletCash < sk.cost) return false;
+            WalletCash -= sk.cost;
+            _unlockedPlayerSkins.Add(sk.id);
+            ActivePlayerSkinId = sk.id;
+            PlayerPrefs.SetInt("StrikeZone_WalletCash", WalletCash);
+            PlayerPrefs.SetString("StrikeZone_UnlockedPlayerSkins", string.Join(",", _unlockedPlayerSkins));
+            PlayerPrefs.SetString("StrikeZone_ActivePlayerSkin", ActivePlayerSkinId);
+            PlayerPrefs.Save();
+            PlayerSkinChanged?.Invoke(ActivePlayerSkinId);
             LobbyOptionsChanged?.Invoke();
             return true;
         }

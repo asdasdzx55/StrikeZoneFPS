@@ -37,6 +37,7 @@ namespace StrikeZone
         public readonly NetworkVariable<float> NetAimPitch = new NetworkVariable<float>(0f);
         public readonly NetworkVariable<int> NetKills = new NetworkVariable<int>(0);
         public readonly NetworkVariable<FixedString32Bytes> NetWeaponId = new NetworkVariable<FixedString32Bytes>("hk416");
+        public readonly NetworkVariable<FixedString32Bytes> NetPlayerSkinId = new NetworkVariable<FixedString32Bytes>("swat_default");
         public readonly NetworkVariable<FixedString32Bytes> NetPlayerName = new NetworkVariable<FixedString32Bytes>("PLAYER");
 
         private static readonly int SpeedParam = Animator.StringToHash("Speed");
@@ -112,6 +113,7 @@ namespace StrikeZone
             NetHealth.OnValueChanged += OnVitalsChanged;
             NetIsDead.OnValueChanged += OnDeadChanged;
             NetWeaponId.OnValueChanged += OnWeaponChanged;
+            NetPlayerSkinId.OnValueChanged += OnPlayerSkinNetChanged;
             NetIsCrouching.OnValueChanged += OnCrouchChanged;
 
             if (IsOwner)
@@ -127,8 +129,9 @@ namespace StrikeZone
                 string pid = AuthenticationService.Instance != null && AuthenticationService.Instance.IsSignedIn
                     ? (AuthenticationService.Instance.PlayerId ?? "")
                     : "";
+                string mySkin = GameLoop.Instance != null ? GameLoop.Instance.ActivePlayerSkinId : "swat_default";
                 _lastSentWeaponId = wId;
-                RequestInitAvatarServerRpc((int)preferred, new FixedString32Bytes(myName), new FixedString32Bytes(wId), new FixedString64Bytes(pid));
+                RequestInitAvatarServerRpc((int)preferred, new FixedString32Bytes(myName), new FixedString32Bytes(wId), new FixedString64Bytes(pid), new FixedString32Bytes(mySkin));
             }
             else
             {
@@ -149,6 +152,7 @@ namespace StrikeZone
             NetHealth.OnValueChanged -= OnVitalsChanged;
             NetIsDead.OnValueChanged -= OnDeadChanged;
             NetWeaponId.OnValueChanged -= OnWeaponChanged;
+            NetPlayerSkinId.OnValueChanged -= OnPlayerSkinNetChanged;
             NetIsCrouching.OnValueChanged -= OnCrouchChanged;
         }
 
@@ -273,7 +277,7 @@ namespace StrikeZone
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void RequestInitAvatarServerRpc(int preferredTeamInt, FixedString32Bytes pName, FixedString32Bytes weaponId, FixedString64Bytes playerServiceId)
+        private void RequestInitAvatarServerRpc(int preferredTeamInt, FixedString32Bytes pName, FixedString32Bytes weaponId, FixedString64Bytes playerServiceId, FixedString32Bytes playerSkinId)
         {
             NetworkSessionService.Instance?.RegisterClientPlayerIdOnServer(OwnerClientId, playerServiceId.ToString());
             TeamSide assigned = ResolveBalancedTeamOnServer(OwnerClientId, (TeamSide)preferredTeamInt, out int slot);
@@ -281,6 +285,7 @@ namespace StrikeZone
             NetTeamSlot.Value = slot;
             NetPlayerName.Value = pName;
             NetWeaponId.Value = weaponId;
+            NetPlayerSkinId.Value = playerSkinId.Length > 0 ? playerSkinId : new FixedString32Bytes("swat_default");
             NetHealth.Value = 100;
             NetArmor.Value = 25;
             NetIsDead.Value = false;
@@ -734,20 +739,24 @@ namespace StrikeZone
             }
         }
 
+        private void OnPlayerSkinNetChanged(FixedString32Bytes _, FixedString32Bytes __) => RefreshTeamColor();
+
         private void RefreshTeamColor()
         {
             if (teamTintRenderers == null) return;
-            Color tint = (TeamSide)NetTeam.Value == TeamSide.Swat ? Palette.ArmorBlue : Palette.DangerRed;
+            Color teamTint = (TeamSide)NetTeam.Value == TeamSide.Swat ? Palette.ArmorBlue : Palette.DangerRed;
+            PlayerSkinDef sk = PlayerSkinCatalog.GetSkin(NetPlayerSkinId.Value.ToString());
+            bool hasCustom = sk.id != "swat_default";
             MaterialPropertyBlock mpb = new MaterialPropertyBlock();
             for (int i = 0; i < teamTintRenderers.Length; i++)
             {
                 Renderer r = teamTintRenderers[i];
                 if (r == null) continue;
                 r.GetPropertyBlock(mpb);
-                Color baseC = r.sharedMaterial != null && r.sharedMaterial.HasProperty("_BaseColor")
-                    ? r.sharedMaterial.GetColor("_BaseColor")
-                    : Color.white;
-                Color blended = Color.Lerp(baseC, tint, 0.42f);
+                Color baseC = hasCustom
+                    ? (i % 2 == 0 ? sk.suitColor : sk.accentColor)
+                    : (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_BaseColor") ? r.sharedMaterial.GetColor("_BaseColor") : Color.white);
+                Color blended = hasCustom ? Color.Lerp(baseC, teamTint, 0.16f) : Color.Lerp(baseC, teamTint, 0.42f);
                 mpb.SetColor("_BaseColor", blended);
                 mpb.SetColor("_Color", blended);
                 r.SetPropertyBlock(mpb);

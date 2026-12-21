@@ -102,8 +102,8 @@ namespace StrikeZone
             },
             new MenuWeaponEntry
             {
-                id = "hybrid_sniper_ar", title = "OMNI-X HYBRID (SNIPER+AR)", category = "PRIMARY • HYBRID", spritePath = "LobbyUI/Wep_OmniHybrid",
-                arabicDesc = "سلاح مزدوج: رشاش أوتوماتيك بدون سكوب، ويتحول لقناصة فتاكة عند فتح السكوب!",
+                id = "hybrid_sniper_ar", title = "OMNI-X HYBRID (SNIPER+AR)", category = "PRIMARY • SCOPED AUTO", spritePath = "LobbyUI/Wep_OmniHybrid",
+                arabicDesc = "قناصة ورشاش أوتوماتيك معًا! حتى مع فتح السكوب يطلق رشاش سريع بدقة قناص وضرر عالٍ (52)",
                 factory = WeaponConfig.CreateOmniHybrid
             },
             new MenuWeaponEntry
@@ -121,7 +121,7 @@ namespace StrikeZone
             "القاعدة العسكرية الكبرى (220×220)",
             "قلب المعمل السري (أوميجا)",
             "المعقل التكتيكي (أبراج وسيارات وزحف)",
-            "قرية الغروب (شبه ببجي — 10 بيوت)",
+            "قرية الوادي (10 بيوت قابلة للدخول)",
             "المجمع الصناعي (هناجر وجسور)",
             "ساحة المصنع (Asset Store — Map 1)"
         };
@@ -133,7 +133,7 @@ namespace StrikeZone
             "مطار عسكري ضخم بأبراج مراقبة وهناجر وممرات متعددة.",
             "مختبر أوميجا السري تحت الأرض بأنابيب الاحتواء ومنصة الترياق.",
             "ساحة تكتيكية متكاملة فيها أبراج قنص عالية، سيارات للاحتماء، دروع ثقيلة، وأنفاق زحف ومنخفضات تحميك — مثالية لوضع زرع وفك القنبلة!",
-            "قرية كاملة تشبه مدن ببجي تضم 10 بيوت متعددة الطوابق والغرف قابلة للدخول، شوارع متقاطعة، سيارات جيب، أشجار وأسوار!",
+            "قرية جبلية واقعية تضم 10 بيوت حجرية متعددة الطوابق والغرف قابلة للدخول، أرصفة وشوارع متقاطعة، مصابيح، سيارات جيب وأشجار!",
             "مجمع صناعي ثلاثي الأبعاد ضخم بمبانٍ وهناجر وجسور علوية وطرق متشابكة وخزانات وقود وحاويات وسواتر حقيقية!",
             "ساحة مصنع جديدة من متجر يونتي (Map_v1) بمخازن وممرات وسواتر مفتوحة وإضاءة نهارية واضحة!"
         };
@@ -261,16 +261,20 @@ namespace StrikeZone
         private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[13];
         private readonly UnityEngine.UI.Button[] _grenadeStripBtns = new UnityEngine.UI.Button[5];
         private readonly UnityEngine.UI.Button[] _skinStripBtns = new UnityEngine.UI.Button[6];
+        private readonly UnityEngine.UI.Button[] _playerSkinStripBtns = new UnityEngine.UI.Button[6];
         private readonly TMP_Text[] _wepStatLabels = new TMP_Text[4];
         private UnityEngine.UI.Button _armoryCatWeaponsBtn;
         private UnityEngine.UI.Button _armoryCatGrenadesBtn;
         private UnityEngine.UI.Button _armoryCatSkinsBtn;
+        private UnityEngine.UI.Button _armoryCatPlayerSkinsBtn;
         private GameObject _wepStripRowObj;
         private GameObject _grenadeStripRowObj;
         private GameObject _skinStripRowObj;
-        private int _armoryCategory; // 0 = Weapons, 1 = Grenades & Armor, 2 = Skins
+        private GameObject _playerSkinStripRowObj;
+        private int _armoryCategory; // 0 = Weapons, 1 = Grenades & Armor, 2 = Weapon Skins, 3 = Player Skins
         private int _grenadeCarouselIndex;
         private int _skinCarouselIndex;
+        private int _playerSkinCarouselIndex;
 
         private struct GrenadeStoreEntry
         {
@@ -1300,7 +1304,7 @@ namespace StrikeZone
                 if (_omniModeBtnObj.activeSelf != isOmni) _omniModeBtnObj.SetActive(isOmni);
                 if (isOmni && _omniModeBtnLabel != null)
                 {
-                    _omniModeBtnLabel.text = ars.IsHybridLockedSniper ? "[V] SNIPER LOCKED" : "[V] AR + SCOPE SNIPER";
+                    _omniModeBtnLabel.text = ars.IsHybridLockedSniper ? "[V] HEAVY BOLT (105)" : "[V] SCOPED AUTO-SNIPER";
                     _omniModeBtnLabel.color = ars.IsHybridLockedSniper ? Palette.Accent : Palette.HealthGreen;
                 }
             }
@@ -1790,28 +1794,35 @@ namespace StrikeZone
             var card = CreatePanel(rt, "WeaponShowcaseCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 38f), new Vector2(1380f, 488f), new Color(0.08f, 0.11f, 0.16f, 0.96f));
             CreatePanel(card.rectTransform, "WepTopBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
 
-            // Top Armory 3-Sub-Tab Toggle: WEAPONS (13) / GRENADES & ARMOR (5) / SKINS (6)
-            _armoryCatWeaponsBtn = CreateButton(rt, "ArmoryCatWeapons", "WEAPONS (13)", new Vector2(-340f, 314f), new Vector2(310f, 42f), () =>
+            // Top Armory 4-Sub-Tab Toggle: WEAPONS (13) / GRENADES & ARMOR (5) / WEAPON SKINS (6) / PLAYER SKINS (6)
+            _armoryCatWeaponsBtn = CreateButton(rt, "ArmoryCatWeapons", "WEAPONS (13)", new Vector2(-498f, 314f), new Vector2(318f, 42f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 _armoryCategory = 0;
                 RefreshWeaponCarouselVisuals();
             });
-            _armoryCatGrenadesBtn = CreateButton(rt, "ArmoryCatGrenades", "GRENADES & ARMOR (5)", new Vector2(0f, 314f), new Vector2(330f, 42f), () =>
+            _armoryCatGrenadesBtn = CreateButton(rt, "ArmoryCatGrenades", "GRENADES & ARMOR (5)", new Vector2(-166f, 314f), new Vector2(318f, 42f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 _armoryCategory = 1;
                 RefreshWeaponCarouselVisuals();
             });
-            _armoryCatSkinsBtn = CreateButton(rt, "ArmoryCatSkins", "WEAPON SKINS (6)", new Vector2(340f, 314f), new Vector2(310f, 42f), () =>
+            _armoryCatSkinsBtn = CreateButton(rt, "ArmoryCatSkins", "WEAPON SKINS (6)", new Vector2(166f, 314f), new Vector2(318f, 42f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 _armoryCategory = 2;
                 RefreshWeaponCarouselVisuals();
             });
-            SetTabFontSize(_armoryCatWeaponsBtn, 15);
-            SetTabFontSize(_armoryCatGrenadesBtn, 15);
-            SetTabFontSize(_armoryCatSkinsBtn, 15);
+            _armoryCatPlayerSkinsBtn = CreateButton(rt, "ArmoryCatPlayerSkins", "PLAYER SKINS (6)", new Vector2(498f, 314f), new Vector2(318f, 42f), () =>
+            {
+                AudioManager.Instance?.PlayUiClick();
+                _armoryCategory = 3;
+                RefreshWeaponCarouselVisuals();
+            });
+            SetTabFontSize(_armoryCatWeaponsBtn, 14);
+            SetTabFontSize(_armoryCatGrenadesBtn, 14);
+            SetTabFontSize(_armoryCatSkinsBtn, 14);
+            SetTabFontSize(_armoryCatPlayerSkinsBtn, 14);
 
             // Left / Right Carousel Arrows
             var prevBtn = CreateButton(rt, "WepPrevBtn", "<", new Vector2(-745f, 38f), new Vector2(80f, 150f), () =>
@@ -1821,6 +1832,8 @@ namespace StrikeZone
                     _grenadeCarouselIndex = (_grenadeCarouselIndex - 1 + MenuGrenades.Length) % MenuGrenades.Length;
                 else if (_armoryCategory == 2)
                     _skinCarouselIndex = (_skinCarouselIndex - 1 + WeaponSkinCatalog.Skins.Length) % WeaponSkinCatalog.Skins.Length;
+                else if (_armoryCategory == 3)
+                    _playerSkinCarouselIndex = (_playerSkinCarouselIndex - 1 + PlayerSkinCatalog.Skins.Length) % PlayerSkinCatalog.Skins.Length;
                 else
                     _weaponCarouselIndex = (_weaponCarouselIndex - 1 + MenuWeapons.Length) % MenuWeapons.Length;
                 RefreshWeaponCarouselVisuals();
@@ -1835,6 +1848,8 @@ namespace StrikeZone
                     _grenadeCarouselIndex = (_grenadeCarouselIndex + 1) % MenuGrenades.Length;
                 else if (_armoryCategory == 2)
                     _skinCarouselIndex = (_skinCarouselIndex + 1) % WeaponSkinCatalog.Skins.Length;
+                else if (_armoryCategory == 3)
+                    _playerSkinCarouselIndex = (_playerSkinCarouselIndex + 1) % PlayerSkinCatalog.Skins.Length;
                 else
                     _weaponCarouselIndex = (_weaponCarouselIndex + 1) % MenuWeapons.Length;
                 RefreshWeaponCarouselVisuals();
@@ -1968,6 +1983,35 @@ namespace StrikeZone
                 _skinStripBtns[s] = b;
             }
             _skinStripRowObj.SetActive(false);
+
+            // Bottom Strip: Player / Operator Skins (6)
+            _playerSkinStripRowObj = new GameObject("PlayerSkinStripRow");
+            RectTransform psRt = _playerSkinStripRowObj.AddComponent<RectTransform>();
+            psRt.SetParent(rt, false);
+            psRt.anchoredPosition = new Vector2(0f, -274f);
+            psRt.sizeDelta = new Vector2(1420f, 92f);
+            for (int p = 0; p < PlayerSkinCatalog.Skins.Length; p++)
+            {
+                int idx = p;
+                PlayerSkinDef ps = PlayerSkinCatalog.Skins[p];
+                var b = CreateButton(psRt, $"CharStrip_{p}", ps.displayName, new Vector2(-575f + p * 230f, 0f), new Vector2(216f, 86f), () =>
+                {
+                    AudioManager.Instance?.PlayUiClick();
+                    _playerSkinCarouselIndex = idx;
+                    RefreshWeaponCarouselVisuals();
+                });
+                var lbl = b.GetComponentInChildren<TMP_Text>();
+                if (lbl != null)
+                {
+                    lbl.fontSize = 11;
+                    SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 18f), new Vector2(-8f, 34f));
+                }
+                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(ps.previewPath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(110f, 48f), Color.white);
+                thumb.preserveAspect = true;
+                thumb.raycastTarget = false;
+                _playerSkinStripBtns[p] = b;
+            }
+            _playerSkinStripRowObj.SetActive(false);
         }
 
         private void BuildLobbyMapsCarouselPage(RectTransform shellRt)
@@ -2604,6 +2648,22 @@ namespace StrikeZone
         private void OnWeaponCarouselActionClicked()
         {
             if (GameLoop.Instance == null) return;
+            if (_armoryCategory == 3)
+            {
+                PlayerSkinDef ps = PlayerSkinCatalog.Skins[Mathf.Clamp(_playerSkinCarouselIndex, 0, PlayerSkinCatalog.Skins.Length - 1)];
+                bool ok = GameLoop.Instance.BuyOrEquipPlayerSkin(ps.id);
+                if (ok) AudioManager.Instance?.PlayBuyConfirm();
+                else AudioManager.Instance?.PlayDryFire();
+                if (_wepStatusFeedbackText != null)
+                {
+                    _wepStatusFeedbackText.text = ok
+                        ? $"OPERATOR EQUIPPED: {ps.displayName} — APPLIED TO YOUR CHARACTER & HANDS!"
+                        : $"NEED ${ps.cost - GameLoop.Instance.WalletCash:N0} MORE FOR {ps.displayName}!";
+                    _wepStatusFeedbackText.color = ok ? Palette.HealthGreen : Palette.DangerRed;
+                }
+                RefreshTitleLobbyVisuals();
+                return;
+            }
             if (_armoryCategory == 2)
             {
                 WeaponSkinDef sk = WeaponSkinCatalog.Skins[Mathf.Clamp(_skinCarouselIndex, 0, WeaponSkinCatalog.Skins.Length - 1)];
@@ -2885,12 +2945,15 @@ namespace StrikeZone
             if (_wepStripRowObj != null) _wepStripRowObj.SetActive(_armoryCategory == 0);
             if (_grenadeStripRowObj != null) _grenadeStripRowObj.SetActive(_armoryCategory == 1);
             if (_skinStripRowObj != null) _skinStripRowObj.SetActive(_armoryCategory == 2);
+            if (_playerSkinStripRowObj != null) _playerSkinStripRowObj.SetActive(_armoryCategory == 3);
             if (_armoryCatWeaponsBtn != null)
                 SetButtonAccentColor(_armoryCatWeaponsBtn, _armoryCategory == 0 ? Palette.Accent : Palette.PanelMid, _armoryCategory == 0 ? Palette.Shadow : Palette.TextLight);
             if (_armoryCatGrenadesBtn != null)
                 SetButtonAccentColor(_armoryCatGrenadesBtn, _armoryCategory == 1 ? Palette.HealthGreen : Palette.PanelMid, _armoryCategory == 1 ? Palette.Shadow : Palette.TextLight);
             if (_armoryCatSkinsBtn != null)
                 SetButtonAccentColor(_armoryCatSkinsBtn, _armoryCategory == 2 ? Palette.ArmorBlue : Palette.PanelMid, _armoryCategory == 2 ? Palette.Shadow : Palette.TextLight);
+            if (_armoryCatPlayerSkinsBtn != null)
+                SetButtonAccentColor(_armoryCatPlayerSkinsBtn, _armoryCategory == 3 ? new Color(0.76f, 0.42f, 1.0f, 1f) : Palette.PanelMid, _armoryCategory == 3 ? Palette.Shadow : Palette.TextLight);
 
             if (_armoryCategory == 1)
             {
@@ -2900,6 +2963,11 @@ namespace StrikeZone
             if (_armoryCategory == 2)
             {
                 RefreshSkinStoreVisuals();
+                return;
+            }
+            if (_armoryCategory == 3)
+            {
+                RefreshPlayerSkinStoreVisuals();
                 return;
             }
 
@@ -3146,6 +3214,53 @@ namespace StrikeZone
             }
         }
 
+        private void RefreshPlayerSkinStoreVisuals()
+        {
+            _playerSkinCarouselIndex = Mathf.Clamp(_playerSkinCarouselIndex, 0, PlayerSkinCatalog.Skins.Length - 1);
+            PlayerSkinDef ps = PlayerSkinCatalog.Skins[_playerSkinCarouselIndex];
+            int wallet = GameLoop.Instance.WalletCash;
+            bool unlocked = GameLoop.Instance.IsPlayerSkinUnlocked(ps.id);
+            bool eq = GameLoop.Instance.ActivePlayerSkinId == ps.id;
+            bool canAfford = wallet >= ps.cost;
+
+            _wepCarImg.sprite = LoadLobbySprite(ps.previewPath);
+            _wepCarCatText.text = unlocked ? "OPERATOR OUTFIT • UNLOCKED" : "OPERATOR OUTFIT • SHOP";
+            _wepCarTitleText.text = ps.displayName;
+            _wepCarDescArText.text = ArabicShaper.ShapeParagraph(ps.arabicDesc, 52);
+
+            string[] sLabels = { "ARMOR LOOK", "GLOSS SHINE", "GLOW FX", "RARITY" };
+            float[] fills = { ps.metallic, ps.smoothness, Mathf.Clamp01(ps.emissionColor.maxColorComponent * 2.5f), Mathf.Clamp01((ps.cost + 400f) / 3200f) };
+            string[] vals = { ps.cost >= 2000 ? "ELITE" : "TACTICAL", $"{Mathf.RoundToInt(ps.smoothness * 100)}%", ps.emissionColor.maxColorComponent > 0.05f ? "GLOWING" : "MATTE", ps.cost >= 2000 ? "LEGEND" : (ps.cost >= 1000 ? "RARE" : "COMMON") };
+            for (int i = 0; i < 4; i++)
+            {
+                if (_wepStatLabels[i] != null) _wepStatLabels[i].text = sLabels[i];
+                _wepStatBars[i].fillAmount = fills[i];
+                _wepStatValTexts[i].text = vals[i];
+            }
+
+            _wepCarPriceBadgeBg.color = eq ? Palette.HealthGreen : (unlocked ? Palette.ArmorBlue : (canAfford ? Palette.Accent : Palette.DangerRed));
+            _wepCarPriceBadgeText.color = (eq || unlocked || canAfford) ? Palette.Shadow : Palette.TextLight;
+            _wepCarPriceBadgeText.text = eq ? "EQUIPPED OPERATOR" : (unlocked ? "OWNED — EQUIP" : $"LOCKED  •  ${ps.cost:N0}");
+
+            SetButtonAccentColor(_wepActionBtn, eq ? Palette.HealthGreen : (unlocked ? Palette.ArmorBlue : (canAfford ? Palette.Accent : new Color(0.28f, 0.14f, 0.16f, 0.96f))), (eq || unlocked || canAfford) ? Palette.Shadow : Palette.TextLight);
+            _wepActionBtnText.text = eq ? "CURRENTLY EQUIPPED" : (unlocked ? $"EQUIP {ps.displayName}" : (canAfford ? $"BUY & EQUIP  (${ps.cost:N0})" : $"NEED ${ps.cost - wallet:N0} MORE"));
+
+            for (int p = 0; p < _playerSkinStripBtns.Length; p++)
+            {
+                if (_playerSkinStripBtns[p] == null) continue;
+                PlayerSkinDef item = PlayerSkinCatalog.Skins[p];
+                bool focused = p == _playerSkinCarouselIndex;
+                bool activeEq = GameLoop.Instance.ActivePlayerSkinId == item.id;
+                bool own = GameLoop.Instance.IsPlayerSkinUnlocked(item.id);
+                Color bg = focused ? Palette.Accent : (activeEq ? Palette.HealthGreen : (own ? Palette.CharacterPrimary : new Color(0.11f, 0.13f, 0.17f, 0.92f)));
+                Color tc = (focused || activeEq) ? Palette.Shadow : Palette.TextLight;
+                SetButtonAccentColor(_playerSkinStripBtns[p], bg, tc);
+                var pl = _playerSkinStripBtns[p].GetComponentInChildren<TMP_Text>();
+                if (pl != null)
+                    pl.text = activeEq ? $"{item.displayName.Split(' ')[0]} [ON]" : (own ? $"{item.displayName.Split(' ')[0]} [OWN]" : $"{item.displayName.Split(' ')[0]} ${item.cost:N0}");
+            }
+        }
+
         private void BuildLobbyProfilePage(RectTransform shellRt)
         {
             _lobbyPageProfile = new GameObject("LobbyPageProfile");
@@ -3233,7 +3348,8 @@ namespace StrikeZone
                     $"BEST ZOMBIE WAVE:    WAVE {Mathf.Max(1, gl.CareerBestZombieWave)}\n\n" +
                     $"STORY CAMPAIGN:      {storyDone} / {StoryMissionManager.Episodes.Length} EPISODES UNLOCKED\n" +
                     $"WEAPONS OWNED:       {gl.OwnedWeaponCount} / {MenuWeapons.Length}\n" +
-                    $"SKINS OWNED:         {gl.UnlockedSkinCount} / {WeaponSkinCatalog.Skins.Length}  ({WeaponSkinCatalog.GetSkin(gl.ActiveSkinId).displayName})\n" +
+                    $"WEAPON SKINS:        {gl.UnlockedSkinCount} / {WeaponSkinCatalog.Skins.Length}  ({WeaponSkinCatalog.GetSkin(gl.ActiveSkinId).displayName})\n" +
+                    $"PLAYER SKINS:        {gl.UnlockedPlayerSkinCount} / {PlayerSkinCatalog.Skins.Length}  ({PlayerSkinCatalog.GetSkin(gl.ActivePlayerSkinId).displayName})\n" +
                     $"ARMOR VEST:          {GameLoop.ArmorTierLabels[gl.ArmorTier]}  ({gl.StartingArmor} AP • {Mathf.RoundToInt(gl.ArmorAbsorbRatio * 100)}% ABSORB)\n" +
                     $"GRENADE CARRY:       {3 + gl.BonusGrenades} PER MATCH  ({FragGrenade.GetSpec(gl.SelectedGrenadeType).shortLabel})";
             }
@@ -3301,7 +3417,7 @@ namespace StrikeZone
                 int mi = _mapCarouselIndex;
                 bool selected = mi == _draftMap;
                 _mapCarImg.sprite = LoadLobbySprite($"LobbyUI/Map_{mi}");
-                _mapCarBadgeText.text = $"ARENA {mi + 1}/{GameLoop.MapSceneNames.Length}  •  {GameLoop.MapSceneNames[mi].ToUpperInvariant()}";
+                _mapCarBadgeText.text = $"ARENA {mi + 1}/{GameLoop.MapSceneNames.Length}  •  {GameLoop.MapSceneNames[mi].Replace("PubgVillage", "ValleyVillage").ToUpperInvariant()}";
                 _mapCarTitleAr.text = ArabicShaper.Shape(ArenaTitlesAr[mi]);
                 _mapCarShortAr.text = ArabicShaper.Shape(_draftMode == GameModeType.ZombieSurvival ? "وضع الزومبي والزعماء" : (_draftMode == GameModeType.BombDefusal ? "وضع زرع وفك القنبلة" : "قتال الفرق التكتيكي"));
                 _mapCarNarrativeAr.text = ArabicShaper.ShapeParagraph(ArenaDescsAr[mi], 50);
@@ -3383,7 +3499,7 @@ namespace StrikeZone
 
                 var lbl = _mapStripBtns[i].GetComponentInChildren<TMP_Text>();
                 if (lbl != null)
-                    lbl.text = storyMode ? (unlocked ? $"EP {i + 1:00}" : $"EP {i + 1:00} [LOCK]") : GameLoop.MapSceneNames[i].Replace("Outpost", "").Replace("District", "");
+                    lbl.text = storyMode ? (unlocked ? $"EP {i + 1:00}" : $"EP {i + 1:00} [LOCK]") : GameLoop.MapSceneNames[i].Replace("PubgVillage", "ValleyVillage").Replace("Outpost", "").Replace("District", "");
             }
         }
 

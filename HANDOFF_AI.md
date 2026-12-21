@@ -1,6 +1,6 @@
 # StrikeZoneFPS — AI & Developer Handoff Guide (ملف متابعة المشروع)
 
-> **آخر تحديث:** 2026-12-21 (`v38` — Dual-Mode OMNI-X Toggle, 6 Purchasable 3D Weapon Skins, PubgVillage 10-House Map replacing TacticalHouse, Ballistic Armor Vest Lv1–4, Cinematic Victory/Defeat Fanfare & Level/Stats Progress Page)  
+> **آخر تحديث:** 2026-12-21 (`v39` — 6 Purchasable Player/Operator Skins + Multiplayer Sync, Realistic Valley Village w/ Perlin Mountain Range & Zero PUBG Branding, True Full-Auto Scoped OMNI-X Sniper-AR)  
 > **للمستخدم:** تقدر تعطي هذا الملف (`HANDOFF_AI.md`) لأي AI جديد أو تفتحه في محادثة جديدة، وهيفهم فوراً إحنا وصلنا لفين، بنية المشروع، إزاي يبني APK/EXE بدون مشاكل، وإزاي يكمّل شغل على اللعبة مباشرة.
 
 ---
@@ -161,17 +161,14 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v38)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v39)
 
-- **تحديث `v38` — ترقية `OMNI-X HYBRID` (قناص + رشاش مع زر تبديل `[V]`) + متجر 6 سكنات ثلاثية الأبعاد للأسلحة + حذف `TacticalHouse` واستبدالها بقرية `PubgVillage` (10 بيوت شبه ببجي) + شراء وترقية درع الحماية (`LV1..LV4`) + أصوات انتصار وهزيمة سينمائية + صفحة كاملة للتقدم والليفل (`LEVEL/STATS`):**
-  - **سلاح `OMNI-X HYBRID (SNIPER+AR)` (`WeaponData.cs`, `WeaponArsenal.cs`, `PlayerFPSController.cs`, `TacticalHUD.cs`):** رُفع جانب الرشاش (`34 dmg`, `652 RPM`, مخزن `35 / 140`) مع بقاء السكوب `105 dmg` (`18°`) + إضافة زر تبديل فوري **`[V]`** وشارة HUD تفاعلية **`[V] AR + SCOPE SNIPER` ↔ `[V] SNIPER LOCKED`** تتيح القنص المباشر أو التبديل الفوري بين القناص والرشاش!
-  - **متجر السكنات `WEAPON SKINS (6)` (`WeaponSkinData.cs`, `Assets/Resources/Skins/`, `Assets/Resources/LobbyUI/Skin_*.png`, `WeaponArsenal.ApplyActiveSkin`):** `STANDARD OPS ($0)`، `DESERT SANDSTORM ($750)`، `ARCTIC GHOST ($950)`، `CRIMSON VIPER ($1,200)`، `CYBER NEON ($1,800)`، **`ROYAL GOLD 24K ($2,500)`** — تُطبَّق فعلياً على مجسم السلاح ثلاثي الأبعاد باللمعان والإضاءة.
-  - **حذف الماب الضعيف وإضافة قرية `PubgVillage.unity` (`Assets/Editor/PubgVillageBuilder.cs`, `BatchApkBuilder.cs`, `EnvironmentRealismEnhancer.cs`, `StoryMissionManager.cs`):** إزالة `TacticalHouse` (البيت الوحيد الفارغ) من البناء والاستبدال في الخانة رقم `5` بماب **`PubgVillage`** (`132m × 132m` تضم **10 بيوت قابلة للدخول** منها 4 بطابقين بسلالم داخلية وشرفات، طرق متقاطعة، أسوار، 22 شجرة، 4 سيارات `Jeep Renegade 2016`، تلال خضراء، و`NavMesh` مخبوز + صورة معاينة GPU حقيقية `Map_5.png`).
-  - **شراء وترقية درع الحماية (`GRENADES & ARMOR (5)` — `GameLoop.cs`, `PlayerFPSController.cs`, `Wep_ArmorVest.png`):** 4 مستويات (`LV1 25AP / 35%` مجاني ← `LV2 55AP / 42%` `$700` ← `LV3 85AP / 48%` `$1,250` ← **`LV4 100AP / 55%` `$1,950`**) تطبق عند النزول وإعادة النزول في كل الأطوار.
-  - **أصوات انتصار وهزيمة واضحة ومميزة (`AudioSynth.cs`, `AudioManager.cs`, `TacticalHUD.cs`):** معزوفة انتصار **`2.95s`** نحاسية متصاعدة + طبل `Timpani` مقابل لحن هزيمة **`2.85s`** هابط عميق، مع عنوان `VICTORY! / DEFEAT` + سطر عربي سليم (`UnityEngine.UI.Text` + `ArabicShaper`) وعرض **`+XP`** و**`LEVEL UP!`** في شاشة النهاية.
-  - **صفحة التقدم والمستوى الجديدة (`LEVEL/STATS` — تبويب 4 في `TacticalHUD.cs` + `GameLoop.cs`):** نظام `XP` ومستويات `1..99` ورتب عربية/إنجليزية (`مجند جديد` حتى `أسطورة أوميجا`) مع مكافأة **`+$250`** تلقائية لكل ترقية ليفل وشريط `XP` وسجل كامل (`المباريات، الانتصارات، نسبة الفوز، القتلات، الهيدشوت، أفضل موجة زومبي، القصة، الأسلحة، السكنات، الدرع، القنابل`).
-- **نتائج الفحص التلقائي والبصري (`VerifyV38Runtime`, Win64 Standalone):** الجولة الأولى (`9/11`) التقطت مربعات عربي في `TMP_Text` لعنوان النهاية و`Map_5` الرمادي — أُصلحت بالكامل في الجولة الثانية: **`PASS=11 FAIL=0 EXCEPTIONS=0 RUNTIME2_EXIT=0`**.
-- **Win64 & Android APK:** تم تحديث البناء النهائي بالكامل وإصدار **`v38`** على GitHub (`asdasdzx55/StrikeZoneFPS`).
+- **تحديث `v39` — سكنات اللاعبين (`PLAYER SKINS (6)`) + إزالة اسم `ببجي/PUBG` وتطوير واقعية قرية الوادي + إبقاء `OMNI-X HYBRID` رشاشًا أوتوماتيكًا حتى مع فتح السكوب:**
+  - **سكنات اللاعبين (`PLAYER SKINS (6)` — `PlayerSkinData.cs`, `GameLoop.cs`, `WeaponArsenal.ApplyActivePlayerSkin`, `NetworkPlayerAvatar.NetPlayerSkinId`, `Assets/Resources/LobbyUI/Char_*.png`):** إضافة تبويب فرعي رابع في المتجر بجانب الأسلحة والقنابل/الدروع وسكنات الأسلحة لعرض وشراء 6 بدلات تكتيكية (`SWAT OPERATOR $0`, `DESERT RECON $800`, `JUNGLE RANGER $950`, `ARCTIC GHOST $1,100`, `SHADOW OPS $1,200`, `GOLD COMMANDER $2,800`) تُطبّق على **أذرع وقفازات اللاعب في المنظور الأول** مع الحفاظ على خامة الجلد، وتُزامَن أونلاين على **مجسم اللاعب ثلاثي الأبعاد** (`NetPlayerSkinId`).
+  - **إزالة أي ذكر لكلمة `ببجي`/`PUBG` ورفع واقعية `قرية الوادي` (`PubgVillageBuilder.cs`, `StoryMissionManager.cs`, `TacticalHUD.cs`):** تغيير كل العناوين الظاهرة إلى **`قرية الوادي (10 بيوت قابلة للدخول)` / `VALLEY VILLAGE`**، وإعادة بناء القرية بتفاصيل واقعية (واجهات متآكلة، قواعد حجرية، أبواب خشبية مفتوحة ومظلات معدنية، نوافذ بزجاج وإطارات، مداخن ووحدات تكييف، شوارع متشققة، أعمدة إنارة دافئة، أشجار متعددة الطبقات، وسلسلة جبال متصلة مولّدة بـ `Perlin Noise Mesh` بدلاً من الكتل المكعبة، مع صورة معاينة GPU حقيقية `Map_5.png`).
+  - **تعديل `OMNI-X HYBRID` ليفضل رشاشًا أوتوماتيكًا حتى مع فتح السكوب (`WeaponArsenal.cs`, `TacticalHUD.cs`):** الوضع الافتراضي **`[V] SCOPED AUTO-SNIPER`** يطلق رشاشًا سريعًا **`652 RPM`** بدقة قناص وضرر عالٍ **`52` (`130` هيدشوت)** حتى مع فتح السكوب `18°`! مع بقاء `[V]` خيارًا ثانويًا لقنص الطلقة الواحدة الثقيلة (`105` ضرر).
+- **نتائج الفحص التلقائي والبصري (`VerifyV39Runtime`, Win64 Standalone):** **`PASS=6 FAIL=0 EXCEPTIONS=0`** (جولتان — استُبدلت الجبال المكعبة بسلسلة جبال `Perlin Noise Mesh` وتُحفَظ خامة القفازات الجلدية في الجولة 2 مع تأكيد خلو النصوص من `PUBG`/`ببجي` وعمل شراء السكن الذهبي وبقاء `OMNI-X` رشاشًا أوتوماتيكًا مع السكوب).
+- **Win64 & Android APK:** تم تحديث البناء النهائي بالكامل وإصدار **`v39`** على GitHub (`asdasdzx55/StrikeZoneFPS`).
 
 ---
 
@@ -183,6 +180,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v38 — سلاح OMNI-X HYBRID مزدوج قناص+رشاش بزر تبديل [V]، متجر 6 سكنات ثلاثية الأبعاد تُطبَّق على السلاح، استبدال TacticalHouse بقرية PubgVillage من 10 بيوت قابلة للدخول، شراء درع حماية LV1–LV4، أصوات انتصار 2.95s وهزيمة 2.85s واضحة، وصفحة LEVEL/STATS لمتابعة التقدم والرتب والـXP، إضافة لأنظمة v25–v37) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v39 — متجر 6 سكنات لاعبين تُطبَّق على أذرع FPS ومجسم الأونلاين + 6 سكنات أسلحة، قرية الوادي الواقعية من 10 بيوت قابلة للدخول مع جبال Perlin Noise Mesh وبدون أي ذكر لكلمة ببجي/PUBG، وسلاح OMNI-X يطلق رشاشًا أوتوماتيكًا سريعًا حتى مع فتح السكوب، إضافة لأنظمة v25–v38) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

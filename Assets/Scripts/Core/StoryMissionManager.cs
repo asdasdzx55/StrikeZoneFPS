@@ -121,17 +121,17 @@ namespace StrikeZone
                 storyNarrativeAr = "عند الغروب تتسلل من الجناح الشمالي المعاكس للوادي لمباغتة قائد المرتزقة 'الأفعى الحمراء' وانتزاع بطاقة الدخول المشفرة."
             },
             new StoryEpisodeDef {
-                index = 6, code = "EP 07", title = "SUNSET VILLAGE", titleAr = "اقتحام قرية الغروب (ببجي)", sceneName = "PubgVillage", isCorridorSectors = false,
+                index = 6, code = "EP 07", title = "VALLEY VILLAGE", titleAr = "اقتحام قرية الوادي (10 بيوت)", sceneName = "PubgVillage", isCorridorSectors = false,
                 soldiers = 8, zombies = 2, bosses = 0, useHorrorTitanBoss = false, requiresExtraction = true, staggerReinforcements = true,
-                hasSectorRoute = true, sectorTag = "TOWN • MAIN STREET", playerStartPos = new Vector3(0f, 0.12f, -44f), playerStartYaw = 0f,
+                hasSectorRoute = true, sectorTag = "VALLEY • MAIN STREET", playerStartPos = new Vector3(0f, 0.12f, -44f), playerStartYaw = 0f,
                 enemyZoneCenter = new Vector3(0f, 0f, 0f), enemyZoneRadius = 32f, hasCheckpoint = true, checkpointPos = new Vector3(0f, 0.12f, -4f),
                 extractionPos = new Vector3(0f, 0.12f, 44f),
                 sunTint = new Color(1.0f, 0.90f, 0.72f), sunIntensity = 1.55f,
                 enemyHpScale = 1.10f, enemySpeedScale = 1.03f, completionBonusCash = 580,
-                shortDesc = "PUBG-STYLE VILLAGE • 10 ENTERABLE HOUSES & STREETS",
-                shortDescAr = "قرية البيوت الواسعة • قتال بين 10 منازل متعددة الغرف وشوارع مفتوحة",
-                storyNarrative = "Syndicate squads hold a sprawling sunset village of enterable houses, courtyards, and sniper balconies. Clear the streets house-to-house and extract north.",
-                storyNarrativeAr = "تتحصّن فرق المرتزقة داخل قرية كاملة تشبه مدن الباتل رويال تضم 10 بيوت قابلة للدخول وشوارع وسيارات. طهّر الشارع الرئيسي والبيوت ثم أخلِ شمالاً."
+                shortDesc = "TACTICAL VILLAGE • 10 ENTERABLE HOUSES & STREETS",
+                shortDescAr = "قرية الوادي • قتال واقعي بين 10 منازل متعددة الطوابق وشوارع مفتوحة",
+                storyNarrative = "Syndicate squads fortified a hillside village of enterable stone-and-plaster houses, alleyways, and rooftop balconies. Clear the streets house-to-house and extract north.",
+                storyNarrativeAr = "تتحصّن فرق المرتزقة داخل قرية الوادي التي تضم 10 بيوت حجرية قابلة للدخول، أزقة ضيقة، وساحة رئيسية متقاطعة. طهّر الشارع والبيوت ثم أخلِ شمالاً."
             },
             new StoryEpisodeDef {
                 index = 7, code = "EP 08", title = "FACTORY GATEWAY (A)", titleAr = "بوابة المصنع (الجزء 1)", sceneName = "FactoryYard", isCorridorSectors = false,

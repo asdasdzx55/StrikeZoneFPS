@@ -142,6 +142,7 @@ namespace StrikeZone
         }
 
         private readonly Dictionary<Renderer, Material[]> _skinOrigMats = new Dictionary<Renderer, Material[]>();
+        private readonly Dictionary<Renderer, Material[]> _handOrigMats = new Dictionary<Renderer, Material[]>();
         private Texture2D _activeSkinTex;
         private string _appliedSkinId = "";
 
@@ -175,7 +176,10 @@ namespace StrikeZone
             {
                 GameLoop.Instance.SkinChanged -= ApplyActiveSkin;
                 GameLoop.Instance.SkinChanged += ApplyActiveSkin;
+                GameLoop.Instance.PlayerSkinChanged -= ApplyActivePlayerSkin;
+                GameLoop.Instance.PlayerSkinChanged += ApplyActivePlayerSkin;
                 ApplyActiveSkin(GameLoop.Instance.ActiveSkinId);
+                ApplyActivePlayerSkin(GameLoop.Instance.ActivePlayerSkinId);
             }
             SelectSlot(0);
         }
@@ -650,8 +654,12 @@ namespace StrikeZone
         {
             _owner?.ClearSpawnProtectionOnAttack();
             WeaponConfig cfg = ActiveWeapon;
-            bool isHybridSniperMode = cfg.id == "hybrid_sniper_ar" && (IsHybridLockedSniper || (_owner != null && _owner.IsScoped));
-            _nextFireTime = Time.time + (isHybridSniperMode ? 0.62f : cfg.fireInterval);
+            // OMNI-X HYBRID stays FULL-AUTO RAPID-FIRE (652 RPM) EVEN WITH SNIPER SCOPE OPEN!
+            // Optional [V] toggle lets the player lock into slow Heavy Bolt Sniper (105 dmg / 0.55s) if desired.
+            bool isHybridWeapon = cfg.id == "hybrid_sniper_ar";
+            bool isHybridScopedAuto = isHybridWeapon && !IsHybridLockedSniper && (_owner != null && _owner.IsScoped);
+            bool isHybridHeavyBolt = isHybridWeapon && IsHybridLockedSniper;
+            _nextFireTime = Time.time + (isHybridHeavyBolt ? 0.55f : cfg.fireInterval);
             _magAmmo[ActiveSlot]--;
             GameLoop.Instance?.RecordShotFired();
             ShotFiredByPlayer?.Invoke();
@@ -666,16 +674,16 @@ namespace StrikeZone
             float sprayBoost = Mathf.Lerp(1f, cfg.sustainRecoilMult, _sustainedSpray);
 
             float recoilMult = (_owner != null && _owner.IsScoped) ? 0.58f : 1f;
-            float kickScale = isShotgun ? 1.25f : (cfg.id == "awp_sniper" || isHybridSniperMode ? 1.35f : (cfg.id == "minigun_500" ? 0.65f : 1f));
+            float kickScale = isShotgun ? 1.25f : (cfg.id == "awp_sniper" || isHybridHeavyBolt ? 1.35f : (isHybridScopedAuto ? 0.92f : (cfg.id == "minigun_500" ? 0.65f : 1f)));
             _recoilZ = -0.044f * recoilMult * kickScale;
             _recoilPitchVis = -3.4f * recoilMult * kickScale;
             _recoilRollVis = UnityEngine.Random.Range(-1.8f, 1.8f) * recoilMult * kickScale;
             if (ActiveSlot == 1) _pistolSlideKick = 0.032f;
 
-            DynamicSpread += (isShotgun ? 0.018f : (isHybridSniperMode ? 0.0012f : 0.0065f)) * recoilMult * sprayBoost;
+            DynamicSpread += (isShotgun ? 0.018f : (isHybridHeavyBolt ? 0.0012f : (isHybridScopedAuto ? 0.0018f : 0.0065f))) * recoilMult * sprayBoost;
             float yawKick = UnityEngine.Random.Range(-cfg.recoilYaw, cfg.recoilYaw) * recoilMult * sprayBoost;
-            _owner?.ApplyRecoil((isHybridSniperMode ? 2.1f : cfg.recoilPitch) * recoilMult * sprayBoost, yawKick);
-            if (_muzzleLight != null) _muzzleLight.intensity = (cfg.id == "smg_mp") ? 0.85f : (isShotgun || cfg.id == "m249_lmg" || cfg.id == "minigun_500" || cfg.id == "awp_sniper" || isHybridSniperMode ? 4.1f : (ActiveSlot == 1 ? 2.1f : 2.9f));
+            _owner?.ApplyRecoil((isHybridHeavyBolt ? 2.1f : (isHybridScopedAuto ? 0.72f : cfg.recoilPitch)) * recoilMult * sprayBoost, yawKick);
+            if (_muzzleLight != null) _muzzleLight.intensity = (cfg.id == "smg_mp") ? 0.85f : (isShotgun || cfg.id == "m249_lmg" || cfg.id == "minigun_500" || cfg.id == "awp_sniper" || isHybridHeavyBolt || isHybridScopedAuto ? 4.1f : (ActiveSlot == 1 ? 2.1f : 2.9f));
 
             Vector3 camOrigin = viewCamera.transform.position;
             Vector3 muzzlePos = _muzzleAnchors[ActiveSlot] != null
@@ -685,10 +693,10 @@ namespace StrikeZone
                 ? _ejectAnchors[ActiveSlot].position
                 : (camOrigin + viewCamera.transform.forward * 0.36f + viewCamera.transform.right * 0.19f - viewCamera.transform.up * 0.12f);
 
-            string visualShotId = isHybridSniperMode ? "awp_sniper" : cfg.id;
+            string visualShotId = isHybridHeavyBolt ? "awp_sniper" : cfg.id;
             VfxPool.Instance?.SpawnMuzzleBurst(muzzlePos, viewCamera.transform.forward, visualShotId);
             VfxPool.Instance?.SpawnShellCasing(ejectPos, viewCamera.transform.right, viewCamera.transform.up, viewCamera.transform.forward, isShotgun);
-            AudioManager.Instance?.PlayWeaponFire(cfg.kind, transform.position, true, cfg.audioPitch, cfg.audioVolume, visualShotId);
+            AudioManager.Instance?.PlayWeaponFire(cfg.kind, transform.position, true, isHybridScopedAuto ? 0.92f : cfg.audioPitch, cfg.audioVolume, visualShotId);
 
             string pName = _owner != null ? _owner.PlayerLabel : "YOU (SWAT)";
             TeamSide pTeam = _owner != null ? _owner.Team : TeamSide.Swat;
@@ -696,7 +704,7 @@ namespace StrikeZone
             Vector3 attackerWorldPos = _owner != null ? _owner.transform.position : camOrigin;
 
             int pelletCount = Mathf.Max(1, cfg.pellets);
-            float effectiveSpread = isHybridSniperMode ? 0.0005f : (DynamicSpread + cfg.pelletSpread);
+            float effectiveSpread = isHybridHeavyBolt ? 0.0005f : (isHybridScopedAuto ? 0.0014f : (DynamicSpread + cfg.pelletSpread));
             bool anyPelletHit = false;
             bool anyHeadshot = false;
             Vector3 firstEndPoint = camOrigin + viewCamera.transform.forward * cfg.range;
@@ -707,15 +715,15 @@ namespace StrikeZone
                 Vector3 dir = (viewCamera.transform.forward + viewCamera.transform.right * jitter.x + viewCamera.transform.up * jitter.y).normalized;
                 Vector3 endPoint = camOrigin + dir * cfg.range;
 
-                float assistRadius = isShotgun ? 0.08f : (cfg.id == "awp_sniper" || isHybridSniperMode ? 0.07f : 0.12f);
+                float assistRadius = isShotgun ? 0.08f : (cfg.id == "awp_sniper" || isHybridHeavyBolt || isHybridScopedAuto ? 0.08f : 0.12f);
                 if (CastBulletRay(camOrigin, dir, cfg.range, pTeam, selfRoot, true, assistRadius, out RaycastHit bestHit, out Hitbox bestHb))
                 {
                     endPoint = bestHit.point;
                     if (bestHb != null)
                     {
-                        int baseDmg = isHybridSniperMode ? 105 : cfg.damage;
+                        int baseDmg = isHybridHeavyBolt ? 105 : (isHybridScopedAuto ? 52 : cfg.damage);
                         int dmg = isShotgun ? ComputeShotgunPelletDamage(baseDmg, bestHit.distance) : baseDmg;
-                        if (bestHb.ApplyHit(dmg, isHybridSniperMode ? 2.6f : cfg.headshotMultiplier, pName, pTeam, bestHit.point, bestHit.normal, dir, true, cfg.displayName, attackerWorldPos))
+                        if (bestHb.ApplyHit(dmg, isHybridHeavyBolt ? 2.6f : (isHybridScopedAuto ? 2.5f : cfg.headshotMultiplier), pName, pTeam, bestHit.point, bestHit.normal, dir, true, cfg.displayName, attackerWorldPos))
                         {
                             anyPelletHit = true;
                             if (bestHb.isHeadshot) anyHeadshot = true;
@@ -1336,7 +1344,50 @@ namespace StrikeZone
         private void OnDestroy()
         {
             if (GameLoop.Instance != null)
+            {
                 GameLoop.Instance.SkinChanged -= ApplyActiveSkin;
+                GameLoop.Instance.PlayerSkinChanged -= ApplyActivePlayerSkin;
+            }
+        }
+
+        public void ApplyActivePlayerSkin(string skinId)
+        {
+            if (_handsRig == null) return;
+            PlayerSkinDef sk = PlayerSkinCatalog.GetSkin(string.IsNullOrEmpty(skinId) ? "swat_default" : skinId);
+            foreach (Renderer r in _handsRig.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (!_handOrigMats.ContainsKey(r))
+                    _handOrigMats[r] = r.sharedMaterials;
+                if (sk.id == "swat_default")
+                {
+                    r.sharedMaterials = _handOrigMats[r];
+                }
+                else
+                {
+                    Material[] orig = _handOrigMats[r];
+                    Material[] cloned = new Material[orig.Length];
+                    for (int m = 0; m < orig.Length; m++)
+                    {
+                        Material src = orig[m];
+                        // Preserve original fabric/leather textures on FPS sleeves & gloves while tinting with outfit colorway!
+                        Material mat = src != null ? new Material(src) : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+                        Color col = (m % 2 == 0) ? sk.suitColor : sk.accentColor;
+                        if (sk.id == "gold_commander") col = new Color(0.84f, 0.68f, 0.28f); // brushed satin gold-black tactical glove
+                        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+                        if (mat.HasProperty("_Color")) mat.SetColor("_Color", col);
+                        if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", Mathf.Min(sk.metallic, 0.65f));
+                        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", Mathf.Min(sk.smoothness, 0.58f));
+                        if (sk.emissionColor.maxColorComponent > 0.01f)
+                        {
+                            mat.EnableKeyword("_EMISSION");
+                            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", sk.emissionColor * 0.45f);
+                        }
+                        cloned[m] = mat;
+                    }
+                    r.sharedMaterials = cloned;
+                }
+            }
         }
 
         public void ApplyActiveSkin(string skinId)
