@@ -744,21 +744,27 @@ namespace StrikeZone
         private void RefreshTeamColor()
         {
             if (teamTintRenderers == null) return;
-            Color teamTint = (TeamSide)NetTeam.Value == TeamSide.Swat ? Palette.ArmorBlue : Palette.DangerRed;
             PlayerSkinDef sk = PlayerSkinCatalog.GetSkin(NetPlayerSkinId.Value.ToString());
-            bool hasCustom = sk.id != "swat_default";
+            bool keepSignatureGold = sk.id == "swat_default" || sk.id == "gold_commander";
             MaterialPropertyBlock mpb = new MaterialPropertyBlock();
             for (int i = 0; i < teamTintRenderers.Length; i++)
             {
                 Renderer r = teamTintRenderers[i];
                 if (r == null) continue;
+                if (keepSignatureGold)
+                {
+                    r.SetPropertyBlock(null);
+                    continue;
+                }
                 r.GetPropertyBlock(mpb);
-                Color baseC = hasCustom
-                    ? (i % 2 == 0 ? sk.suitColor : sk.accentColor)
-                    : (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_BaseColor") ? r.sharedMaterial.GetColor("_BaseColor") : Color.white);
-                Color blended = hasCustom ? Color.Lerp(baseC, teamTint, 0.16f) : Color.Lerp(baseC, teamTint, 0.42f);
-                mpb.SetColor("_BaseColor", blended);
-                mpb.SetColor("_Color", blended);
+                bool isArmorPlate = r.name.StartsWith("ArmorGold_");
+                Color col = isArmorPlate ? sk.accentColor : sk.suitColor;
+                if (sk.id == "desert_recon") col = isArmorPlate ? new Color(0.84f, 0.72f, 0.46f) : new Color(0.46f, 0.39f, 0.28f);
+                else if (sk.id == "jungle_ranger") col = isArmorPlate ? new Color(0.42f, 0.56f, 0.30f) : new Color(0.18f, 0.25f, 0.14f);
+                else if (sk.id == "arctic_ghost") col = isArmorPlate ? new Color(0.62f, 0.78f, 0.94f) : new Color(0.84f, 0.89f, 0.94f);
+                else if (sk.id == "shadow_ops") col = isArmorPlate ? new Color(0.76f, 0.12f, 0.14f) : new Color(0.09f, 0.10f, 0.12f);
+                mpb.SetColor("_BaseColor", col);
+                mpb.SetColor("_Color", col);
                 r.SetPropertyBlock(mpb);
             }
         }

@@ -161,7 +161,15 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v39)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v40)
+
+- **تحديث `v40` — استبدال مجسم الشرطي الطفولي ذي الشورت (`Character_SWAT_A.fbx`) بعميل تكتيكي واقعي مدرّع بالأسود المطفي والذهب المعدني `24K` (مطابق لصورة `GOLD COMMANDER`):**
+  - **جسم كامل واقعي + خامات PBR مخصّصة (`2048px`):** استُبدل `Character_SWAT_A.fbx` بنموذج `SK_Military_Survivalist.fbx` كامل الطول (بنطال قتالي طويل، سترة `MOLLE`، قفازات جلدية، وبوت تكتيكي بأربطة ذهبية) داخل `SwatSoldier.prefab`، `NetworkPlayerAvatar.prefab` (`tintTargets=9`)، `IndustrialDistrict.unity` (`1` بوت مفكوك)، و`FactoryYard.unity` (`4` بوتات مفكوكة).
+  - **رسم UV مخصّص بدون تداخل (`Assets/Textures/SwatArmored/` + `Assets/Materials/SwatArmored/`):** 5 خرائط `Albedo` + 5 خرائط `Metallic/Smoothness` خطية مع خرائط `Normal` الأصلية؛ ألواح الصدر والجانبين والكتفين والركبتين وبند مفاصل القفازات مطلية بذهب `Satin 24K` مصقول يتحرك بانسيابية كاملة مع كل أنيميشن بدون أي `Clipping`.
+  - **خوذة باليستية هندسية ملساء (`Assets/Meshes/SwatArmored/` + `TacticalSwatUpgradeBuilder.cs`):** إخفاء `SK_Military_Head1` تحت قناع `Balaclava` أسود (صفر ظهور للأنف أو الشفاه)، وبناء `Mesh` ملساء مخصّصة لكل من قبة الخوذة (مع تنعيم خط اللحام الخلفي 360°)، درع الوجه الذهبي العاكس المنحني (`GoldVisorMesh`)، واقي الفك والذقن المحكم (`MandibleMaskMesh`)، حامل المنظار الليلي (`NvgShroudMesh`) الملتصق بالجبهة، سكك التثبيت الجانبية، وسماعات الأذن التكتيكية.
+  - **توافق سكنات اللاعبين أونلاين (`NetworkPlayerAvatar.cs`):** الحفاظ التلقائي على المظهر الأسود/الذهبي المميّز لـ `swat_default` و`gold_commander` وتلوين السكنات الأخرى ديناميكياً عبر `MaterialPropertyBlock`.
+- **نتائج الفحص البصري المقرب (`VerifyV40SwatRuntime`, 5 زوايا على Win64 GPU — 3 جولات تحسين):** `RUN_V3_EXIT=0`, `swatFound=True`, `armorParts=9`, `hasOldLowPoly=False` — خوذة ملساء تماماً، صفر أشكال بدائية، صفر تداخل، وصفر أخطاء.
+- **Win64 & Android APK:** تم البناء النهائي النظيف بعد حذف ملفات الفحص المؤقتة (`SHIP_WIN64_EXIT=0`, `SHIP_APK_EXIT=0`, `StrikeZoneFPS.apk` بحجم `324,076,198` بايت، `sha256: 16e8b03ef4e043f7516e96cb8e36c9f1fd336b6d74d4610f9e1f3b591d1f1d49`) وإصدار **`v40`** على GitHub (`asdasdzx55/StrikeZoneFPS`).
 
 - **تحديث `v39` — سكنات اللاعبين (`PLAYER SKINS (6)`) + إزالة اسم `ببجي/PUBG` وتطوير واقعية قرية الوادي + إبقاء `OMNI-X HYBRID` رشاشًا أوتوماتيكًا حتى مع فتح السكوب:**
   - **سكنات اللاعبين (`PLAYER SKINS (6)` — `PlayerSkinData.cs`, `GameLoop.cs`, `WeaponArsenal.ApplyActivePlayerSkin`, `NetworkPlayerAvatar.NetPlayerSkinId`, `Assets/Resources/LobbyUI/Char_*.png`):** إضافة تبويب فرعي رابع في المتجر بجانب الأسلحة والقنابل/الدروع وسكنات الأسلحة لعرض وشراء 6 بدلات تكتيكية (`SWAT OPERATOR $0`, `DESERT RECON $800`, `JUNGLE RANGER $950`, `ARCTIC GHOST $1,100`, `SHADOW OPS $1,200`, `GOLD COMMANDER $2,800`) تُطبّق على **أذرع وقفازات اللاعب في المنظور الأول** مع الحفاظ على خامة الجلد، وتُزامَن أونلاين على **مجسم اللاعب ثلاثي الأبعاد** (`NetPlayerSkinId`).
