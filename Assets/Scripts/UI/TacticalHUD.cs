@@ -169,6 +169,7 @@ namespace StrikeZone
         private TMP_Text _profStatValsText;
         private TMP_Text _profLadderText;
         private GameObject _omniModeBtnObj;
+        private UnityEngine.UI.Image _omniModeBtnImg;
         private TMP_Text _omniModeBtnLabel;
 
         // Tab 3 (Online Rooms) Controls
@@ -1099,6 +1100,31 @@ namespace StrikeZone
             _mobileTouchRoot.SetActive(playing && touchOn);
             if (_touchRallyBtnObj != null) _touchRallyBtnObj.SetActive(playing && touchOn && nonStory);
             if (_desktopRallyBtnObj != null) _desktopRallyBtnObj.SetActive(playing && !touchOn && nonStory);
+            PositionOmniModeButton(touchOn);
+        }
+
+        private void PositionOmniModeButton(bool touchOn)
+        {
+            if (_omniModeBtnObj == null) return;
+            RectTransform rt = _omniModeBtnObj.GetComponent<RectTransform>();
+            if (rt == null) return;
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            if (touchOn)
+            {
+                // Mobile: cleanly ABOVE TouchScopeBtn (y=496, top=540) & TouchCrouchBtn (y=444), zero overlap with Fire/Reload/Scope!
+                rt.anchoredPosition = new Vector2(-216f, 594f);
+                rt.sizeDelta = new Vector2(278f, 44f);
+                if (_omniModeBtnLabel != null) _omniModeBtnLabel.fontSize = 14;
+            }
+            else
+            {
+                // Desktop: cleanly above [Q] CALL ALLIES / [G] FRAG row (y=214)
+                rt.anchoredPosition = new Vector2(-206f, 266f);
+                rt.sizeDelta = new Vector2(276f, 38f);
+                if (_omniModeBtnLabel != null) _omniModeBtnLabel.fontSize = 13;
+            }
         }
 
         private void RefreshTouchModeLabel()
@@ -1302,10 +1328,23 @@ namespace StrikeZone
             {
                 bool isOmni = w.id == "hybrid_sniper_ar";
                 if (_omniModeBtnObj.activeSelf != isOmni) _omniModeBtnObj.SetActive(isOmni);
-                if (isOmni && _omniModeBtnLabel != null)
+                if (isOmni)
                 {
-                    _omniModeBtnLabel.text = ars.IsHybridLockedSniper ? "[V] HEAVY BOLT (105)" : "[V] SCOPED AUTO-SNIPER";
-                    _omniModeBtnLabel.color = ars.IsHybridLockedSniper ? Palette.Accent : Palette.HealthGreen;
+                    bool touchOn = _mobileTouchRoot != null
+                        ? _mobileTouchRoot.activeSelf
+                        : (MobileTouchInput.Instance != null && MobileTouchInput.Instance.IsTouchActive);
+                    PositionOmniModeButton(touchOn);
+                    if (_omniModeBtnLabel != null)
+                    {
+                        _omniModeBtnLabel.text = ars.IsHybridLockedSniper ? "[V] MODE: HEAVY BOLT" : "[V] MODE: AUTO-SNIPER";
+                        _omniModeBtnLabel.color = ars.IsHybridLockedSniper ? Palette.Accent : Palette.HealthGreen;
+                    }
+                    if (_omniModeBtnImg != null)
+                    {
+                        _omniModeBtnImg.color = ars.IsHybridLockedSniper
+                            ? new Color(0.28f, 0.20f, 0.05f, 0.90f)
+                            : new Color(0.06f, 0.20f, 0.14f, 0.90f);
+                    }
                 }
             }
         }
@@ -3688,9 +3727,11 @@ namespace StrikeZone
             _hudGrenadeText = CreateText(rt, "HudGrenadeLbl", "[G] FRAG x2", 15, Palette.Accent, TextAlignmentOptions.Right, FontStyles.Bold);
             SetRect(_hudGrenadeText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-104f, 212f), new Vector2(120f, 24f));
 
-            // Clickable/Touchable OMNI-X Dual Mode Pill (only visible when OMNI-X HYBRID is equipped!)
-            var omniBtn = CreateInstantAnchoredButton(rt, "OmniModeToggleBtn", "[V] AR + SCOPE SNIPER", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-190f, 252f), new Vector2(268f, 34f), () => GameLoop.Instance?.Player?.Arsenal?.ToggleHybridMode());
+            // Clickable/Touchable OMNI-X Dual Mode Pill (positioned cleanly above touch cluster on mobile, above rally row on desktop!)
+            var omniBtn = CreateInstantAnchoredButton(rt, "OmniModeToggleBtn", "[V] MODE: AUTO-SNIPER", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-206f, 266f), new Vector2(276f, 38f), () => GameLoop.Instance?.Player?.Arsenal?.ToggleHybridMode());
             _omniModeBtnObj = omniBtn.gameObject;
+            _omniModeBtnImg = omniBtn;
+            _omniModeBtnImg.color = new Color(0.06f, 0.20f, 0.14f, 0.90f);
             _omniModeBtnLabel = omniBtn.GetComponentInChildren<TMP_Text>();
             if (_omniModeBtnLabel != null) { _omniModeBtnLabel.fontSize = 13; _omniModeBtnLabel.color = Palette.HealthGreen; }
             _omniModeBtnObj.SetActive(false);

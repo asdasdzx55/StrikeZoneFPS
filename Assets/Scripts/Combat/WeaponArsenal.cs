@@ -489,7 +489,7 @@ namespace StrikeZone
                     else if (reloadProg < 0.76f) magDrop = 1f - Ease.OutCubic((reloadProg - 0.55f) / 0.21f);
                 }
 
-                if (ActiveWeapon.id == "hk416" && _hkBaseMag != null)
+                if ((ActiveWeapon.id == "hk416" || ActiveWeapon.id == "hybrid_sniper_ar") && _hkBaseMag != null)
                     _hkBaseMag.localPosition = _hkBaseMagRestPos + new Vector3(0f, -0.16f * magDrop, 0f);
                 else if (ActiveWeapon.id == "ak_heavy" && _akMagTransform != null)
                     _akMagTransform.localPosition = _akMagRestPos + new Vector3(-0.02f * magDrop, -0.15f * magDrop, 0f);
@@ -950,15 +950,25 @@ namespace StrikeZone
             _akParts.Add(MakeMeshPart(rifleRoot, "AK_RearEarL", boxBevel, new Vector3(0.095f, 0.055f, -0.0093f), new Vector3(0.016f, 0.011f, 0.0045f), Vector3.zero, steelMat));
             _akParts.Add(MakeMeshPart(rifleRoot, "AK_RearEarR", boxBevel, new Vector3(0.095f, 0.055f,  0.0037f), new Vector3(0.016f, 0.011f, 0.0045f), Vector3.zero, steelMat));
             _akParts.Add(MakePart(rifleRoot, "AK_SlantComp", PrimitiveType.Cylinder, new Vector3(0.388f, 0.022f, -0.0028f), new Vector3(0.015f, 0.016f, 0.015f), new Vector3(0f, 0f, 82f), Palette.Shadow));
+            // Ribbed dust-cover ridges, front barrel band & magazine catch for sharper PBR silhouette
+            for (int r = 0; r < 5; r++)
+                _akParts.Add(MakeMeshPart(rifleRoot, $"AK_DustRib{r}", boxBevel, new Vector3(-0.024f + r * 0.022f, 0.047f, -0.0028f), new Vector3(0.006f, 0.003f, 0.022f), Vector3.zero, bronzeMat));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_BarrelBand", boxBevel, new Vector3(0.222f, 0.022f, -0.0028f), new Vector3(0.012f, 0.028f, 0.026f), Vector3.zero, steelMat));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_HandguardFerrule", boxBevel, new Vector3(0.112f, 0.018f, -0.0028f), new Vector3(0.010f, 0.032f, 0.028f), Vector3.zero, steelMat));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_MagLatch", boxBevel, new Vector3(0.040f, -0.012f, -0.0028f), new Vector3(0.010f, 0.018f, 0.012f), new Vector3(0f, 0f, -15f), steelMat));
+            _akParts.Add(MakeMeshPart(rifleRoot, "AK_ButtPlate", boxBevel, new Vector3(-0.214f, -0.026f, -0.0028f), new Vector3(0.010f, 0.056f, 0.026f), new Vector3(0f, 0f, 9f), steelMat));
             _akParts.Add(MakeMeshPart(rifleRoot, "AK_BakeliteGrip", boxBevel, new Vector3(-0.028f, -0.026f, -0.0028f), new Vector3(0.025f, 0.058f, 0.020f), new Vector3(0f, 0f, 22f), woodMat));
             GameObject akMag = MakeMeshPart(rifleRoot, "AK_BananaMag", bananaMesh, new Vector3(0.068f, -0.024f, -0.0028f), Vector3.one * 1.15f, Vector3.zero, bronzeMat);
             _akParts.Add(akMag);
             _akMagTransform = akMag.transform;
             _akMagRestPos = akMag.transform.localPosition;
 
-            // 2. Spectre Suppressed SMG: Integrated cylindrical baffle suppressor, Sleek Circular Micro Reflex Optic, Welded Vertical Grip, Chamfered Stick Mag
-            _smgParts.Add(MakePart(rifleRoot, "SMG_Suppressor", PrimitiveType.Cylinder, new Vector3(0.320f, 0.024f, -0.0028f), new Vector3(0.020f, 0.062f, 0.020f), new Vector3(0f, 0f, 90f), Palette.WeaponSuppressor));
-            _smgParts.Add(MakePart(rifleRoot, "SMG_SuppCollar", PrimitiveType.Cylinder, new Vector3(0.270f, 0.024f, -0.0028f), new Vector3(0.023f, 0.012f, 0.023f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            // 2. Spectre Suppressed SMG: Multi-ring baffled matte suppressor, knurled collar, Sleek Circular Micro Reflex Optic, Welded Vertical Grip, Chamfered Stick Mag
+            _smgParts.Add(MakePart(rifleRoot, "SMG_Suppressor", PrimitiveType.Cylinder, new Vector3(0.320f, 0.024f, -0.0028f), new Vector3(0.021f, 0.068f, 0.021f), new Vector3(0f, 0f, 90f), Palette.WeaponSuppressor));
+            _smgParts.Add(MakePart(rifleRoot, "SMG_SuppCollar", PrimitiveType.Cylinder, new Vector3(0.262f, 0.024f, -0.0028f), new Vector3(0.025f, 0.013f, 0.025f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            for (int sb = 0; sb < 4; sb++)
+                _smgParts.Add(MakePart(rifleRoot, $"SMG_SuppRing{sb}", PrimitiveType.Cylinder, new Vector3(0.285f + sb * 0.022f, 0.024f, -0.0028f), new Vector3(0.0235f, 0.004f, 0.0235f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _smgParts.Add(MakePart(rifleRoot, "SMG_SuppCap", PrimitiveType.Cylinder, new Vector3(0.386f, 0.024f, -0.0028f), new Vector3(0.018f, 0.004f, 0.018f), new Vector3(0f, 0f, 90f), Palette.Shadow));
             _smgParts.Add(MakeMeshPart(rifleRoot, "SMG_ReflexBase", boxBevel, new Vector3(0.035f, 0.052f, -0.0028f), new Vector3(0.036f, 0.008f, 0.016f), Vector3.zero, steelMat));
             _smgParts.Add(MakeMeshPart(rifleRoot, "SMG_ReflexRing", ringMesh, new Vector3(0.035f, 0.065f, -0.0028f), Vector3.one * 1.12f, Vector3.zero, steelMat));
             _smgParts.Add(MakePart(rifleRoot, "SMG_ReflexDot", PrimitiveType.Sphere, new Vector3(0.035f, 0.065f, -0.0028f), new Vector3(0.0036f, 0.0036f, 0.0036f), Vector3.zero, Palette.DangerRed, true));
@@ -981,9 +991,18 @@ namespace StrikeZone
             _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeBell", PrimitiveType.Cylinder, new Vector3(0.124f, 0.072f, -0.0028f), new Vector3(0.025f, 0.030f, 0.025f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
             _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeOcular", PrimitiveType.Cylinder, new Vector3(-0.040f, 0.072f, -0.0028f), new Vector3(0.021f, 0.022f, 0.021f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
             _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeLens", PrimitiveType.Cylinder, new Vector3(-0.060f, 0.072f, -0.0028f), new Vector3(0.017f, 0.004f, 0.017f), new Vector3(0f, 0f, 90f), new Color(0.08f, 0.55f, 0.42f), true));
-            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeTurretTop", PrimitiveType.Cylinder, new Vector3(0.040f, 0.082f, -0.0028f), new Vector3(0.013f, 0.006f, 0.013f), Vector3.zero, Palette.WeaponDarkSteel));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeTurretTop", PrimitiveType.Cylinder, new Vector3(0.040f, 0.086f, -0.0028f), new Vector3(0.014f, 0.009f, 0.014f), Vector3.zero, Palette.WeaponDarkSteel));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeTurretSide", PrimitiveType.Cylinder, new Vector3(0.040f, 0.072f, 0.014f), new Vector3(0.013f, 0.008f, 0.013f), new Vector3(90f, 0f, 0f), Palette.WeaponDarkSteel));
+            _awpParts.Add(MakePart(rifleRoot, "AWP_ScopeLensFront", PrimitiveType.Cylinder, new Vector3(0.152f, 0.072f, -0.0028f), new Vector3(0.021f, 0.003f, 0.021f), new Vector3(0f, 0f, 90f), new Color(0.06f, 0.62f, 0.48f), true));
             _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_ScopeRingA", boxBevel, new Vector3(0.005f, 0.062f, -0.0028f), new Vector3(0.012f, 0.022f, 0.018f), Vector3.zero, oliveMat));
             _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_ScopeRingB", boxBevel, new Vector3(0.075f, 0.062f, -0.0028f), new Vector3(0.012f, 0.022f, 0.018f), Vector3.zero, oliveMat));
+            // Precision barrel fluting rings, recoil buttpad & upper picatinny teeth
+            for (int pr = 0; pr < 6; pr++)
+                _awpParts.Add(MakeMeshPart(rifleRoot, $"AWP_RailTooth{pr}", boxBevel, new Vector3(-0.010f + pr * 0.020f, 0.056f, -0.0028f), new Vector3(0.009f, 0.004f, 0.016f), Vector3.zero, steelMat));
+            for (int fr = 0; fr < 3; fr++)
+                _awpParts.Add(MakePart(rifleRoot, $"AWP_BarrelRing{fr}", PrimitiveType.Cylinder, new Vector3(0.240f + fr * 0.065f, 0.028f, -0.0028f), new Vector3(0.0195f, 0.005f, 0.0195f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_ButtPad", boxBevel, new Vector3(-0.200f, -0.014f, -0.0028f), new Vector3(0.012f, 0.064f, 0.030f), new Vector3(0f, 0f, 5f), polyMat));
+            _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_MagBase", boxBevel, new Vector3(0.072f, -0.048f, -0.0028f), new Vector3(0.056f, 0.008f, 0.024f), Vector3.zero, polyMat));
             _awpParts.Add(MakePart(rifleRoot, "AWP_BoltShaft", PrimitiveType.Cylinder, new Vector3(0.008f, 0.032f, 0.014f), new Vector3(0.007f, 0.012f, 0.007f), new Vector3(90f, 0f, 0f), Palette.TextLight));
             _awpParts.Add(MakePart(rifleRoot, "AWP_BoltHandle", PrimitiveType.Sphere, new Vector3(0.008f, 0.028f, 0.024f), new Vector3(0.014f, 0.014f, 0.014f), Vector3.zero, Palette.TextLight));
             _awpParts.Add(MakeMeshPart(rifleRoot, "AWP_CheekRest", boxBevel, new Vector3(-0.114f, 0.026f, -0.0028f), new Vector3(0.070f, 0.015f, 0.022f), Vector3.zero, polyMat));
@@ -1000,6 +1019,8 @@ namespace StrikeZone
             _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_Stock", stockMesh, new Vector3(-0.044f, 0.000f, -0.0028f), new Vector3(0.72f, 0.88f, 0.95f), new Vector3(0f, 0f, 8f), woodMat));
             _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_Grip", boxBevel, new Vector3(-0.045f, -0.024f, -0.0028f), new Vector3(0.025f, 0.056f, 0.020f), new Vector3(0f, 0f, 26f), woodMat));
             _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_HeavyBarrel", PrimitiveType.Cylinder, new Vector3(0.245f, 0.034f, -0.0028f), new Vector3(0.017f, 0.175f, 0.017f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            for (int hs = 0; hs < 6; hs++)
+                _shotgunParts.Add(MakePart(rifleRoot, $"Shotgun_HeatRing{hs}", PrimitiveType.Cylinder, new Vector3(0.115f + hs * 0.036f, 0.034f, -0.0028f), new Vector3(0.0205f, 0.0045f, 0.0205f), new Vector3(0f, 0f, 90f), Palette.Shadow));
             _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_TopRib", boxBevel, new Vector3(0.245f, 0.045f, -0.0028f), new Vector3(0.320f, 0.005f, 0.008f), Vector3.zero, polyMat));
             _shotgunParts.Add(MakePart(rifleRoot, "Shotgun_TubeMag", PrimitiveType.Cylinder, new Vector3(0.215f, 0.013f, -0.0028f), new Vector3(0.015f, 0.145f, 0.015f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
             _shotgunParts.Add(MakeMeshPart(rifleRoot, "Shotgun_Clamp", boxBevel, new Vector3(0.340f, 0.024f, -0.0028f), new Vector3(0.016f, 0.032f, 0.019f), Vector3.zero, polyMat));
@@ -1063,6 +1084,8 @@ namespace StrikeZone
             _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_Receiver", boxBevel, new Vector3(0.036f, 0.022f, -0.0028f), new Vector3(0.220f, 0.058f, 0.044f), Vector3.zero, steelMat));
             _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_FeedCover", boxBevel, new Vector3(0.036f, 0.056f, -0.0028f), new Vector3(0.160f, 0.014f, 0.038f), Vector3.zero, bronzeMat));
             _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_TopRail", boxBevel, new Vector3(0.022f, 0.066f, -0.0028f), new Vector3(0.095f, 0.007f, 0.018f), Vector3.zero, polyMat));
+            for (int mr = 0; mr < 6; mr++)
+                _m249Parts.Add(MakeMeshPart(rifleRoot, $"M249_RailTooth{mr}", boxBevel, new Vector3(-0.020f + mr * 0.017f, 0.071f, -0.0028f), new Vector3(0.007f, 0.004f, 0.016f), Vector3.zero, steelMat));
             _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_OpticHood", holoArch, new Vector3(0.018f, 0.070f, -0.0028f), Vector3.one * 0.95f, Vector3.zero, steelMat));
             _m249Parts.Add(MakePart(rifleRoot, "M249_OpticDot", PrimitiveType.Sphere, new Vector3(0.018f, 0.079f, -0.0028f), new Vector3(0.0038f, 0.0038f, 0.0038f), Vector3.zero, Palette.HealthGreen, true));
             _m249Parts.Add(MakeMeshPart(rifleRoot, "M249_Stock", stockMesh, new Vector3(-0.078f, 0.008f, -0.0028f), new Vector3(0.82f, 0.98f, 1.15f), new Vector3(0f, 0f, 4f), polyMat));
@@ -1082,23 +1105,43 @@ namespace StrikeZone
             _m249BoxTransform = m249Box.transform;
             _m249BoxRestPos = m249Box.transform.localPosition;
 
-            // 8. Omni-X Hybrid (Sniper + Full-Auto Assault Rifle with electric cyan rails & dual stacked optics!)
-            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Receiver", boxBevel, new Vector3(0.042f, 0.020f, -0.0028f), new Vector3(0.195f, 0.046f, 0.032f), Vector3.zero, steelMat));
-            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Stock", stockMesh, new Vector3(-0.072f, 0.006f, -0.0028f), new Vector3(0.76f, 0.88f, 1.0f), new Vector3(0f, 0f, 5f), polyMat));
-            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Grip", boxBevel, new Vector3(-0.036f, -0.022f, -0.0028f), new Vector3(0.026f, 0.056f, 0.020f), new Vector3(0f, 0f, 16f), polyMat));
-            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Shroud", boxBevel, new Vector3(0.205f, 0.028f, -0.0028f), new Vector3(0.155f, 0.034f, 0.032f), Vector3.zero, polyMat));
-            _omniParts.Add(MakePart(rifleRoot, "OMNI_CyanRailL", PrimitiveType.Cube, new Vector3(0.205f, 0.028f, -0.020f), new Vector3(0.145f, 0.006f, 0.004f), Vector3.zero, new Color(0.12f, 0.88f, 1.0f), true));
-            _omniParts.Add(MakePart(rifleRoot, "OMNI_CyanRailR", PrimitiveType.Cube, new Vector3(0.205f, 0.028f,  0.015f), new Vector3(0.145f, 0.006f, 0.004f), Vector3.zero, new Color(0.12f, 0.88f, 1.0f), true));
-            _omniParts.Add(MakePart(rifleRoot, "OMNI_FlutedBarrel", PrimitiveType.Cylinder, new Vector3(0.320f, 0.028f, -0.0028f), new Vector3(0.015f, 0.145f, 0.015f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_Brake", boxBevel, new Vector3(0.460f, 0.028f, -0.0028f), new Vector3(0.038f, 0.018f, 0.020f), Vector3.zero, steelMat));
-            _omniParts.Add(MakePart(rifleRoot, "OMNI_ScopeTube", PrimitiveType.Cylinder, new Vector3(0.042f, 0.068f, -0.0028f), new Vector3(0.019f, 0.075f, 0.019f), new Vector3(0f, 0f, 90f), Palette.Shadow));
-            _omniParts.Add(MakePart(rifleRoot, "OMNI_ScopeBell", PrimitiveType.Cylinder, new Vector3(0.118f, 0.068f, -0.0028f), new Vector3(0.025f, 0.026f, 0.025f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_TopDot", boxBevel, new Vector3(0.056f, 0.090f, -0.0028f), new Vector3(0.026f, 0.016f, 0.016f), Vector3.zero, steelMat));
-            _omniParts.Add(MakePart(rifleRoot, "OMNI_TopDotGlow", PrimitiveType.Sphere, new Vector3(0.056f, 0.090f, -0.0028f), new Vector3(0.0038f, 0.0038f, 0.0038f), Vector3.zero, new Color(0.18f, 0.96f, 1.0f), true));
-            GameObject omniMag = MakeMeshPart(rifleRoot, "OMNI_Mag", boxBevel, new Vector3(0.078f, -0.038f, -0.0028f), new Vector3(0.034f, 0.076f, 0.020f), new Vector3(0f, 0f, -10f), polyMat);
-            _omniParts.Add(omniMag);
-            _omniMagTransform = omniMag.transform;
-            _omniMagRestPos = omniMag.transform.localPosition;
+            // 8. Omni-X Hybrid (Built on REAL AAA PBR Rifle_HK416.fbx body + precision sniper barrel, dual-port brake,
+            //    machined variable-power scope w/ turret dials & emerald glass, piggyback micro-reflex sight, and slim cyan fiber accents!)
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_PrecisionBarrel", PrimitiveType.Cylinder, new Vector3(0.355f, 0.024f, -0.0028f), new Vector3(0.0145f, 0.115f, 0.0145f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_BarrelCollar", boxBevel, new Vector3(0.268f, 0.024f, -0.0028f), new Vector3(0.026f, 0.024f, 0.024f), Vector3.zero, steelMat));
+            for (int bf = 0; bf < 3; bf++)
+                _omniParts.Add(MakePart(rifleRoot, $"OMNI_FluteRing{bf}", PrimitiveType.Cylinder, new Vector3(0.312f + bf * 0.048f, 0.024f, -0.0028f), new Vector3(0.018f, 0.0045f, 0.018f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_BrakeBody", boxBevel, new Vector3(0.468f, 0.024f, -0.0028f), new Vector3(0.048f, 0.020f, 0.022f), Vector3.zero, steelMat));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_BrakePort", PrimitiveType.Cylinder, new Vector3(0.494f, 0.024f, -0.0028f), new Vector3(0.012f, 0.004f, 0.012f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            // Machined variable-power sniper scope + rings + turrets + glass lenses
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_ScopeRailBase", boxBevel, new Vector3(0.042f, 0.052f, -0.0028f), new Vector3(0.118f, 0.008f, 0.020f), Vector3.zero, steelMat));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_ScopeRingA", boxBevel, new Vector3(0.006f, 0.064f, -0.0028f), new Vector3(0.014f, 0.022f, 0.022f), Vector3.zero, polyMat));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_ScopeRingB", boxBevel, new Vector3(0.078f, 0.064f, -0.0028f), new Vector3(0.014f, 0.022f, 0.022f), Vector3.zero, polyMat));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_ScopeTube", PrimitiveType.Cylinder, new Vector3(0.042f, 0.074f, -0.0028f), new Vector3(0.019f, 0.080f, 0.019f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_ScopeBell", PrimitiveType.Cylinder, new Vector3(0.122f, 0.074f, -0.0028f), new Vector3(0.026f, 0.028f, 0.026f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_ScopeOcular", PrimitiveType.Cylinder, new Vector3(-0.040f, 0.074f, -0.0028f), new Vector3(0.022f, 0.020f, 0.022f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_ScopeLensBack", PrimitiveType.Cylinder, new Vector3(-0.059f, 0.074f, -0.0028f), new Vector3(0.017f, 0.003f, 0.017f), new Vector3(0f, 0f, 90f), new Color(0.06f, 0.72f, 0.88f), true));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_ScopeLensFront", PrimitiveType.Cylinder, new Vector3(0.150f, 0.074f, -0.0028f), new Vector3(0.021f, 0.003f, 0.021f), new Vector3(0f, 0f, 90f), new Color(0.06f, 0.72f, 0.88f), true));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_TurretTop", PrimitiveType.Cylinder, new Vector3(0.042f, 0.088f, -0.0028f), new Vector3(0.014f, 0.009f, 0.014f), Vector3.zero, Palette.WeaponDarkSteel));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_TurretSide", PrimitiveType.Cylinder, new Vector3(0.042f, 0.074f, 0.014f), new Vector3(0.013f, 0.008f, 0.013f), new Vector3(90f, 0f, 0f), Palette.WeaponDarkSteel));
+            // Piggyback micro reflex sight for instant close-quarters AR feel
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_TopDotBase", boxBevel, new Vector3(0.068f, 0.094f, -0.0028f), new Vector3(0.024f, 0.006f, 0.016f), Vector3.zero, steelMat));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_TopDotArch", holoArch, new Vector3(0.068f, 0.098f, -0.0028f), Vector3.one * 0.62f, Vector3.zero, steelMat));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_TopDotGlow", PrimitiveType.Sphere, new Vector3(0.068f, 0.105f, -0.0028f), new Vector3(0.0030f, 0.0030f, 0.0030f), Vector3.zero, new Color(0.18f, 0.96f, 1.0f), true));
+            // Slim recessed cyan fiber-optic tactical rail accents (subtle 2mm chamfered glowing strips!)
+            Material cyanAccentMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            cyanAccentMat.color = new Color(0.10f, 0.85f, 1.0f);
+            if (cyanAccentMat.HasProperty("_BaseColor")) cyanAccentMat.SetColor("_BaseColor", new Color(0.10f, 0.85f, 1.0f));
+            cyanAccentMat.EnableKeyword("_EMISSION");
+            if (cyanAccentMat.HasProperty("_EmissionColor")) cyanAccentMat.SetColor("_EmissionColor", new Color(0.12f, 0.88f, 1.0f) * 1.6f);
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_CyanAccentL", boxBevel, new Vector3(0.175f, 0.026f, -0.0195f), new Vector3(0.092f, 0.0028f, 0.0024f), Vector3.zero, cyanAccentMat));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_CyanAccentR", boxBevel, new Vector3(0.175f, 0.026f,  0.0140f), new Vector3(0.092f, 0.0028f, 0.0024f), Vector3.zero, cyanAccentMat));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_AngledForegrip", boxBevel, new Vector3(0.185f, 0.002f, -0.0028f), new Vector3(0.048f, 0.013f, 0.016f), new Vector3(0f, 0f, -18f), polyMat));
+            _omniParts.Add(MakeMeshPart(rifleRoot, "OMNI_BipodMount", boxBevel, new Vector3(0.228f, 0.004f, -0.0028f), new Vector3(0.026f, 0.012f, 0.024f), Vector3.zero, steelMat));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_BipodL", PrimitiveType.Cylinder, new Vector3(0.256f, 0.004f, -0.0148f), new Vector3(0.0055f, 0.032f, 0.0055f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _omniParts.Add(MakePart(rifleRoot, "OMNI_BipodR", PrimitiveType.Cylinder, new Vector3(0.256f, 0.004f,  0.0092f), new Vector3(0.0055f, 0.032f, 0.0055f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            // Keep null-safe reference while HK416's real sculpted mag animates on reload!
+            _omniMagTransform = null;
 
             // 9. Vulcan M134 500-Round Minigun (6-barrel spinning rotor, heavy motor housing, chainsaw handle & olive drum!)
             _minigunParts.Add(MakePart(rifleRoot, "MGUN_Motor", PrimitiveType.Cylinder, new Vector3(0.048f, 0.010f, -0.0028f), new Vector3(0.078f, 0.095f, 0.078f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
@@ -1126,6 +1169,8 @@ namespace StrikeZone
             clampA.SetActive(true);
             GameObject clampB = MakePart(rotor.transform, "MGUN_ClampB", PrimitiveType.Cylinder, new Vector3(0.09f, 0f, 0f), new Vector3(0.070f, 0.010f, 0.070f), new Vector3(0f, 0f, 90f), Palette.Shadow);
             clampB.SetActive(true);
+            GameObject clampC = MakePart(rotor.transform, "MGUN_ClampC", PrimitiveType.Cylinder, new Vector3(0.155f, 0f, 0f), new Vector3(0.068f, 0.010f, 0.068f), new Vector3(0f, 0f, 90f), Palette.Shadow);
+            clampC.SetActive(true);
             rotor.SetActive(false);
             _minigunParts.Add(rotor);
             _minigunBarrelRotor = rotor.transform;
@@ -1188,13 +1233,13 @@ namespace StrikeZone
                         "aug_bullpup" => new Vector3(0.065f, 0.055f, -0.0028f),
                         "nf8_tactical" => new Vector3(0.045f, 0.068f, -0.0028f),
                         "m249_lmg" => new Vector3(0.018f, 0.079f, -0.0028f),
-                        "hybrid_sniper_ar" => new Vector3(0.042f, 0.068f, -0.0028f),
+                        "hybrid_sniper_ar" => new Vector3(0.042f, 0.074f, -0.0028f),
                         "minigun_500" => new Vector3(0.065f, 0.076f, -0.0028f),
                         _ => new Vector3(0.030f, 0.066f, -0.0028f) // HK416 Holo reticle exact center
                     };
                 }
                 if (_hkBaseMag != null)
-                    _hkBaseMag.gameObject.SetActive(weaponId == "hk416");
+                    _hkBaseMag.gameObject.SetActive(weaponId == "hk416" || weaponId == "hybrid_sniper_ar" || weaponId == "smg_mp");
                 if (_muzzleAnchors[0] != null)
                 {
                     _muzzleAnchors[0].localPosition = weaponId switch
@@ -1205,7 +1250,7 @@ namespace StrikeZone
                         "aug_bullpup" => new Vector3(0.34f, 0.028f, -0.0028f),
                         "nf8_tactical" => new Vector3(0.365f, 0.044f, -0.0028f),
                         "m249_lmg" => new Vector3(0.46f, 0.028f, -0.0028f),
-                        "hybrid_sniper_ar" => new Vector3(0.48f, 0.028f, -0.0028f),
+                        "hybrid_sniper_ar" => new Vector3(0.495f, 0.024f, -0.0028f),
                         "minigun_500" => new Vector3(0.46f, 0.010f, -0.0028f),
                         _ => new Vector3(0.32f, 0.024f, -0.0028f)
                     };
@@ -1250,8 +1295,8 @@ namespace StrikeZone
                     "smg_mp" => new Color(0.76f, 0.80f, 0.86f),
                     _ => Palette.TextLight
                 };
-                TintBaseWeapon(_viewmodels[0], tint, weaponId == "hk416");
-                bool showBaseHkMesh = weaponId == "hk416" || weaponId == "smg_mp";
+                TintBaseWeapon(_viewmodels[0], tint, weaponId == "hk416" || weaponId == "hybrid_sniper_ar");
+                bool showBaseHkMesh = weaponId == "hk416" || weaponId == "smg_mp" || weaponId == "hybrid_sniper_ar";
                 SetBaseWeaponRenderersVisible(_viewmodels[0], showBaseHkMesh);
             }
             else if (slot == 1)
