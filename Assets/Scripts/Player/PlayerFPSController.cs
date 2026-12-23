@@ -576,6 +576,7 @@ namespace StrikeZone
                     NetworkPlayerAvatar.LocalAvatar.ScheduleHostDeathOnServer();
                 if (weaponMount != null) weaponMount.gameObject.SetActive(false);
                 arsenal?.SetHandsVisible(false);
+                BombObjectiveController.Instance?.OnPlayerCarrierKilled(transform.position);
                 DeathStateChanged?.Invoke();
                 GameLoop.Instance.RegisterKill(attackerTeam, attackerName, PlayerLabel, attackerTeam == TeamSide.Zombie ? "CLAWS" : "AK-47", headshot, false, true);
             }
@@ -607,6 +608,7 @@ namespace StrikeZone
                 _deathRoll = 0f;
                 if (weaponMount != null) weaponMount.gameObject.SetActive(false);
                 arsenal?.SetHandsVisible(false);
+                BombObjectiveController.Instance?.OnPlayerCarrierKilled(transform.position);
                 DeathStateChanged?.Invoke();
             }
         }

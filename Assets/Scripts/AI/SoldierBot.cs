@@ -38,6 +38,9 @@ namespace StrikeZone
         public Quaternion InitialSceneSpawnRot { get; private set; }
         public bool IsZombie => _isZombie;
         public bool IsBossZombie => _isBossZombie;
+        public bool IsExplosiveZombie => _isExplosiveZombie;
+        private bool _isExplosiveZombie;
+        private bool _explosiveMatApplied;
         public bool IsHorrorTitan => _isHorrorTitan;
         public bool IsTitanEnraged => _titanEnraged;
         public Vector3 SpawnPos => _spawnPos;
@@ -296,7 +299,7 @@ namespace StrikeZone
             return false;
         }
 
-        public void ApplyMatchRole(TeamSide assignedTeam, bool zombie, int wave, bool isBoss = false, bool isHorrorTitan = false)
+        public void ApplyMatchRole(TeamSide assignedTeam, bool zombie, int wave, bool isBoss = false, bool isHorrorTitan = false, bool isExplosive = false)
         {
             team = assignedTeam;
             _rallyUntil = 0f;
@@ -313,9 +316,10 @@ namespace StrikeZone
             _isZombie = zombie;
             _isBossZombie = zombie && (isBoss || isHorrorTitan);
             _isHorrorTitan = zombie && isHorrorTitan;
+            _isExplosiveZombie = zombie && !_isBossZombie && isExplosive;
             IsTutorialGuard = false;
 
-            bool hasCustomZombieMesh = zombie && EnsureZombieVisual(_isBossZombie, _isHorrorTitan);
+            bool hasCustomZombieMesh = zombie && EnsureZombieVisual(_isBossZombie || _isExplosiveZombie, _isHorrorTitan);
             if (!zombie)
             {
                 if (_zombieWalkerObj != null) _zombieWalkerObj.SetActive(false);
@@ -324,7 +328,7 @@ namespace StrikeZone
                 _activeZombieAnim = null;
                 EnsureTeamHumanVisual(assignedTeam);
             }
-            transform.localScale = _isHorrorTitan ? Vector3.one * 1.85f : (_isBossZombie ? Vector3.one * 1.48f : Vector3.one);
+            transform.localScale = _isHorrorTitan ? Vector3.one * 1.85f : (_isBossZombie ? Vector3.one * 1.48f : (_isExplosiveZombie ? Vector3.one * 1.22f : Vector3.one));
 
             if (visualRoot != null)
             {
@@ -392,6 +396,37 @@ namespace StrikeZone
                     {
                         _agent.speed = (5.5f + (wave - 1) * 0.2f) * spdMult;
                         _agent.stoppingDistance = 2.35f;
+                    }
+                }
+                else if (_isExplosiveZombie)
+                {
+                    botName = "EXPLOSIVE BOOMER";
+                    maxHealth = Mathf.RoundToInt((145 + (wave - 1) * 30) * hpMult);
+                    Health = maxHealth;
+                    detectRange = 115f * detMult;
+                    engageRange = 2.4f;
+                    fireInterval = 1.0f * rateMult;
+                    botDamage = Mathf.Max(10, Mathf.RoundToInt(20 * dmgMult));
+                    if (_agent != null)
+                    {
+                        _agent.speed = (4.6f + (wave - 1) * 0.16f) * spdMult;
+                        _agent.stoppingDistance = 1.9f;
+                    }
+                    if (_activeZombieRoot != null && !_explosiveMatApplied)
+                    {
+                        _explosiveMatApplied = true;
+                        Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                        foreach (Renderer r in _activeZombieRoot.GetComponentsInChildren<Renderer>(true))
+                        {
+                            if (r == null) continue;
+                            Material m = r.sharedMaterial != null ? new Material(r.sharedMaterial) : new Material(lit);
+                            Color glow = new Color(1.0f, 0.44f, 0.08f, 1f);
+                            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", glow);
+                            if (m.HasProperty("_Color")) m.SetColor("_Color", glow);
+                            m.EnableKeyword("_EMISSION");
+                            if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", new Color(1.0f, 0.36f, 0.04f) * 1.55f);
+                            r.sharedMaterial = m;
+                        }
                     }
                 }
                 else if (_isBossZombie)
@@ -783,7 +818,8 @@ namespace StrikeZone
             }
             else if (_agent.isOnNavMesh)
             {
-                if (!_agent.pathPending && _agent.remainingDistance < 1.2f)
+                // Keep bots actively patrolling & advancing across ALL modes (never freeze waiting for player!)
+                if ((!_agent.pathPending && (!_agent.hasPath || _agent.remainingDistance < 1.8f)))
                     MoveToNextWaypoint();
             }
 
@@ -817,6 +853,18 @@ namespace StrikeZone
             if (GameLoop.Instance != null && GameLoop.Instance.SelectedMode == GameModeType.BombDefusal && BombObjectiveController.Instance != null)
             {
                 BombObjectiveController bomb = BombObjectiveController.Instance;
+                // CS-style: If C4 is dropped, Hostile bots actively rush to pick it up!
+                if (bomb.IsBombDropped && bomb.State == BombSiteState.Idle && team == TeamSide.Hostile)
+                {
+                    _agent.speed = _baseSpeed * 1.18f;
+                    if (NavMesh.SamplePosition(bomb.DroppedBombPosition, out NavMeshHit dh, 4f, NavMesh.AllAreas))
+                        _agent.SetDestination(dh.position);
+                    else
+                        _agent.SetDestination(bomb.DroppedBombPosition);
+                    if (_currentTarget != null && Time.time >= _nextFireTime && Time.time >= _reactionWaitUntil && Vector3.Distance(transform.position, _currentTarget.position) <= engageRange)
+                        FireBurst(_currentTarget);
+                    return true;
+                }
                 bool defuser = bomb.IsBotAssignedDefuser(this);
                 bool carrier = bomb.IsPlayerAssignedObjectiveCarrier(this);
                 if (defuser || carrier)
@@ -1008,10 +1056,59 @@ namespace StrikeZone
                     return;
                 }
             }
+            // 1. Dynamically fall back to scene "Waypoints" if serialized patrolWaypoints was cleared/null!
+            if ((patrolWaypoints == null || patrolWaypoints.Length == 0) && !_isZombie)
+            {
+                GameObject wpRoot = GameObject.Find("Waypoints");
+                if (wpRoot != null && wpRoot.transform.childCount > 0)
+                {
+                    patrolWaypoints = new Transform[wpRoot.transform.childCount];
+                    for (int i = 0; i < wpRoot.transform.childCount; i++)
+                        patrolWaypoints[i] = wpRoot.transform.GetChild(i);
+                    _waypointIndex = UnityEngine.Random.Range(0, patrolWaypoints.Length);
+                }
+            }
+            // 2. Active Hunter AI in TeamDeathmatch: advance toward a living enemy so fights happen actively (no freezing!)
+            if (!_isZombie && _agent.isOnNavMesh && (GameLoop.Instance == null || GameLoop.Instance.SelectedMode == GameModeType.TeamDeathmatch) && UnityEngine.Random.value < 0.72f)
+            {
+                Vector3 targetPos = Vector3.zero;
+                float bestD = float.MaxValue;
+                bool found = false;
+                if (GameLoop.Instance?.Player != null && !GameLoop.Instance.Player.IsDead && !AreAllied(team, GameLoop.Instance.Player.Team))
+                {
+                    targetPos = GameLoop.Instance.Player.transform.position;
+                    bestD = Vector3.Distance(transform.position, targetPos);
+                    found = true;
+                }
+                for (int i = 0; i < ActiveBots.Count; i++)
+                {
+                    SoldierBot other = ActiveBots[i];
+                    if (other == null || other == this || other.IsDead || other.HoldInStandby || AreAllied(team, other.team)) continue;
+                    float d = Vector3.Distance(transform.position, other.transform.position);
+                    if (d < bestD) { bestD = d; targetPos = other.transform.position; found = true; }
+                }
+                if (found)
+                {
+                    Vector2 jitter = UnityEngine.Random.insideUnitCircle * 5.5f;
+                    Vector3 goal = targetPos + new Vector3(jitter.x, 0f, jitter.y);
+                    if (NavMesh.SamplePosition(goal, out NavMeshHit eh, 8f, NavMesh.AllAreas))
+                    {
+                        _agent.SetDestination(eh.position);
+                        return;
+                    }
+                }
+            }
             if (patrolWaypoints == null || patrolWaypoints.Length == 0 || !_agent.isOnNavMesh) return;
-            Transform wp = patrolWaypoints[_waypointIndex % patrolWaypoints.Length];
-            _waypointIndex = (_waypointIndex + 1) % patrolWaypoints.Length;
-            if (wp != null) _agent.SetDestination(wp.position);
+            for (int tries = 0; tries < patrolWaypoints.Length; tries++)
+            {
+                Transform wp = patrolWaypoints[_waypointIndex % patrolWaypoints.Length];
+                _waypointIndex = (_waypointIndex + 1) % patrolWaypoints.Length;
+                if (wp != null && NavMesh.SamplePosition(wp.position, out NavMeshHit wh, 6f, NavMesh.AllAreas))
+                {
+                    _agent.SetDestination(wh.position);
+                    return;
+                }
+            }
         }
 
         private Transform FindNearestVisibleEnemy()
@@ -1073,6 +1170,11 @@ namespace StrikeZone
             PlayerFPSController player = target.GetComponent<PlayerFPSController>();
             if (player != null)
             {
+                if (_isExplosiveZombie)
+                {
+                    Die("BOOMER BLAST", TeamSide.Zombie, false, dir, false, "BOOMER");
+                    return;
+                }
                 player.TakeDamage(botDamage, false, botName, team, player.transform.position + Vector3.up, transform.position);
                 if (_isHorrorTitan) player.ApplyExplosionShake(0.45f);
                 VfxPool.Instance?.SpawnImpact(player.transform.position + Vector3.up * 1.2f, -dir, true);
@@ -1288,6 +1390,14 @@ namespace StrikeZone
             else if (_ragdoll != null)
                 _ragdoll.TriggerRagdoll(hitDirection, headshot);
 
+            // Drop C4 Bomb if this fallen bot was the Bomb Defusal carrier (CS-style!)
+            if (! _isZombie)
+                BombObjectiveController.Instance?.OnCarrierKilled(this, transform.position);
+
+            // Explosive Fat Zombie (BOOMER) detonates on death -> damages player if close & blasts nearby horde!
+            if (_isExplosiveZombie)
+                TriggerBoomerExplosion(killerName, killerTeam);
+
             // Drop tactical Ammo or Medkit pack at fallen location
             if (team == TeamSide.Hostile || team == TeamSide.Zombie)
             {
@@ -1301,6 +1411,40 @@ namespace StrikeZone
                     ? "CLAWS"
                     : (killerIsPlayer ? (GameLoop.Instance.Player?.Arsenal?.ActiveWeapon?.displayName ?? "HK416") : "HK416"));
             GameLoop.Instance?.RegisterKill(killerTeam, killerName, botName, weap, headshot, killerIsPlayer, false, killerClientId);
+        }
+
+        private void TriggerBoomerExplosion(string killerName, TeamSide killerTeam)
+        {
+            Vector3 center = transform.position + Vector3.up * 0.9f;
+            VfxPool.Instance?.SpawnExplosion(center);
+            AudioManager.Instance?.PlayExplosion(center);
+
+            // Proximity bio-blast hurts player if close (encourages shooting Boomer from safe distance!)
+            PlayerFPSController p = GameLoop.Instance?.Player;
+            if (p != null && !p.IsDead)
+            {
+                float d = Vector3.Distance(p.transform.position, transform.position);
+                const float blastR = 6.5f;
+                if (d <= blastR)
+                {
+                    int dmg = Mathf.RoundToInt(Mathf.Lerp(54f, 18f, d / blastR));
+                    p.TakeDamage(dmg, false, "EXPLOSIVE BOOMER", TeamSide.Zombie, p.transform.position + Vector3.up, transform.position);
+                    p.ApplyExplosionShake(Mathf.Lerp(0.75f, 0.2f, d / blastR));
+                    GameLoop.Instance?.NotifyPickup("BOOMER EXPLOSION! WATCH YOUR DISTANCE!", Palette.BossCrimson);
+                }
+            }
+            // Splash damage also rewards players who blow up Boomers inside a zombie crowd!
+            for (int i = 0; i < ActiveBots.Count; i++)
+            {
+                SoldierBot other = ActiveBots[i];
+                if (other == null || other == this || other.IsDead || !other.gameObject.activeInHierarchy) continue;
+                float d = Vector3.Distance(other.transform.position, transform.position);
+                if (d <= 6.5f)
+                {
+                    Vector3 pushDir = (other.transform.position - transform.position).normalized;
+                    other.TakeDamage(other._isZombie ? 115 : 42, false, killerName ?? "BOOMER", killerTeam, other.transform.position + Vector3.up, Vector3.up, pushDir, false, "BOOMER BLAST");
+                }
+            }
         }
 
         public void Respawn()

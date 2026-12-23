@@ -166,6 +166,14 @@ namespace StrikeZone
         private GameObject _lobbyPageMaps;
         private GameObject _lobbyPageOnline;
         private GameObject _lobbyPageProfile;
+        private const int CurrentAppVersionNum = 44;
+        private const string CurrentAppVersionTag = "v44";
+        private UnityEngine.UI.Button _updateCheckBtn;
+        private TMP_Text _updateCheckLabel;
+        private string _latestReleaseUrl = "https://github.com/asdasdzx55/StrikeZoneFPS/releases/latest";
+        private bool _hasNewerUpdate;
+        private bool _checkingUpdate;
+
         private UnityEngine.UI.Button _tabPlayBtn;
         private UnityEngine.UI.Button _tabWeaponsBtn;
         private UnityEngine.UI.Button _tabMapsBtn;
@@ -1546,17 +1554,24 @@ namespace StrikeZone
             subLogo.characterSpacing = 2.0f;
             SetRect(subLogo.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(170f, -22f), new Vector2(300f, 20f));
 
-            // 5 Navigation Tabs cleanly fitted between Title and Wallet Pill
-            _tabPlayBtn = CreateButton(hdr.rectTransform, "TabPlayBtn", "PLAY", new Vector2(-416f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(0); });
-            _tabWeaponsBtn = CreateButton(hdr.rectTransform, "TabWeaponsBtn", "ARMORY", new Vector2(-270f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(1); });
-            _tabMapsBtn = CreateButton(hdr.rectTransform, "TabMapsBtn", "MAPS/STORY", new Vector2(-124f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(2); });
-            _tabOnlineBtn = CreateButton(hdr.rectTransform, "TabOnlineBtn", "ONLINE", new Vector2(22f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(3); });
-            _tabProfileBtn = CreateButton(hdr.rectTransform, "TabProfileBtn", "LEVEL/STATS", new Vector2(168f, 0f), new Vector2(138f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(4); });
-            SetTabFontSize(_tabPlayBtn, 14);
-            SetTabFontSize(_tabWeaponsBtn, 14);
+            // 5 Navigation Tabs cleanly fitted between Title and Update/Wallet cluster
+            _tabPlayBtn = CreateButton(hdr.rectTransform, "TabPlayBtn", "PLAY", new Vector2(-432f, 0f), new Vector2(114f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(0); });
+            _tabWeaponsBtn = CreateButton(hdr.rectTransform, "TabWeaponsBtn", "ARMORY", new Vector2(-312f, 0f), new Vector2(114f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(1); });
+            _tabMapsBtn = CreateButton(hdr.rectTransform, "TabMapsBtn", "MAPS", new Vector2(-192f, 0f), new Vector2(114f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(2); });
+            _tabOnlineBtn = CreateButton(hdr.rectTransform, "TabOnlineBtn", "ONLINE", new Vector2(-72f, 0f), new Vector2(114f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(3); });
+            _tabProfileBtn = CreateButton(hdr.rectTransform, "TabProfileBtn", "STATS", new Vector2(48f, 0f), new Vector2(114f, 52f), () => { AudioManager.Instance?.PlayUiClick(); SwitchLobbyTab(4); });
+            SetTabFontSize(_tabPlayBtn, 13);
+            SetTabFontSize(_tabWeaponsBtn, 13);
             SetTabFontSize(_tabMapsBtn, 13);
-            SetTabFontSize(_tabOnlineBtn, 14);
+            SetTabFontSize(_tabOnlineBtn, 13);
             SetTabFontSize(_tabProfileBtn, 13);
+
+            // Live GitHub Update Checker Button right on the main lobby header!
+            _updateCheckBtn = CreateAnchoredButton(hdr.rectTransform, "UpdateCheckBtn", $"UPDATES ({CurrentAppVersionTag})", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-584f, 0f), new Vector2(174f, 48f), OnUpdateCheckClicked);
+            SetButtonAccentColor(_updateCheckBtn, new Color(0.14f, 0.22f, 0.30f, 0.96f), Palette.TextLight);
+            _updateCheckLabel = _updateCheckBtn.GetComponentInChildren<TMP_Text>();
+            if (_updateCheckLabel != null) _updateCheckLabel.fontSize = 12;
+            StartCoroutine(CheckForAppUpdateCoroutine(silent: true));
 
             // Wallet Pill + Free Ad Cash + VIP Button on Right Header
             var walletBg = CreatePanel(hdr.rectTransform, "WalletPill", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-375f, 0f), new Vector2(210f, 48f), new Color(0.11f, 0.22f, 0.17f, 0.96f));
@@ -2665,6 +2680,92 @@ namespace StrikeZone
                         _titlePromptText.text = "DEPLOY  —  START MISSION";
                 }
             }
+        }
+
+        private void OnUpdateCheckClicked()
+        {
+            AudioManager.Instance?.PlayUiClick();
+            if (_hasNewerUpdate && !string.IsNullOrEmpty(_latestReleaseUrl))
+            {
+                Application.OpenURL(_latestReleaseUrl);
+                return;
+            }
+            if (!_checkingUpdate)
+                StartCoroutine(CheckForAppUpdateCoroutine(silent: false));
+        }
+
+        private System.Collections.IEnumerator CheckForAppUpdateCoroutine(bool silent)
+        {
+            _checkingUpdate = true;
+            if (!silent && _updateCheckLabel != null)
+                _updateCheckLabel.text = "CHECKING...";
+
+            if (Application.internetReachability == NetworkReachability.NotReachable)
+            {
+                if (_updateCheckLabel != null) _updateCheckLabel.text = $"OFFLINE ({CurrentAppVersionTag})";
+                if (_updateCheckBtn != null) SetButtonAccentColor(_updateCheckBtn, new Color(0.18f, 0.19f, 0.22f, 0.96f), Palette.TextMuted);
+                _checkingUpdate = false;
+                yield break;
+            }
+
+            using (var req = UnityEngine.Networking.UnityWebRequest.Get("https://api.github.com/repos/asdasdzx55/StrikeZoneFPS/releases/latest"))
+            {
+                req.timeout = 8;
+                req.SetRequestHeader("User-Agent", "StrikeZoneFPS-App");
+                yield return req.SendWebRequest();
+
+                if (req.result == UnityEngine.Networking.UnityWebRequest.Result.Success)
+                {
+                    string json = req.downloadHandler.text ?? "";
+                    string remoteTag = ExtractJsonStringField(json, "tag_name");
+                    string htmlUrl = ExtractJsonStringField(json, "html_url");
+                    if (!string.IsNullOrEmpty(htmlUrl)) _latestReleaseUrl = htmlUrl;
+
+                    int remoteNum = ParseVersionNumber(remoteTag);
+                    if (remoteNum > CurrentAppVersionNum)
+                    {
+                        _hasNewerUpdate = true;
+                        if (_updateCheckLabel != null) _updateCheckLabel.text = $"UPDATE {remoteTag}!";
+                        if (_updateCheckBtn != null) SetButtonAccentColor(_updateCheckBtn, Palette.HealthGreen, Palette.Shadow);
+                        ShowFloatingPopup($"NEW UPDATE {remoteTag} AVAILABLE!", Palette.HealthGreen);
+                    }
+                    else
+                    {
+                        _hasNewerUpdate = false;
+                        if (_updateCheckLabel != null) _updateCheckLabel.text = $"UP TO DATE ({CurrentAppVersionTag})";
+                        if (_updateCheckBtn != null) SetButtonAccentColor(_updateCheckBtn, new Color(0.10f, 0.22f, 0.18f, 0.96f), Palette.HealthGreen);
+                    }
+                }
+                else if (!silent)
+                {
+                    if (_updateCheckLabel != null) _updateCheckLabel.text = $"CHECK FAILED ({CurrentAppVersionTag})";
+                    if (_updateCheckBtn != null) SetButtonAccentColor(_updateCheckBtn, new Color(0.28f, 0.18f, 0.14f, 0.96f), Palette.Accent);
+                }
+            }
+            _checkingUpdate = false;
+        }
+
+        private static string ExtractJsonStringField(string json, string field)
+        {
+            string key = $"\"{field}\"";
+            int idx = json.IndexOf(key, System.StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return "";
+            int colon = json.IndexOf(':', idx + key.Length);
+            if (colon < 0) return "";
+            int q1 = json.IndexOf('"', colon + 1);
+            if (q1 < 0) return "";
+            int q2 = json.IndexOf('"', q1 + 1);
+            if (q2 <= q1) return "";
+            return json.Substring(q1 + 1, q2 - q1 - 1);
+        }
+
+        private static int ParseVersionNumber(string tag)
+        {
+            if (string.IsNullOrEmpty(tag)) return 0;
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            for (int i = 0; i < tag.Length; i++)
+                if (char.IsDigit(tag[i])) sb.Append(tag[i]);
+            return int.TryParse(sb.ToString(), out int v) ? v : 0;
         }
 
         private void SwitchLobbyTab(int tab)

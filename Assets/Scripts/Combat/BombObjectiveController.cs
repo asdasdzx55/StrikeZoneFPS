@@ -58,6 +58,14 @@ namespace StrikeZone
         private bool _botPlantingThisFrame;
         private Coroutine _detonationCoroutine;
 
+        // CS-style single C4 Bomb carrier & dropped-bomb pickup state
+        public bool PlayerCarriesBomb { get; private set; }
+        public bool IsBombDropped { get; private set; }
+        public Vector3 DroppedBombPosition { get; private set; }
+        public SoldierBot CarrierBot => _assignedBotPlanter;
+        private GameObject _droppedBombObj;
+        private float _bombPickupReadyAt;
+
         public static BombObjectiveController EnsureInScene()
         {
             if (Instance != null) return Instance;
@@ -99,10 +107,144 @@ namespace StrikeZone
             _assignedBotPlanter = null;
             _assignedBotDefuser = null;
             _activeChannelingBot = null;
+            PlayerCarriesBomb = false;
+            IsBombDropped = false;
+            DroppedBombPosition = Vector3.zero;
+            if (_droppedBombObj != null) { Destroy(_droppedBombObj); _droppedBombObj = null; }
 
             ResolveSitePosition();
             BuildSiteVisuals();
             UpdateVisualColors();
+            AssignInitialBombCarrier();
+        }
+
+        private void AssignInitialBombCarrier()
+        {
+            if (GameLoop.Instance == null || GameLoop.Instance.SelectedMode != GameModeType.BombDefusal) return;
+            if (GameLoop.Instance.PlayerTeam == TeamSide.Hostile)
+            {
+                PlayerCarriesBomb = true;
+                _assignedBotPlanter = null;
+            }
+            else
+            {
+                PlayerCarriesBomb = false;
+                _assignedBotPlanter = FindClosestLivingBot(TeamSide.Hostile);
+            }
+        }
+
+        public void OnCarrierKilled(SoldierBot bot, Vector3 dropPos)
+        {
+            if (State != BombSiteState.Idle || bot == null || bot != _assignedBotPlanter) return;
+            _assignedBotPlanter = null;
+            DropBombAt(dropPos);
+        }
+
+        public void OnPlayerCarrierKilled(Vector3 dropPos)
+        {
+            if (State != BombSiteState.Idle || !PlayerCarriesBomb) return;
+            PlayerCarriesBomb = false;
+            DropBombAt(dropPos);
+        }
+
+        private void DropBombAt(Vector3 pos)
+        {
+            Vector3 snap = pos;
+            if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 5f, NavMesh.AllAreas))
+                snap = hit.position;
+            if (Physics.Raycast(snap + Vector3.up * 0.8f, Vector3.down, out RaycastHit rh, 2.5f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                snap.y = rh.point.y + 0.06f;
+
+            IsBombDropped = true;
+            DroppedBombPosition = snap;
+            _bombPickupReadyAt = Time.time + 0.85f;
+            BuildDroppedBombVisual(snap);
+            GameLoop.Instance?.NotifyPickup("C4 BOMB DROPPED! PICK IT UP!", Palette.Accent);
+        }
+
+        private void BuildDroppedBombVisual(Vector3 pos)
+        {
+            if (_droppedBombObj != null) Destroy(_droppedBombObj);
+            _droppedBombObj = new GameObject("DroppedC4Pickup");
+            _droppedBombObj.transform.position = pos;
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material glowMat = new Material(sh);
+            glowMat.color = Palette.Accent;
+            if (glowMat.HasProperty("_BaseColor")) glowMat.SetColor("_BaseColor", Palette.Accent);
+            glowMat.EnableKeyword("_EMISSION");
+            if (glowMat.HasProperty("_EmissionColor")) glowMat.SetColor("_EmissionColor", Palette.Accent * 3.0f);
+
+            // C4 pack box
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(box.GetComponent<Collider>());
+            box.transform.SetParent(_droppedBombObj.transform, false);
+            box.transform.localPosition = new Vector3(0f, 0.14f, 0f);
+            box.transform.localScale = new Vector3(0.46f, 0.22f, 0.34f);
+            box.GetComponent<MeshRenderer>().sharedMaterial = glowMat;
+
+            // Vertical glowing beacon beam so both players & teammates spot dropped C4 across the map!
+            GameObject beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(beam.GetComponent<Collider>());
+            beam.transform.SetParent(_droppedBombObj.transform, false);
+            beam.transform.localPosition = new Vector3(0f, 3.2f, 0f);
+            beam.transform.localScale = new Vector3(0.10f, 3.2f, 0.10f);
+            beam.GetComponent<MeshRenderer>().sharedMaterial = glowMat;
+
+            Light l = _droppedBombObj.AddComponent<Light>();
+            l.color = Palette.Accent;
+            l.range = 6f;
+            l.intensity = 2.8f;
+            l.transform.localPosition = new Vector3(0f, 0.5f, 0f);
+        }
+
+        private void CheckDroppedBombPickups()
+        {
+            if (!IsBombDropped || State != BombSiteState.Idle) return;
+
+            if (_droppedBombObj != null)
+            {
+                _droppedBombObj.transform.position = DroppedBombPosition + new Vector3(0f, Mathf.Sin(Time.time * 4f) * 0.08f, 0f);
+            }
+            if (Time.time < _bombPickupReadyAt) return;
+
+            // 1. Living Hostile Player walks over dropped C4 -> picks it up!
+            PlayerFPSController p = GameLoop.Instance?.Player;
+            if (p != null && !p.IsDead && p.Team == TeamSide.Hostile)
+            {
+                float d = Vector3.Distance(new Vector3(p.transform.position.x, 0f, p.transform.position.z),
+                                           new Vector3(DroppedBombPosition.x, 0f, DroppedBombPosition.z));
+                if (d <= 2.9f)
+                {
+                    PlayerCarriesBomb = true;
+                    _assignedBotPlanter = null;
+                    IsBombDropped = false;
+                    if (_droppedBombObj != null) { Destroy(_droppedBombObj); _droppedBombObj = null; }
+                    AudioManager.Instance?.PlayBuyConfirm();
+                    GameLoop.Instance?.NotifyPickup("YOU PICKED UP THE C4! PLANT AT CENTER!", Palette.Accent);
+                    return;
+                }
+            }
+
+            // 2. Any living Hostile Bot walks over dropped C4 -> becomes the new carrier!
+            var bots = SoldierBot.ActiveBots;
+            for (int i = 0; i < bots.Count; i++)
+            {
+                SoldierBot b = bots[i];
+                if (b == null || b.IsDead || b.IsZombie || b.Team != TeamSide.Hostile || !b.gameObject.activeInHierarchy) continue;
+                float d = Vector3.Distance(new Vector3(b.transform.position.x, 0f, b.transform.position.z),
+                                           new Vector3(DroppedBombPosition.x, 0f, DroppedBombPosition.z));
+                if (d <= 2.9f)
+                {
+                    _assignedBotPlanter = b;
+                    PlayerCarriesBomb = false;
+                    IsBombDropped = false;
+                    if (_droppedBombObj != null) { Destroy(_droppedBombObj); _droppedBombObj = null; }
+                    AudioManager.Instance?.PlayBuyConfirm();
+                    GameLoop.Instance?.NotifyPickup($"{b.BotName} PICKED UP THE C4!", Palette.Accent);
+                    return;
+                }
+            }
         }
 
         private void ResolveSitePosition()
@@ -233,9 +375,13 @@ namespace StrikeZone
         {
             if (bot == null || bot.IsDead || bot.IsZombie || State != BombSiteState.Idle) return false;
             if (bot.Team != TeamSide.Hostile) return false;
+            // CS-style: NEVER auto-teleport C4 onto another bot while dropped or held by player!
+            if (PlayerCarriesBomb || IsBombDropped) return false;
             if (_assignedBotPlanter == null || _assignedBotPlanter.IsDead || !_assignedBotPlanter.gameObject.activeInHierarchy)
             {
-                _assignedBotPlanter = FindClosestLivingBot(TeamSide.Hostile);
+                // If somehow unassigned without being dropped (e.g. respawned late), assign once safely
+                if (GameLoop.Instance != null && GameLoop.Instance.PlayerTeam != TeamSide.Hostile)
+                    _assignedBotPlanter = FindClosestLivingBot(TeamSide.Hostile);
             }
             return _assignedBotPlanter == bot;
         }
@@ -310,6 +456,7 @@ namespace StrikeZone
 
             if (State == BombSiteState.Idle)
             {
+                CheckDroppedBombPickups();
                 ProcessIdleState();
             }
             else if (State == BombSiteState.Planted)
@@ -337,7 +484,7 @@ namespace StrikeZone
                                        new Vector3(SitePosition.x, 0f, SitePosition.z));
             IsLocalPlayerInSite = d <= PlantRadius;
 
-            bool wantsPlant = State == BombSiteState.Idle && p.Team == TeamSide.Hostile && IsLocalPlayerInSite;
+            bool wantsPlant = State == BombSiteState.Idle && p.Team == TeamSide.Hostile && PlayerCarriesBomb && IsLocalPlayerInSite;
             bool wantsDefuse = State == BombSiteState.Planted && p.Team == TeamSide.Swat && IsLocalPlayerInSite;
             CanLocalPlayerInteract = wantsPlant || wantsDefuse;
 
@@ -346,9 +493,27 @@ namespace StrikeZone
             else if (wantsDefuse)
                 LocalPromptLabel = "[HOLD E / DEFUSE] DEFUSE PLANTED C4";
             else if (State == BombSiteState.Idle)
-                LocalPromptLabel = p.Team == TeamSide.Hostile
-                    ? $"REACH CENTER ZONE ({d:F0}m) TO PLANT C4"
-                    : $"DEFEND CENTER BOMB ZONE ({d:F0}m)";
+            {
+                if (p.Team == TeamSide.Hostile)
+                {
+                    if (PlayerCarriesBomb)
+                        LocalPromptLabel = $"[YOU HAVE C4] PLANT AT CENTER ({d:F0}m)";
+                    else if (IsBombDropped)
+                    {
+                        float dDrop = Vector3.Distance(new Vector3(p.transform.position.x, 0f, p.transform.position.z),
+                                                       new Vector3(DroppedBombPosition.x, 0f, DroppedBombPosition.z));
+                        LocalPromptLabel = $"C4 DROPPED ({dDrop:F0}m) — WALK OVER TO PICK UP!";
+                    }
+                    else
+                        LocalPromptLabel = $"COVER C4 CARRIER ({d:F0}m TO SITE)";
+                }
+                else
+                {
+                    LocalPromptLabel = IsBombDropped
+                        ? "ENEMY C4 DROPPED — GUARD IT!"
+                        : $"DEFEND CENTER BOMB ZONE ({d:F0}m)";
+                }
+            }
             else if (State == BombSiteState.Planted)
                 LocalPromptLabel = p.Team == TeamSide.Swat
                     ? $"RUSH CENTER ({d:F0}m) TO DEFUSE C4 — {FuseRemaining:F1}s!"
@@ -372,7 +537,7 @@ namespace StrikeZone
         {
             bool playerPlanting = State == BombSiteState.Idle && GameLoop.Instance.Player != null
                 && !GameLoop.Instance.Player.IsDead && GameLoop.Instance.Player.Team == TeamSide.Hostile
-                && IsLocalPlayerInSite && IsLocalPlayerHoldingInteract();
+                && PlayerCarriesBomb && IsLocalPlayerInSite && IsLocalPlayerHoldingInteract();
 
             bool onlineHostileClientPlanting = false;
             if (NetworkSessionService.IsHostOrServer && NetworkMatchSync.Instance != null)
@@ -417,6 +582,10 @@ namespace StrikeZone
             IsDefusing = false;
             ActiveOperatorLabel = "";
             _nextBeepTime = Time.time;
+            PlayerCarriesBomb = false;
+            _assignedBotPlanter = null;
+            IsBombDropped = false;
+            if (_droppedBombObj != null) { Destroy(_droppedBombObj); _droppedBombObj = null; }
 
             if (_c4PackObj != null) _c4PackObj.SetActive(true);
             UpdateVisualColors();

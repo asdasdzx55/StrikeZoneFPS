@@ -1100,9 +1100,10 @@ namespace StrikeZone
                     {
                         bool makeBoss = !bossAssigned && botCount >= 4;
                         if (makeBoss) bossAssigned = true;
+                        bool makeExplosive = !makeBoss && (zombieSlot % 3 == 1);
                         GetDistributedZombiePerimeterSpawn(zombieSlot++, Mathf.Max(1, botCount), out Vector3 zPos, out Quaternion zRot);
                         b.SetSpawnPoint(zPos, zRot);
-                        b.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss);
+                        b.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss, false, makeExplosive);
                     }
                 }
                 else
@@ -1480,9 +1481,10 @@ namespace StrikeZone
                         int zIdx = i - alliesNeeded;
                         bool makeBoss = !bossAssigned;
                         bossAssigned = true;
+                        bool makeExplosive = !makeBoss && (zIdx % 3 == 1);
                         GetDistributedZombiePerimeterSpawn(zIdx, zombiesNeeded, out Vector3 zPos, out Quaternion zRot);
                         bot.SetSpawnPoint(zPos, zRot);
-                        bot.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss);
+                        bot.ApplyMatchRole(TeamSide.Zombie, true, 1, makeBoss, false, makeExplosive);
                     }
                 }
                 return;

@@ -161,7 +161,18 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v43)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v44)
+
+- **تحديث `v44` — إصلاح توقف البوتات في `TeamDeathmatch` + قنبلة `C4` بنظام `Counter-Strike` + تصميمان مستقلّان بالكامل لـ `PULSAR LASER-X` و`TITAN .50 CAL` + زومبي متفجر تخين (`EXPLOSIVE BOOMER`) + زر فحص التحديثات الحي في اللوبي (`UPDATES v44`):**
+  - **حركة البوتات النشطة (`SoldierBot.MoveToNextWaypoint`):** رجوع تلقائي لـ `GameObject.Find("Waypoints")` عند غياب مراجع الدورية + ذكاء مطاردة ومناورة نشط (`72%`) يتجه نحو أقرب عدو حي من بداية الجيم. النتيجة: **`botsMoved=7/7`, `maxMove=11.7m` في 3 ثوانٍ**.
+  - **نظام القنبلة بنظام Counter-Strike (`BombObjectiveController.cs`, `SoldierBot.cs`, `PlayerFPSController.cs`):** قنبلة `C4` واحدة فقط مع حامل واحد (`PlayerCarriesBomb` أو `CarrierBot`)؛ فقط حاملها يمكنه الزرع. عند مقتل الحامل تسقط القنبلة بعمود ضوء ساطع ومهلة `0.85s`، ويلتقطها أي زميل من الأشرار (لاعب أو بوت) بالمشي فوقها (`playerHasC4=True`, `bombDropOk=True`).
+  - **تصميمان مستقلان 100% للسلاحين الجديدين (`WeaponArsenal.cs`, `HK416` مخفي بالكامل):**
+    - **`PULSAR LASER-X`:** بندقية `Railgun` بيضاء/جرافيت بسكتين مغناطيسيتين مفتوحتين، نواة ليزر زرقاء مضيئة، 5 حلقات تسريع، منظار رقمي، وخلية طاقة متفككة عند إعادة التعبئة.
+    - **`TITAN .50 CAL`:** قناصة `Barrett M82` ضخمة بجسم معدني مسطح طويل، مقبض حمل جانبي، مخزن عريض 10 طلقات، كابح فوهة مستطيل ضخم، منظار طويل ببرج ذهبي وعدسة كهرمانية، وثنائي أرجل ثقيل.
+  - **الزومبي المتفجر التخين (`EXPLOSIVE BOOMER` — `SoldierBot.cs`, `GameLoop.cs`):** في `ZombieSurvival` (أوفلاين وأونلاين)، مجسم `FatZombie.FBX` (`1.22x`) متوهج بالبرتقالي الناري؛ ينفجر عند قتله أو اقترابه (`<= 6.5m` ضرر تنازلي حتى `54` للاعب مع اهتزاز كاميرا وتضرر الزومبي المحيطين `115`!). النتيجة: **`boomers=2`**.
+  - **زر فحص التحديثات الحي (`TacticalHUD.cs`):** زر `UPDATES (v44)` في الهيدر العلوي للوبي يتصل تلقائياً بـ `api.github.com/repos/asdasdzx55/StrikeZoneFPS/releases/latest` ويضيء بالأخضر عند توفر إصدار جديد مع فتح رابط التحميل.
+  - **سكنات متجر Unity المجانية الموصى بها (تم فحص الرابط من حساب المستخدم المسجل):** `Insurgent (Urban)` (`ArtStore3D`), `Insurgent - (LITE)` (`ArtStore3D`), `Sci Fi Space Soldier PolygonR`, `[FREE] Sci-Fi Trooper Man v3`.
+- **نتائج الفحص التلقائي والبصري (`VerifyV44Runtime`, Win64):** `BUILD_EXIT=0`, `RUN_EXIT=0`, **`pass=True errors=0 botsMoved=7/7 maxMove=11.7m playerHasC4=True bombDropOk=True boomers=2`**.
 
 - **تحديث `v43` — إصلاح عطل انهيار بناء اللوبي في `v42` (`IndexOutOfRangeException`) وجميع الأعطال المرتبطة به:**
   - **السبب الجذري (`TacticalHUD.cs:274`):** مصفوفة أزرار شريط الأسلحة `_wepStripBtns` كانت محددة بحجم ثابت **`13`** بينما أصبح عدد الأسلحة **`15`** بعد إضافة `PULSAR LASER-X` و`TITAN .50 CAL` في `v42`. أدى ذلك لحدوث `IndexOutOfRangeException` أثناء بناء الواجهة، فأوقف بناء صفحة **الخرائط (`MAPS/STORY`)** و**الأونلاين** و**التقدم** وزر **بدء الجيم (`DEPLOY — START MISSION`)**!

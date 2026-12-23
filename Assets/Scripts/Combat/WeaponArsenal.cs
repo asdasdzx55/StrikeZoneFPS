@@ -87,6 +87,10 @@ namespace StrikeZone
         private Vector3 _minigunDrumRestPos;
         private Transform _omniMagTransform;
         private Vector3 _omniMagRestPos;
+        private Transform _laserCellTransform;
+        private Vector3 _laserCellRestPos;
+        private Transform _barrettMagTransform;
+        private Vector3 _barrettMagRestPos;
         private Transform _smgMagTransform;
         private Vector3 _smgMagRestPos;
         private Transform _shotgunPumpTransform;
@@ -491,8 +495,12 @@ namespace StrikeZone
                     else if (reloadProg < 0.76f) magDrop = 1f - Ease.OutCubic((reloadProg - 0.55f) / 0.21f);
                 }
 
-                if ((ActiveWeapon.id == "hk416" || ActiveWeapon.id == "hybrid_sniper_ar" || ActiveWeapon.id == "plasma_laser_x" || ActiveWeapon.id == "barrett_m82_50") && _hkBaseMag != null)
+                if ((ActiveWeapon.id == "hk416" || ActiveWeapon.id == "hybrid_sniper_ar") && _hkBaseMag != null)
                     _hkBaseMag.localPosition = _hkBaseMagRestPos + new Vector3(0f, -0.16f * magDrop, 0f);
+                else if (ActiveWeapon.id == "plasma_laser_x" && _laserCellTransform != null)
+                    _laserCellTransform.localPosition = _laserCellRestPos + new Vector3(0f, -0.14f * magDrop, 0f);
+                else if (ActiveWeapon.id == "barrett_m82_50" && _barrettMagTransform != null)
+                    _barrettMagTransform.localPosition = _barrettMagRestPos + new Vector3(0f, -0.18f * magDrop, 0f);
                 else if (ActiveWeapon.id == "ak_heavy" && _akMagTransform != null)
                     _akMagTransform.localPosition = _akMagRestPos + new Vector3(-0.02f * magDrop, -0.15f * magDrop, 0f);
                 else if (ActiveWeapon.id == "smg_mp" && _smgMagTransform != null)
@@ -1177,39 +1185,92 @@ namespace StrikeZone
             _minigunParts.Add(rotor);
             _minigunBarrelRotor = rotor.transform;
 
-            // 10. PULSAR LASER-X (Sleek sci-fi energy rifle built on real PBR HK416 body w/ glowing cyan plasma coils & emitter barrel!)
+            // 10. PULSAR LASER-X (100% UNIQUE Sci-Fi Railgun Energy Rifle — HK416 HIDDEN!
+            //     Sleek ceramic-white & graphite bullpup frame, open twin magnetic rails, glowing cyan plasma core,
+            //     5 accelerator ring coils, radiator fins, detachable cyan energy cell, crisp digital holo-frame!)
+            Material whiteCeramicMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.PolymerGrip, new Vector2(2f, 2f), new Color(0.84f, 0.88f, 0.92f), 0.25f, 0.62f, 0.8f);
+            Material slateGraphiteMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.GunMetal, new Vector2(2f, 2f), new Color(0.16f, 0.20f, 0.25f), 0.72f, 0.56f, 1.0f);
             Material plasmaMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-            plasmaMat.color = new Color(0.10f, 0.90f, 1.0f);
-            if (plasmaMat.HasProperty("_BaseColor")) plasmaMat.SetColor("_BaseColor", new Color(0.10f, 0.90f, 1.0f));
+            plasmaMat.color = new Color(0.08f, 0.92f, 1.0f);
+            if (plasmaMat.HasProperty("_BaseColor")) plasmaMat.SetColor("_BaseColor", new Color(0.08f, 0.92f, 1.0f));
             plasmaMat.EnableKeyword("_EMISSION");
-            if (plasmaMat.HasProperty("_EmissionColor")) plasmaMat.SetColor("_EmissionColor", new Color(0.12f, 0.92f, 1.0f) * 2.2f);
-            _laserParts.Add(MakePart(rifleRoot, "LASER_EmitterBarrel", PrimitiveType.Cylinder, new Vector3(0.320f, 0.024f, -0.0028f), new Vector3(0.017f, 0.115f, 0.017f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            for (int lc = 0; lc < 4; lc++)
-                _laserParts.Add(MakeMeshPart(rifleRoot, $"LASER_Coil{lc}", ringMesh, new Vector3(0.255f + lc * 0.044f, 0.024f, -0.0028f), Vector3.one * 1.18f, new Vector3(0f, 90f, 0f), plasmaMat));
-            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_CoreCellL", boxBevel, new Vector3(0.055f, 0.026f, -0.020f), new Vector3(0.088f, 0.011f, 0.005f), Vector3.zero, plasmaMat));
-            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_CoreCellR", boxBevel, new Vector3(0.055f, 0.026f,  0.014f), new Vector3(0.088f, 0.011f, 0.005f), Vector3.zero, plasmaMat));
-            _laserParts.Add(MakePart(rifleRoot, "LASER_LensTip", PrimitiveType.Cylinder, new Vector3(0.436f, 0.024f, -0.0028f), new Vector3(0.013f, 0.004f, 0.013f), new Vector3(0f, 0f, 90f), new Color(0.12f, 0.96f, 1.0f), true));
-            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_HoloRail", boxBevel, new Vector3(0.036f, 0.052f, -0.0028f), new Vector3(0.062f, 0.008f, 0.020f), Vector3.zero, steelMat));
-            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_HoloArch", holoArch, new Vector3(0.036f, 0.058f, -0.0028f), Vector3.one * 1.04f, Vector3.zero, steelMat));
-            _laserParts.Add(MakePart(rifleRoot, "LASER_HoloDot", PrimitiveType.Sphere, new Vector3(0.036f, 0.069f, -0.0028f), new Vector3(0.0038f, 0.0038f, 0.0038f), Vector3.zero, new Color(0.12f, 0.96f, 1.0f), true));
-            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_FinTop", boxBevel, new Vector3(0.290f, 0.044f, -0.0028f), new Vector3(0.145f, 0.007f, 0.012f), Vector3.zero, steelMat));
+            if (plasmaMat.HasProperty("_EmissionColor")) plasmaMat.SetColor("_EmissionColor", new Color(0.10f, 0.92f, 1.0f) * 2.5f);
 
-            // 11. TITAN .50 CAL (Heavy Anti-Materiel Barrett M82 style on real PBR HK416 body w/ huge fluted barrel & rectangular multi-baffle brake!)
-            _barrettParts.Add(MakePart(rifleRoot, "B50_HeavyBarrel", PrimitiveType.Cylinder, new Vector3(0.395f, 0.024f, -0.0028f), new Vector3(0.022f, 0.165f, 0.022f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            // Angular bullpup white ceramic body + dark slate core spine + rear cheek stock
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_BodySpine", boxBevel, new Vector3(0.035f, 0.024f, -0.0028f), new Vector3(0.245f, 0.052f, 0.038f), Vector3.zero, slateGraphiteMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_TopShell", boxBevel, new Vector3(0.015f, 0.048f, -0.0028f), new Vector3(0.215f, 0.022f, 0.034f), Vector3.zero, whiteCeramicMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_CheekStock", stockMesh, new Vector3(-0.082f, 0.018f, -0.0028f), new Vector3(0.72f, 0.96f, 1.15f), new Vector3(0f, 0f, 3f), whiteCeramicMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_ButtPad", boxBevel, new Vector3(-0.200f, 0.004f, -0.0028f), new Vector3(0.014f, 0.068f, 0.032f), Vector3.zero, slateGraphiteMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_Grip", boxBevel, new Vector3(0.018f, -0.028f, -0.0028f), new Vector3(0.028f, 0.062f, 0.024f), new Vector3(0f, 0f, 20f), slateGraphiteMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_ThumbGuard", boxBevel, new Vector3(-0.036f, -0.036f, -0.0028f), new Vector3(0.115f, 0.014f, 0.018f), Vector3.zero, whiteCeramicMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_FrontShroudL", boxBevel, new Vector3(0.180f, 0.028f, -0.022f), new Vector3(0.125f, 0.038f, 0.009f), Vector3.zero, whiteCeramicMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_FrontShroudR", boxBevel, new Vector3(0.180f, 0.028f,  0.016f), new Vector3(0.125f, 0.038f, 0.009f), Vector3.zero, whiteCeramicMat));
+            // Open twin magnetic railgun blades + exposed glowing cyan plasma core rod + 5 floating coils!
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_RailTop", boxBevel, new Vector3(0.320f, 0.046f, -0.0028f), new Vector3(0.240f, 0.012f, 0.020f), Vector3.zero, slateGraphiteMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_RailBot", boxBevel, new Vector3(0.320f, 0.004f, -0.0028f), new Vector3(0.240f, 0.012f, 0.020f), Vector3.zero, slateGraphiteMat));
+            GameObject pCore = MakePart(rifleRoot, "LASER_PlasmaCore", PrimitiveType.Cylinder, new Vector3(0.305f, 0.025f, -0.0028f), new Vector3(0.013f, 0.140f, 0.013f), new Vector3(0f, 0f, 90f), new Color(0.10f, 0.94f, 1.0f), true);
+            _laserParts.Add(pCore);
+            for (int lc = 0; lc < 5; lc++)
+                _laserParts.Add(MakeMeshPart(rifleRoot, $"LASER_Coil{lc}", ringMesh, new Vector3(0.220f + lc * 0.046f, 0.025f, -0.0028f), new Vector3(1.45f, 1.45f, 1.45f), new Vector3(0f, 90f, 0f), plasmaMat));
+            // Detachable glowing cyan energy capacitor drum (animates on reload!)
+            GameObject laserCell = MakePart(rifleRoot, "LASER_EnergyCell", PrimitiveType.Cylinder, new Vector3(-0.048f, -0.022f, -0.0028f), new Vector3(0.036f, 0.038f, 0.036f), Vector3.zero, new Color(0.08f, 0.92f, 1.0f), true);
+            _laserParts.Add(laserCell);
+            _laserCellTransform = laserCell.transform;
+            _laserCellRestPos = laserCell.transform.localPosition;
+            // Side glowing charge level vents
+            for (int v = 0; v < 3; v++)
+            {
+                _laserParts.Add(MakeMeshPart(rifleRoot, $"LASER_VentL{v}", boxBevel, new Vector3(0.055f + v * 0.028f, 0.026f, -0.0225f), new Vector3(0.016f, 0.012f, 0.004f), Vector3.zero, plasmaMat));
+                _laserParts.Add(MakeMeshPart(rifleRoot, $"LASER_VentR{v}", boxBevel, new Vector3(0.055f + v * 0.028f, 0.026f,  0.0170f), new Vector3(0.016f, 0.012f, 0.004f), Vector3.zero, plasmaMat));
+            }
+            // Digital floating holo optic frame
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_OpticDeck", boxBevel, new Vector3(0.050f, 0.064f, -0.0028f), new Vector3(0.088f, 0.010f, 0.026f), Vector3.zero, slateGraphiteMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_OpticFrame", holoArch, new Vector3(0.050f, 0.070f, -0.0028f), Vector3.one * 1.18f, Vector3.zero, whiteCeramicMat));
+            _laserParts.Add(MakePart(rifleRoot, "LASER_HoloDot", PrimitiveType.Sphere, new Vector3(0.050f, 0.082f, -0.0028f), new Vector3(0.0042f, 0.0042f, 0.0042f), Vector3.zero, new Color(0.10f, 0.98f, 1.0f), true));
+
+            // 11. TITAN .50 CAL (100% UNIQUE Massive Barrett M82A1 Anti-Materiel Rifle — HK416 HIDDEN!
+            //     Long flat-top stamped steel receiver, thick cheek stock + monopod, side carry handle,
+            //     wide angled 10-rd .50 BMG box mag, vented barrel sleeve, huge arrowhead muzzle brake, oversized scope!)
+            Material barrettSteelMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.GunMetal, new Vector2(3f, 2f), new Color(0.24f, 0.25f, 0.27f), 0.78f, 0.50f, 1.0f);
+            Material barrettTanMat = ProceduralPbrTextures.CreatePbrMaterial(PbrSurfaceKind.PolymerGrip, new Vector2(2f, 2f), new Color(0.46f, 0.39f, 0.27f), 0.14f, 0.34f, 1.1f);
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_UpperRec", boxBevel, new Vector3(0.068f, 0.030f, -0.0028f), new Vector3(0.320f, 0.044f, 0.044f), Vector3.zero, barrettSteelMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_LowerRec", boxBevel, new Vector3(0.045f, 0.000f, -0.0028f), new Vector3(0.275f, 0.028f, 0.040f), Vector3.zero, barrettTanMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_StockBody", boxBevel, new Vector3(-0.145f, 0.016f, -0.0028f), new Vector3(0.145f, 0.056f, 0.042f), Vector3.zero, barrettTanMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_CheekPad", boxBevel, new Vector3(-0.145f, 0.048f, -0.0028f), new Vector3(0.115f, 0.014f, 0.036f), Vector3.zero, polyMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_ButtPad", boxBevel, new Vector3(-0.220f, 0.008f, -0.0028f), new Vector3(0.018f, 0.078f, 0.040f), Vector3.zero, polyMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_RearGrip", boxBevel, new Vector3(-0.045f, -0.032f, -0.0028f), new Vector3(0.030f, 0.064f, 0.026f), new Vector3(0f, 0f, 18f), polyMat));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_Monopod", PrimitiveType.Cylinder, new Vector3(-0.195f, -0.036f, -0.0028f), new Vector3(0.011f, 0.024f, 0.011f), Vector3.zero, Palette.Shadow));
+            // Wide detachable 10-round .50 BMG box magazine (animates on reload!)
+            GameObject bMag = MakeMeshPart(rifleRoot, "B50_BoxMag", boxBevel, new Vector3(0.095f, -0.046f, -0.0028f), new Vector3(0.082f, 0.082f, 0.032f), new Vector3(0f, 0f, -6f), barrettSteelMat);
+            _barrettParts.Add(bMag);
+            _barrettMagTransform = bMag.transform;
+            _barrettMagRestPos = bMag.transform.localPosition;
+            // Side carry handle + long ventilated shroud + massive fluted .50 barrel + huge flat wedge muzzle brake
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_CarryBar", boxBevel, new Vector3(0.185f, 0.056f, 0.030f), new Vector3(0.088f, 0.012f, 0.014f), Vector3.zero, polyMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_CarryArmA", boxBevel, new Vector3(0.150f, 0.040f, 0.026f), new Vector3(0.010f, 0.028f, 0.016f), Vector3.zero, barrettSteelMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_CarryArmB", boxBevel, new Vector3(0.220f, 0.040f, 0.026f), new Vector3(0.010f, 0.028f, 0.016f), Vector3.zero, barrettSteelMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_Shroud", boxBevel, new Vector3(0.285f, 0.030f, -0.0028f), new Vector3(0.165f, 0.038f, 0.038f), Vector3.zero, barrettSteelMat));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_HeavyBarrel", PrimitiveType.Cylinder, new Vector3(0.455f, 0.030f, -0.0028f), new Vector3(0.024f, 0.165f, 0.024f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
             for (int br = 0; br < 4; br++)
-                _barrettParts.Add(MakePart(rifleRoot, $"B50_Flute{br}", PrimitiveType.Cylinder, new Vector3(0.305f + br * 0.052f, 0.024f, -0.0028f), new Vector3(0.025f, 0.006f, 0.025f), new Vector3(0f, 0f, 90f), Palette.Shadow));
-            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_BoxBrake", boxBevel, new Vector3(0.565f, 0.024f, -0.0028f), new Vector3(0.072f, 0.032f, 0.044f), Vector3.zero, steelMat));
-            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_ScopeRail", boxBevel, new Vector3(0.046f, 0.054f, -0.0028f), new Vector3(0.145f, 0.009f, 0.022f), Vector3.zero, steelMat));
-            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_RingA", boxBevel, new Vector3(0.005f, 0.068f, -0.0028f), new Vector3(0.016f, 0.025f, 0.024f), Vector3.zero, bronzeMat));
-            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_RingB", boxBevel, new Vector3(0.088f, 0.068f, -0.0028f), new Vector3(0.016f, 0.025f, 0.024f), Vector3.zero, bronzeMat));
-            _barrettParts.Add(MakePart(rifleRoot, "B50_ScopeTube", PrimitiveType.Cylinder, new Vector3(0.046f, 0.078f, -0.0028f), new Vector3(0.022f, 0.095f, 0.022f), new Vector3(0f, 0f, 90f), Palette.Shadow));
-            _barrettParts.Add(MakePart(rifleRoot, "B50_ScopeBell", PrimitiveType.Cylinder, new Vector3(0.140f, 0.078f, -0.0028f), new Vector3(0.030f, 0.032f, 0.030f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _barrettParts.Add(MakePart(rifleRoot, "B50_ScopeOcular", PrimitiveType.Cylinder, new Vector3(-0.048f, 0.078f, -0.0028f), new Vector3(0.025f, 0.022f, 0.025f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
-            _barrettParts.Add(MakePart(rifleRoot, "B50_LensBack", PrimitiveType.Cylinder, new Vector3(-0.070f, 0.078f, -0.0028f), new Vector3(0.020f, 0.003f, 0.020f), new Vector3(0f, 0f, 90f), new Color(0.95f, 0.72f, 0.22f), true));
-            _barrettParts.Add(MakePart(rifleRoot, "B50_TurretTop", PrimitiveType.Cylinder, new Vector3(0.046f, 0.094f, -0.0028f), new Vector3(0.016f, 0.010f, 0.016f), Vector3.zero, Palette.WeaponGold));
-            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_BipodMount", boxBevel, new Vector3(0.245f, 0.002f, -0.0028f), new Vector3(0.032f, 0.015f, 0.028f), Vector3.zero, steelMat));
-            _barrettParts.Add(MakePart(rifleRoot, "B50_BipodL", PrimitiveType.Cylinder, new Vector3(0.295f, 0.002f, -0.018f), new Vector3(0.008f, 0.055f, 0.008f), new Vector3(0f, 0f, 90f), Palette.Shadow));
-            _barrettParts.Add(MakePart(rifleRoot, "B50_BipodR", PrimitiveType.Cylinder, new Vector3(0.295f, 0.002f,  0.012f), new Vector3(0.008f, 0.055f, 0.008f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+                _barrettParts.Add(MakePart(rifleRoot, $"B50_Flute{br}", PrimitiveType.Cylinder, new Vector3(0.390f + br * 0.048f, 0.030f, -0.0028f), new Vector3(0.027f, 0.006f, 0.027f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            // Iconic huge rectangular dual-baffle arrowhead Barrett M82 brake!
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_BoxBrake", boxBevel, new Vector3(0.625f, 0.030f, -0.0028f), new Vector3(0.088f, 0.036f, 0.062f), Vector3.zero, barrettSteelMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_BrakeSlitA", boxBevel, new Vector3(0.610f, 0.030f, -0.0028f), new Vector3(0.016f, 0.026f, 0.066f), Vector3.zero, polyMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_BrakeSlitB", boxBevel, new Vector3(0.642f, 0.030f, -0.0028f), new Vector3(0.016f, 0.026f, 0.066f), Vector3.zero, polyMat));
+            // Full-length Picatinny rail + oversized tactical sniper scope w/ sunshade & gold lens
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_ScopeRail", boxBevel, new Vector3(0.068f, 0.056f, -0.0028f), new Vector3(0.240f, 0.009f, 0.022f), Vector3.zero, polyMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_RingA", boxBevel, new Vector3(0.008f, 0.070f, -0.0028f), new Vector3(0.018f, 0.028f, 0.028f), Vector3.zero, bronzeMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_RingB", boxBevel, new Vector3(0.098f, 0.070f, -0.0028f), new Vector3(0.018f, 0.028f, 0.028f), Vector3.zero, bronzeMat));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_ScopeTube", PrimitiveType.Cylinder, new Vector3(0.052f, 0.084f, -0.0028f), new Vector3(0.024f, 0.105f, 0.024f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_ScopeBell", PrimitiveType.Cylinder, new Vector3(0.160f, 0.084f, -0.0028f), new Vector3(0.033f, 0.042f, 0.033f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_ScopeOcular", PrimitiveType.Cylinder, new Vector3(-0.052f, 0.084f, -0.0028f), new Vector3(0.027f, 0.024f, 0.027f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_LensBack", PrimitiveType.Cylinder, new Vector3(-0.076f, 0.084f, -0.0028f), new Vector3(0.022f, 0.003f, 0.022f), new Vector3(0f, 0f, 90f), new Color(0.95f, 0.72f, 0.22f), true));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_TurretTop", PrimitiveType.Cylinder, new Vector3(0.052f, 0.102f, -0.0028f), new Vector3(0.017f, 0.012f, 0.017f), Vector3.zero, Palette.WeaponGold));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_TurretSide", PrimitiveType.Cylinder, new Vector3(0.052f, 0.084f, 0.018f), new Vector3(0.015f, 0.009f, 0.015f), new Vector3(90f, 0f, 0f), Palette.WeaponGold));
+            // Heavy folding front bipod legs
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_BipodMount", boxBevel, new Vector3(0.320f, 0.002f, -0.0028f), new Vector3(0.036f, 0.018f, 0.034f), Vector3.zero, barrettSteelMat));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_BipodL", PrimitiveType.Cylinder, new Vector3(0.380f, -0.004f, -0.022f), new Vector3(0.009f, 0.068f, 0.009f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_BipodR", PrimitiveType.Cylinder, new Vector3(0.380f, -0.004f,  0.016f), new Vector3(0.009f, 0.068f, 0.009f), new Vector3(0f, 0f, 90f), Palette.Shadow));
         }
 
         private void BuildPistolVariants(Transform pistolRoot)
@@ -1273,13 +1334,13 @@ namespace StrikeZone
                         "m249_lmg" => new Vector3(0.018f, 0.079f, -0.0028f),
                         "hybrid_sniper_ar" => new Vector3(0.042f, 0.074f, -0.0028f),
                         "minigun_500" => new Vector3(0.065f, 0.076f, -0.0028f),
-                        "plasma_laser_x" => new Vector3(0.036f, 0.069f, -0.0028f),
-                        "barrett_m82_50" => new Vector3(0.046f, 0.078f, -0.0028f),
+                        "plasma_laser_x" => new Vector3(0.050f, 0.082f, -0.0028f),
+                        "barrett_m82_50" => new Vector3(0.052f, 0.084f, -0.0028f),
                         _ => new Vector3(0.030f, 0.066f, -0.0028f) // HK416 Holo reticle exact center
                     };
                 }
                 if (_hkBaseMag != null)
-                    _hkBaseMag.gameObject.SetActive(weaponId == "hk416" || weaponId == "hybrid_sniper_ar" || weaponId == "smg_mp" || weaponId == "plasma_laser_x" || weaponId == "barrett_m82_50");
+                    _hkBaseMag.gameObject.SetActive(weaponId == "hk416" || weaponId == "hybrid_sniper_ar" || weaponId == "smg_mp");
                 if (_muzzleAnchors[0] != null)
                 {
                     _muzzleAnchors[0].localPosition = weaponId switch
@@ -1292,8 +1353,8 @@ namespace StrikeZone
                         "m249_lmg" => new Vector3(0.46f, 0.028f, -0.0028f),
                         "hybrid_sniper_ar" => new Vector3(0.495f, 0.024f, -0.0028f),
                         "minigun_500" => new Vector3(0.46f, 0.010f, -0.0028f),
-                        "plasma_laser_x" => new Vector3(0.440f, 0.024f, -0.0028f),
-                        "barrett_m82_50" => new Vector3(0.605f, 0.024f, -0.0028f),
+                        "plasma_laser_x" => new Vector3(0.455f, 0.025f, -0.0028f),
+                        "barrett_m82_50" => new Vector3(0.668f, 0.030f, -0.0028f),
                         _ => new Vector3(0.32f, 0.024f, -0.0028f)
                     };
                 }
@@ -1337,8 +1398,8 @@ namespace StrikeZone
                     "smg_mp" => new Color(0.76f, 0.80f, 0.86f),
                     _ => Palette.TextLight
                 };
-                TintBaseWeapon(_viewmodels[0], tint, weaponId == "hk416" || weaponId == "hybrid_sniper_ar" || weaponId == "plasma_laser_x" || weaponId == "barrett_m82_50");
-                bool showBaseHkMesh = weaponId == "hk416" || weaponId == "smg_mp" || weaponId == "hybrid_sniper_ar" || weaponId == "plasma_laser_x" || weaponId == "barrett_m82_50";
+                TintBaseWeapon(_viewmodels[0], tint, weaponId == "hk416" || weaponId == "hybrid_sniper_ar");
+                bool showBaseHkMesh = weaponId == "hk416" || weaponId == "smg_mp" || weaponId == "hybrid_sniper_ar";
                 SetBaseWeaponRenderersVisible(_viewmodels[0], showBaseHkMesh);
             }
             else if (slot == 1)
