@@ -105,10 +105,9 @@ namespace StrikeZone
             for (int x = -54; x <= 54; x += 11)
                 if (Mathf.Abs(x) > 9) SpawnBlock(arena.transform, $"DashEW_{x}", new Vector3(x, 0.049f, 0f), new Vector3(4.2f, 0.015f, 0.24f), lineMat, false);
 
-            // Central intersection stone monument / planter island (realistic town landmark!)
-            SpawnBlock(arena.transform, "CenterIsland", new Vector3(0f, 0.16f, 0f), new Vector3(4.2f, 0.32f, 4.2f), stoneMat);
-            SpawnBlock(arena.transform, "CenterPlinth", new Vector3(0f, 0.72f, 0f), new Vector3(1.5f, 0.90f, 1.5f), stoneMat);
-            SpawnBlock(arena.transform, "CenterCap", new Vector3(0f, 1.24f, 0f), new Vector3(1.9f, 0.18f, 1.9f), trimMat);
+            // Central intersection bomb plaza (completely flat & unobstructed so C4 plant zone sits dead-center at (0,0,0)!)
+            SpawnBlock(arena.transform, "CenterPlazaPad", new Vector3(0f, 0.03f, 0f), new Vector3(11.6f, 0.06f, 11.6f), stoneMat);
+            SpawnBlock(arena.transform, "CenterCrossRing", new Vector3(0f, 0.062f, 0f), new Vector3(4.8f, 0.01f, 4.8f), trimMat, false);
 
             // Perimeter weathered brick/stone compound walls
             SpawnBlock(arena.transform, "WallNorth", new Vector3(0f, 2.4f, 66f), new Vector3(136f, 4.8f, 1.6f), stoneMat);
@@ -189,28 +188,42 @@ namespace StrikeZone
             for (int i = 0; i < treePts.Length; i++)
                 BuildRealisticTree(arena.transform, $"Tree_{i}", treePts[i], trunkMat, leafMats[i % 3], leafMats[(i + 1) % 3], 0.92f + (i % 4) * 0.14f, i * 37);
 
-            // 5. Reposition Player, Bots, Waypoints & Bake NavMesh!
+            // 5. Reposition Player, Opposite-Side Team Spawns (NO mid-street spawns!), Waypoints & Bake NavMesh!
             PlayerFPSController player = Object.FindFirstObjectByType<PlayerFPSController>();
             if (player != null)
             {
-                Vector3 pStart = new Vector3(0f, 0.15f, -44f);
+                Vector3 pStart = new Vector3(0f, 0.15f, -52f);
                 player.SetRespawnPoint(pStart, Quaternion.identity);
                 player.transform.position = pStart;
                 player.transform.rotation = Quaternion.identity;
             }
-            Vector3[] botSpots = {
-                new Vector3(-22f, 0.15f, 24f), new Vector3(24f, 0.15f, 24f),
-                new Vector3(-42f, 0.15f, -18f), new Vector3(44f, 0.15f, -24f),
-                new Vector3(0f, 0.15f, 34f), new Vector3(-14f, 0.15f, -20f),
-                new Vector3(14f, 0.15f, -20f), new Vector3(0f, 0.15f, 16f),
-                new Vector3(-28f, 0.15f, 12f), new Vector3(28f, 0.15f, -12f)
+            // Dedicated South Base (SWAT, z = -48..-56) vs North Base (HOSTILE, z = +48..+56) — zero mid-street spawns!
+            Vector3[] swatBaseSpots = {
+                new Vector3(-6.5f, 0.15f, -52f), new Vector3( 6.5f, 0.15f, -52f),
+                new Vector3(-12f,  0.15f, -54f), new Vector3( 12f,  0.15f, -54f),
+                new Vector3(  0f,  0.15f, -56f)
+            };
+            Vector3[] hostileBaseSpots = {
+                new Vector3(  0f,  0.15f,  52f), new Vector3(-6.5f, 0.15f,  52f),
+                new Vector3( 6.5f, 0.15f,  52f), new Vector3(-12f,  0.15f,  54f),
+                new Vector3( 12f,  0.15f,  54f)
             };
             SoldierBot[] bots = Object.FindObjectsByType<SoldierBot>(FindObjectsSortMode.None);
+            int si = 0, hi = 0;
             for (int i = 0; i < bots.Length; i++)
             {
-                Vector3 sp = botSpots[i % botSpots.Length];
-                bots[i].transform.position = sp;
-                bots[i].SetSpawnPoint(sp, Quaternion.Euler(0f, 180f, 0f));
+                if (bots[i].Team == TeamSide.Swat)
+                {
+                    Vector3 sp = swatBaseSpots[si++ % swatBaseSpots.Length];
+                    bots[i].transform.position = sp;
+                    bots[i].SetSpawnPoint(sp, Quaternion.identity);
+                }
+                else
+                {
+                    Vector3 sp = hostileBaseSpots[hi++ % hostileBaseSpots.Length];
+                    bots[i].transform.position = sp;
+                    bots[i].SetSpawnPoint(sp, Quaternion.Euler(0f, 180f, 0f));
+                }
             }
             GameObject wpRoot = GameObject.Find("Waypoints");
             if (wpRoot != null)
@@ -332,34 +345,95 @@ namespace StrikeZone
 
             if (twoStory)
             {
-                SpawnBlock(h.transform, "Floor2_Main", new Vector3(-1.4f, FloorH, 0f), new Vector3(w - 2.8f, 0.22f, d), floorMat);
+                // Right-side stairwell stays completely open (x = w*0.5-2.6 .. w*0.5) so player walks up effortlessly!
+                SpawnBlock(h.transform, "Floor2_Main", new Vector3(-1.35f, FloorH, 0f), new Vector3(w - 2.7f, 0.22f, d), floorMat);
                 // Cornice belt separating Floor 1 & Floor 2
                 SpawnBlock(h.transform, "BeltTrim", new Vector3(0f, FloorH, 0f), new Vector3(w + 0.36f, 0.22f, d + 0.36f), stoneMat, false);
-                GameObject stair = SpawnBlock(h.transform, "InteriorStair", new Vector3(w * 0.5f - 1.35f, FloorH * 0.5f, 0.2f), new Vector3(2.2f, 0.20f, 7.6f), woodMat);
-                stair.transform.localRotation = Quaternion.Euler(27.5f, 0f, 0f);
+                // CRITICAL FIX: Negative X pitch tilts +Z UPWARD so stair rises cleanly from front door (-Z) to upper landing (+Z)!
+                GameObject stair = SpawnBlock(h.transform, "InteriorStair", new Vector3(w * 0.5f - 1.35f, FloorH * 0.5f, -0.35f), new Vector3(2.25f, 0.22f, 7.65f), woodMat);
+                stair.transform.localRotation = Quaternion.Euler(-27.5f, 0f, 0f);
+                // Wide top landing slab bridging stair exit cleanly onto Floor2_Main
+                SpawnBlock(h.transform, "StairLandingTop", new Vector3(w * 0.5f - 1.35f, FloorH, d * 0.5f - 1.1f), new Vector3(2.7f, 0.22f, 2.2f), floorMat);
+
                 float y2 = FloorH + FloorH * 0.5f;
-                BuildWallWithWindow(h.transform, "F2_Front", new Vector3(0f, y2, -d * 0.5f), w, FloorH, true, wallMat, trimMat);
+                // Wide balcony DOOR on F2_Front so player can step right out onto the front sniper balcony!
+                BuildWallWithDoor(h.transform, "F2_Front", new Vector3(0f, y2, -d * 0.5f), w, FloorH, 2.4f, true, wallMat, trimMat);
                 BuildWallWithWindow(h.transform, "F2_Back", new Vector3(0f, y2, d * 0.5f), w, FloorH, true, wallMat, trimMat);
                 BuildWallWithWindow(h.transform, "F2_Left", new Vector3(-w * 0.5f, y2, 0f), d, FloorH, false, wallMat, trimMat);
                 BuildWallWithWindow(h.transform, "F2_Right", new Vector3(w * 0.5f, y2, 0f), d, FloorH, false, wallMat, trimMat);
+
                 // Front balcony
-                SpawnBlock(h.transform, "BalconySlab", new Vector3(-1.0f, FloorH, -d * 0.5f - 1.0f), new Vector3(5.2f, 0.18f, 2.0f), stoneMat);
-                SpawnBlock(h.transform, "BalconyRail", new Vector3(-1.0f, FloorH + 0.58f, -d * 0.5f - 1.92f), new Vector3(5.2f, 1.02f, 0.18f), rustMat);
-                // Decorative non-enterable side window glass pane reflection accent
-                SpawnBlock(h.transform, "AccentPane", new Vector3(w * 0.32f, y2 + 0.1f, -d * 0.5f - 0.16f), new Vector3(1.5f, 1.5f, 0.06f), glassMat, false);
+                SpawnBlock(h.transform, "BalconySlab", new Vector3(-0.6f, FloorH, -d * 0.5f - 1.0f), new Vector3(5.6f, 0.18f, 2.0f), stoneMat);
+                SpawnBlock(h.transform, "BalconyRail", new Vector3(-0.6f, FloorH + 0.56f, -d * 0.5f - 1.92f), new Vector3(5.6f, 0.98f, 0.18f), rustMat);
+                // Exterior 2-flight switchback steel staircase right beside left wall (0 -> 3.55m -> 7.10m, 33° slope, fits flush inside house footprint!)
+                BuildExteriorSwitchbackStair(h.transform, "RoofStairExt", -w * 0.5f - 1.05f, FloorH, d, trimMat, rustMat);
+            }
+            else
+            {
+                // Single-story cottages/shops: accessible flat tactical sniper rooftop + compact 33° exterior staircase flush beside right wall!
+                BuildExteriorRoofRamp(h.transform, "RoofStairExt", w * 0.5f + 1.05f, 0f, FloorH, d * 0.28f, trimMat, rustMat);
             }
 
+            // Accessible flat tactical sniper rooftop terrace with low waist-high parapet walls (ALL 10 HOUSES!)
             float roofBaseY = twoStory ? (FloorH * 2f) : FloorH;
-            SpawnBlock(h.transform, "RoofOverhang", new Vector3(0f, roofBaseY + 0.1f, 0f), new Vector3(w + 0.9f, 0.22f, d + 0.9f), trimMat);
-            GameObject rL = SpawnBlock(h.transform, "RoofSlopeL", new Vector3(-w * 0.26f, roofBaseY + 0.98f, 0f), new Vector3(w * 0.62f, 0.24f, d + 1.1f), roofMat);
-            rL.transform.localRotation = Quaternion.Euler(0f, 0f, 22f);
-            GameObject rR = SpawnBlock(h.transform, "RoofSlopeR", new Vector3(w * 0.26f, roofBaseY + 0.98f, 0f), new Vector3(w * 0.62f, 0.24f, d + 1.1f), roofMat);
-            rR.transform.localRotation = Quaternion.Euler(0f, 0f, -22f);
-            // Ridge cap + brick chimney + rooftop AC box
-            SpawnBlock(h.transform, "RidgeCap", new Vector3(0f, roofBaseY + 1.88f, 0f), new Vector3(0.45f, 0.26f, d + 1.18f), trimMat, false);
-            SpawnBlock(h.transform, "Chimney", new Vector3(-w * 0.20f, roofBaseY + 1.9f, d * 0.22f), new Vector3(0.95f, 2.2f, 0.95f), brickMat, false);
-            SpawnBlock(h.transform, "ChimneyCap", new Vector3(-w * 0.20f, roofBaseY + 3.05f, d * 0.22f), new Vector3(1.15f, 0.18f, 1.15f), trimMat, false);
-            SpawnBlock(h.transform, "RoofAC", new Vector3(w * 0.24f, roofBaseY + 1.35f, -d * 0.20f), new Vector3(1.1f, 0.72f, 0.72f), rustMat, false);
+            SpawnBlock(h.transform, "RoofDeckSlab", new Vector3(0f, roofBaseY + 0.11f, 0f), new Vector3(w + 0.5f, 0.22f, d + 0.5f), stoneMat);
+            // Low perimeter parapet walls with wide stair-top entry gap along the stair side!
+            float pH = 0.88f;
+            float pY = roofBaseY + 0.22f + pH * 0.5f;
+            SpawnBlock(h.transform, "ParapetN", new Vector3(0f, pY, d * 0.5f + 0.14f), new Vector3(w + 0.5f, pH, 0.22f), roofMat);
+            SpawnBlock(h.transform, "ParapetS", new Vector3(0f, pY, -d * 0.5f - 0.14f), new Vector3(w + 0.5f, pH, 0.22f), roofMat);
+            // Leave entry opening (3.0m) on the stair landing side so player walks straight onto the rooftop!
+            float stairSideX = twoStory ? (-w * 0.5f - 0.14f) : (w * 0.5f + 0.14f);
+            float farSideX = twoStory ? (w * 0.5f + 0.14f) : (-w * 0.5f - 0.14f);
+            SpawnBlock(h.transform, "ParapetFar", new Vector3(farSideX, pY, 0f), new Vector3(0.22f, pH, d + 0.5f), roofMat);
+            // Leave wide open 3.6m entry at the top landing zone (positive Z end for 1-story, negative Z end for 2-story switchback)
+            float blockedZ = twoStory ? (d * 0.28f) : (-d * 0.28f);
+            SpawnBlock(h.transform, "ParapetStairA", new Vector3(stairSideX, pY, blockedZ), new Vector3(0.22f, pH, d * 0.40f), roofMat);
+            // Rooftop cover props (chimney + AC box pushed cleanly into far corner so center sniper deck stays clear)
+            SpawnBlock(h.transform, "Chimney", new Vector3(farSideX * 0.72f, roofBaseY + 1.15f, d * 0.30f), new Vector3(0.95f, 1.9f, 0.95f), brickMat, false);
+            SpawnBlock(h.transform, "ChimneyCap", new Vector3(farSideX * 0.72f, roofBaseY + 2.15f, d * 0.30f), new Vector3(1.12f, 0.16f, 1.12f), trimMat, false);
+            SpawnBlock(h.transform, "RoofAC", new Vector3(farSideX * 0.65f, roofBaseY + 0.58f, -d * 0.26f), new Vector3(1.1f, 0.72f, 0.72f), rustMat);
+        }
+
+        private static void BuildExteriorSwitchbackStair(Transform parent, string name, float sideX, float floorH, float houseDepth, Material stepMat, Material railMat)
+        {
+            // Flight 1: Ground -> Floor 2 landing (rises along +Z at 33° slope, snug along wall)
+            BuildExteriorRoofRamp(parent, name + "_F1", sideX, 0f, floorH, houseDepth * 0.26f, stepMat, railMat);
+            // Mid landing deck
+            SpawnBlock(parent, name + "_MidLanding", new Vector3(sideX - 0.95f, floorH + 0.11f, houseDepth * 0.26f + 0.95f), new Vector3(4.1f, 0.22f, 2.3f), stepMat);
+            // Flight 2: Floor 2 landing -> Rooftop deck (rises along -Z back toward front sniper deck!)
+            float outerX = sideX - 1.90f;
+            float rise = floorH;
+            float run = rise * 1.54f; // ~33° smooth climb
+            float len = Mathf.Sqrt(rise * rise + run * run);
+            float pitchDeg = Mathf.Atan2(rise, run) * Mathf.Rad2Deg;
+            float midY = floorH + rise * 0.5f;
+            float topZ = houseDepth * 0.26f - run;
+            float midZ = (houseDepth * 0.26f + topZ) * 0.5f;
+            GameObject r2 = SpawnBlock(parent, name + "_F2", new Vector3(outerX, midY, midZ), new Vector3(1.85f, 0.22f, len), stepMat);
+            r2.transform.localRotation = Quaternion.Euler(pitchDeg, 0f, 0f); // +X pitch tilts -Z UPWARD!
+            // Wide top bridge connecting Flight 2 directly onto RoofDeckSlab at y = floorH*2
+            SpawnBlock(parent, name + "_TopBridge", new Vector3(sideX - 0.95f, floorH * 2f + 0.11f, topZ - 0.85f), new Vector3(4.1f, 0.22f, 2.2f), stepMat);
+        }
+
+        private static void BuildExteriorRoofRamp(Transform parent, string name, float sideX, float yBottom, float yTop, float landZ, Material stepMat, Material railMat)
+        {
+            float rise = yTop - yBottom;
+            float run = rise * 1.54f; // gentle ~33.0° slope — smooth walkability & stays compact beside every house wall!
+            float len = Mathf.Sqrt(rise * rise + run * run);
+            float pitchDeg = Mathf.Atan2(rise, run) * Mathf.Rad2Deg;
+            float midY = (yBottom + yTop) * 0.5f;
+            float midZ = landZ - run * 0.5f;
+
+            // Ramp rises cleanly along +Z toward the top landing pad at landZ (negative X pitch tilts +Z UP!)
+            GameObject ramp = SpawnBlock(parent, name, new Vector3(sideX, midY, midZ), new Vector3(1.85f, 0.22f, len), stepMat);
+            ramp.transform.localRotation = Quaternion.Euler(-pitchDeg, 0f, 0f);
+            // Wide flat landing platform connecting smoothly onto RoofDeckSlab at yTop
+            SpawnBlock(parent, name + "_TopPad", new Vector3(sideX, yTop + 0.11f, landZ + 0.95f), new Vector3(2.2f, 0.22f, 2.3f), stepMat);
+            // Low outer safety handrail along exterior edge
+            float outerX = sideX > 0f ? (sideX + 0.88f) : (sideX - 0.88f);
+            GameObject rail = SpawnBlock(parent, name + "_Rail", new Vector3(outerX, midY + 0.62f, midZ), new Vector3(0.08f, 0.12f, len), railMat, false);
+            rail.transform.localRotation = Quaternion.Euler(-pitchDeg, 0f, 0f);
         }
 
         private static void BuildWallWithDoor(Transform p, string n, Vector3 c, float len, float h, float doorW, bool alongX, Material m, Material trimMat)

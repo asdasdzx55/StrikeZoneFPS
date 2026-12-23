@@ -118,6 +118,8 @@ namespace StrikeZone
         private readonly List<GameObject> _m249Parts = new List<GameObject>();
         private readonly List<GameObject> _omniParts = new List<GameObject>();
         private readonly List<GameObject> _minigunParts = new List<GameObject>();
+        private readonly List<GameObject> _laserParts = new List<GameObject>();
+        private readonly List<GameObject> _barrettParts = new List<GameObject>();
         private readonly List<GameObject> _deagleParts = new List<GameObject>();
         private readonly List<GameObject> _g18cParts = new List<GameObject>();
         private readonly List<GameObject> _m1911Parts = new List<GameObject>();
@@ -489,7 +491,7 @@ namespace StrikeZone
                     else if (reloadProg < 0.76f) magDrop = 1f - Ease.OutCubic((reloadProg - 0.55f) / 0.21f);
                 }
 
-                if ((ActiveWeapon.id == "hk416" || ActiveWeapon.id == "hybrid_sniper_ar") && _hkBaseMag != null)
+                if ((ActiveWeapon.id == "hk416" || ActiveWeapon.id == "hybrid_sniper_ar" || ActiveWeapon.id == "plasma_laser_x" || ActiveWeapon.id == "barrett_m82_50") && _hkBaseMag != null)
                     _hkBaseMag.localPosition = _hkBaseMagRestPos + new Vector3(0f, -0.16f * magDrop, 0f);
                 else if (ActiveWeapon.id == "ak_heavy" && _akMagTransform != null)
                     _akMagTransform.localPosition = _akMagRestPos + new Vector3(-0.02f * magDrop, -0.15f * magDrop, 0f);
@@ -1174,6 +1176,40 @@ namespace StrikeZone
             rotor.SetActive(false);
             _minigunParts.Add(rotor);
             _minigunBarrelRotor = rotor.transform;
+
+            // 10. PULSAR LASER-X (Sleek sci-fi energy rifle built on real PBR HK416 body w/ glowing cyan plasma coils & emitter barrel!)
+            Material plasmaMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            plasmaMat.color = new Color(0.10f, 0.90f, 1.0f);
+            if (plasmaMat.HasProperty("_BaseColor")) plasmaMat.SetColor("_BaseColor", new Color(0.10f, 0.90f, 1.0f));
+            plasmaMat.EnableKeyword("_EMISSION");
+            if (plasmaMat.HasProperty("_EmissionColor")) plasmaMat.SetColor("_EmissionColor", new Color(0.12f, 0.92f, 1.0f) * 2.2f);
+            _laserParts.Add(MakePart(rifleRoot, "LASER_EmitterBarrel", PrimitiveType.Cylinder, new Vector3(0.320f, 0.024f, -0.0028f), new Vector3(0.017f, 0.115f, 0.017f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            for (int lc = 0; lc < 4; lc++)
+                _laserParts.Add(MakeMeshPart(rifleRoot, $"LASER_Coil{lc}", ringMesh, new Vector3(0.255f + lc * 0.044f, 0.024f, -0.0028f), Vector3.one * 1.18f, new Vector3(0f, 90f, 0f), plasmaMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_CoreCellL", boxBevel, new Vector3(0.055f, 0.026f, -0.020f), new Vector3(0.088f, 0.011f, 0.005f), Vector3.zero, plasmaMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_CoreCellR", boxBevel, new Vector3(0.055f, 0.026f,  0.014f), new Vector3(0.088f, 0.011f, 0.005f), Vector3.zero, plasmaMat));
+            _laserParts.Add(MakePart(rifleRoot, "LASER_LensTip", PrimitiveType.Cylinder, new Vector3(0.436f, 0.024f, -0.0028f), new Vector3(0.013f, 0.004f, 0.013f), new Vector3(0f, 0f, 90f), new Color(0.12f, 0.96f, 1.0f), true));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_HoloRail", boxBevel, new Vector3(0.036f, 0.052f, -0.0028f), new Vector3(0.062f, 0.008f, 0.020f), Vector3.zero, steelMat));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_HoloArch", holoArch, new Vector3(0.036f, 0.058f, -0.0028f), Vector3.one * 1.04f, Vector3.zero, steelMat));
+            _laserParts.Add(MakePart(rifleRoot, "LASER_HoloDot", PrimitiveType.Sphere, new Vector3(0.036f, 0.069f, -0.0028f), new Vector3(0.0038f, 0.0038f, 0.0038f), Vector3.zero, new Color(0.12f, 0.96f, 1.0f), true));
+            _laserParts.Add(MakeMeshPart(rifleRoot, "LASER_FinTop", boxBevel, new Vector3(0.290f, 0.044f, -0.0028f), new Vector3(0.145f, 0.007f, 0.012f), Vector3.zero, steelMat));
+
+            // 11. TITAN .50 CAL (Heavy Anti-Materiel Barrett M82 style on real PBR HK416 body w/ huge fluted barrel & rectangular multi-baffle brake!)
+            _barrettParts.Add(MakePart(rifleRoot, "B50_HeavyBarrel", PrimitiveType.Cylinder, new Vector3(0.395f, 0.024f, -0.0028f), new Vector3(0.022f, 0.165f, 0.022f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            for (int br = 0; br < 4; br++)
+                _barrettParts.Add(MakePart(rifleRoot, $"B50_Flute{br}", PrimitiveType.Cylinder, new Vector3(0.305f + br * 0.052f, 0.024f, -0.0028f), new Vector3(0.025f, 0.006f, 0.025f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_BoxBrake", boxBevel, new Vector3(0.565f, 0.024f, -0.0028f), new Vector3(0.072f, 0.032f, 0.044f), Vector3.zero, steelMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_ScopeRail", boxBevel, new Vector3(0.046f, 0.054f, -0.0028f), new Vector3(0.145f, 0.009f, 0.022f), Vector3.zero, steelMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_RingA", boxBevel, new Vector3(0.005f, 0.068f, -0.0028f), new Vector3(0.016f, 0.025f, 0.024f), Vector3.zero, bronzeMat));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_RingB", boxBevel, new Vector3(0.088f, 0.068f, -0.0028f), new Vector3(0.016f, 0.025f, 0.024f), Vector3.zero, bronzeMat));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_ScopeTube", PrimitiveType.Cylinder, new Vector3(0.046f, 0.078f, -0.0028f), new Vector3(0.022f, 0.095f, 0.022f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_ScopeBell", PrimitiveType.Cylinder, new Vector3(0.140f, 0.078f, -0.0028f), new Vector3(0.030f, 0.032f, 0.030f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_ScopeOcular", PrimitiveType.Cylinder, new Vector3(-0.048f, 0.078f, -0.0028f), new Vector3(0.025f, 0.022f, 0.025f), new Vector3(0f, 0f, 90f), Palette.WeaponDarkSteel));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_LensBack", PrimitiveType.Cylinder, new Vector3(-0.070f, 0.078f, -0.0028f), new Vector3(0.020f, 0.003f, 0.020f), new Vector3(0f, 0f, 90f), new Color(0.95f, 0.72f, 0.22f), true));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_TurretTop", PrimitiveType.Cylinder, new Vector3(0.046f, 0.094f, -0.0028f), new Vector3(0.016f, 0.010f, 0.016f), Vector3.zero, Palette.WeaponGold));
+            _barrettParts.Add(MakeMeshPart(rifleRoot, "B50_BipodMount", boxBevel, new Vector3(0.245f, 0.002f, -0.0028f), new Vector3(0.032f, 0.015f, 0.028f), Vector3.zero, steelMat));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_BipodL", PrimitiveType.Cylinder, new Vector3(0.295f, 0.002f, -0.018f), new Vector3(0.008f, 0.055f, 0.008f), new Vector3(0f, 0f, 90f), Palette.Shadow));
+            _barrettParts.Add(MakePart(rifleRoot, "B50_BipodR", PrimitiveType.Cylinder, new Vector3(0.295f, 0.002f,  0.012f), new Vector3(0.008f, 0.055f, 0.008f), new Vector3(0f, 0f, 90f), Palette.Shadow));
         }
 
         private void BuildPistolVariants(Transform pistolRoot)
@@ -1213,6 +1249,8 @@ namespace StrikeZone
                 foreach (var go in _m249Parts) if (go != null) go.SetActive(weaponId == "m249_lmg");
                 foreach (var go in _omniParts) if (go != null) go.SetActive(weaponId == "hybrid_sniper_ar");
                 foreach (var go in _minigunParts) if (go != null) go.SetActive(weaponId == "minigun_500");
+                foreach (var go in _laserParts) if (go != null) go.SetActive(weaponId == "plasma_laser_x");
+                foreach (var go in _barrettParts) if (go != null) go.SetActive(weaponId == "barrett_m82_50");
 
                 Vector3 sc = _rifleBaseScale;
                 if (weaponId == "smg_mp") sc = new Vector3(_rifleBaseScale.x * 0.78f, _rifleBaseScale.y * 0.96f, _rifleBaseScale.z);
@@ -1235,11 +1273,13 @@ namespace StrikeZone
                         "m249_lmg" => new Vector3(0.018f, 0.079f, -0.0028f),
                         "hybrid_sniper_ar" => new Vector3(0.042f, 0.074f, -0.0028f),
                         "minigun_500" => new Vector3(0.065f, 0.076f, -0.0028f),
+                        "plasma_laser_x" => new Vector3(0.036f, 0.069f, -0.0028f),
+                        "barrett_m82_50" => new Vector3(0.046f, 0.078f, -0.0028f),
                         _ => new Vector3(0.030f, 0.066f, -0.0028f) // HK416 Holo reticle exact center
                     };
                 }
                 if (_hkBaseMag != null)
-                    _hkBaseMag.gameObject.SetActive(weaponId == "hk416" || weaponId == "hybrid_sniper_ar" || weaponId == "smg_mp");
+                    _hkBaseMag.gameObject.SetActive(weaponId == "hk416" || weaponId == "hybrid_sniper_ar" || weaponId == "smg_mp" || weaponId == "plasma_laser_x" || weaponId == "barrett_m82_50");
                 if (_muzzleAnchors[0] != null)
                 {
                     _muzzleAnchors[0].localPosition = weaponId switch
@@ -1252,6 +1292,8 @@ namespace StrikeZone
                         "m249_lmg" => new Vector3(0.46f, 0.028f, -0.0028f),
                         "hybrid_sniper_ar" => new Vector3(0.495f, 0.024f, -0.0028f),
                         "minigun_500" => new Vector3(0.46f, 0.010f, -0.0028f),
+                        "plasma_laser_x" => new Vector3(0.440f, 0.024f, -0.0028f),
+                        "barrett_m82_50" => new Vector3(0.605f, 0.024f, -0.0028f),
                         _ => new Vector3(0.32f, 0.024f, -0.0028f)
                     };
                 }
@@ -1295,8 +1337,8 @@ namespace StrikeZone
                     "smg_mp" => new Color(0.76f, 0.80f, 0.86f),
                     _ => Palette.TextLight
                 };
-                TintBaseWeapon(_viewmodels[0], tint, weaponId == "hk416" || weaponId == "hybrid_sniper_ar");
-                bool showBaseHkMesh = weaponId == "hk416" || weaponId == "smg_mp" || weaponId == "hybrid_sniper_ar";
+                TintBaseWeapon(_viewmodels[0], tint, weaponId == "hk416" || weaponId == "hybrid_sniper_ar" || weaponId == "plasma_laser_x" || weaponId == "barrett_m82_50");
+                bool showBaseHkMesh = weaponId == "hk416" || weaponId == "smg_mp" || weaponId == "hybrid_sniper_ar" || weaponId == "plasma_laser_x" || weaponId == "barrett_m82_50";
                 SetBaseWeaponRenderersVisible(_viewmodels[0], showBaseHkMesh);
             }
             else if (slot == 1)
@@ -1493,7 +1535,7 @@ namespace StrikeZone
         {
             return n.StartsWith("HK_") || n.StartsWith("AK_") || n.StartsWith("SMG_") ||
                    n.StartsWith("AWP_") || n.StartsWith("Shotgun_") || n.StartsWith("AUG_") ||
-                   n.StartsWith("NF8_") || n.StartsWith("M249_") || n.StartsWith("OMNI_") || n.StartsWith("MGUN_") || n.StartsWith("G18C_") ||
+                   n.StartsWith("NF8_") || n.StartsWith("M249_") || n.StartsWith("OMNI_") || n.StartsWith("MGUN_") || n.StartsWith("LASER_") || n.StartsWith("B50_") || n.StartsWith("G18C_") ||
                    n.StartsWith("Deagle_") || n.StartsWith("Pistol_");
         }
 

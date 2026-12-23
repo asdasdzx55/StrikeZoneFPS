@@ -249,8 +249,14 @@ namespace StrikeZone
             float dist = delta.magnitude;
             if (dist < 0.05f) return;
 
+            if (weaponId == "plasma_laser_x")
+            {
+                SpawnLaserBeam(start, end, new Color(0.10f, 0.92f, 1.0f));
+                return;
+            }
+
             bool isShotgun = weaponId == "shotgun_m870";
-            bool isSniper = weaponId == "awp_sniper";
+            bool isSniper = weaponId == "awp_sniper" || weaponId == "barrett_m82_50";
             bool isPistol = weaponId == "m1911" || weaponId == "deagle_gold";
 
             BulletProjectile bp = _bulletPool.Get();
@@ -276,6 +282,43 @@ namespace StrikeZone
             float speed = isSniper ? 220f : (isShotgun ? 115f : 155f);
             float flightDur = Mathf.Clamp(dist / speed, 0.035f, 0.16f);
             StartCoroutine(FlyRealisticBulletRoutine(bp, start, end, flightDur, wakeColor));
+        }
+
+        public void SpawnLaserBeam(Vector3 start, Vector3 end, Color beamColor)
+        {
+            StartCoroutine(LaserBeamRoutine(start, end, beamColor));
+        }
+
+        private System.Collections.IEnumerator LaserBeamRoutine(Vector3 start, Vector3 end, Color beamColor)
+        {
+            GameObject go = new GameObject("LaserBeamFX");
+            LineRenderer lr = go.AddComponent<LineRenderer>();
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default");
+            Material mat = new Material(sh);
+            mat.color = beamColor;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", beamColor);
+            mat.EnableKeyword("_EMISSION");
+            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", beamColor * 4.0f);
+            lr.sharedMaterial = mat;
+            lr.positionCount = 2;
+            lr.SetPosition(0, start);
+            lr.SetPosition(1, end);
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.useWorldSpace = true;
+
+            float dur = 0.09f;
+            float t = 0f;
+            while (t < dur)
+            {
+                t += Time.deltaTime;
+                float k = 1f - Mathf.Clamp01(t / dur);
+                lr.startWidth = 0.036f * k + 0.004f;
+                lr.endWidth = 0.022f * k + 0.002f;
+                yield return null;
+            }
+            Destroy(mat);
+            Destroy(go);
         }
 
         public void SpawnShellCasing(Vector3 pos, Vector3 rightDir, Vector3 upDir, Vector3 forwardDir, bool isShotgunShell)

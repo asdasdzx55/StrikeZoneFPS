@@ -161,7 +161,16 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v41)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v42)
+
+- **تحديث `v42` — توحيد هوية فرق الشرطة والأشرار + إتاحة الصعود لسطوح كل بيوت قرية الوادي (`10/10`) + فصل نزول الفريقين ووضع القنبلة بالمركز + إضافة سلاحين جديدين (`PULSAR LASER-X` و`TITAN .50 CAL`):**
+  - **توحيد الهوية (`Assets/Resources/Characters/SwatVisual.prefab` & `HostileVisual.prefab`, `SoldierBot.EnsureTeamHumanVisual`, `NetworkPlayerAvatar.EnsureTeamAvatarVisual`):** ضمان أن **كل فريق الشرطة** (`Swat`) يرتدي المدرع الأسود والذهبي، و**كل فريق الأشرار** (`Hostile`) — بمن فيهم اللاعب أونلاين عند اختيار الأشرار — يرتدي مجسم المسلحين الموحد.
+  - **صعود كل بيوت قرية الوادي (`PubgVillageBuilder.cs`):** تصحيح زاوية السلم الداخلي في البيوت ذات الطابقين (`-27.5°` بدلاً من `+27.5°`) مع باب شرفة وسلّم خارجي مزدوج للسطح، وتحويل البيوت الـ 6 ذات الطابق الواحد إلى سطوح قناصة مسطحة بحواجز منخفضة وسلالم خارجية بزاوية مريحة (`33°`). النتيجة: **`houses=10/10`**.
+  - **فصل النزول ومركز القنبلة (`PubgVillageBuilder.cs`, `GameLoop.GetDeterministicTeamSpawn`):** إبعاد فريقي الشرطة والأشرار لطرفَي الخريطة (`z ≈ -52` مقابل `z ≈ +52`، بدون أي نزول وسط الشارع: `midStreet=0`, `minCrossDist=103.0m`)، وإزالة النصب الصخري من منتصف القرية ليصبح موقع القنبلة في المركز **`(0.00, 0.00)`** تماماً.
+  - **سلاحان جديدان (`WeaponData.cs`, `WeaponArsenal.cs`, `VfxPool.SpawnLaserBeam`, `AudioSynth.cs`, `TacticalHUD.cs`):**
+    - **`PULSAR LASER-X` (`$3,800`):** سلاح ليزر يطلق أشعة طاقة زرقاء فورية (`LineRenderer` + صوت ليزر خاص، `34` ضرر، `40/160`).
+    - **`TITAN .50 CAL` (`$4,200`):** قناصة ثقيلة مضادة للدروع (`150` ضرر، `2.5× HS`، `5/25`، كابح فوهة مستطيل وصوت انفجاري قوي).
+- **نتائج الفحص التلقائي والبصري (`VerifyV42Runtime`, Win64):** `VILLAGE_REBUILD_EXIT=0`, `WIN64_V42_BUILD_EXIT=0`, `RUN_V42_EXIT=0`, **`pass=True swatOk=4 swatBad=0 hostileOk=3 hostileBad=0 midStreet=0 minCrossDist=103.0 bombDist=0.00 houses=10/10`**.
 
 - **تحديث `v41` — إصلاح موضع زر التبديل بين القناص والرشاش (`OMNI-X HYBRID`) + رفع دقة ومجسمات الأسلحة (`OMNI-X`, `AWP`, `AK-47`, `SMG`, `M870`, `M249`, `Minigun`) + تجميع روابط سكنات وأسلحة مجانية من `Unity Asset Store`:**
   - **إصلاح موضع `OmniModeToggleBtn` (`TacticalHUD.cs`):** كان الزر سابقاً على `(-190, 252)` فوق زر إطلاق النار (`TouchFireBtn`) وإعادة التعبئة (`TouchReloadBtn`) مباشرةً على الموبايل. نُقل ديناميكياً عبر `PositionOmniModeButton(touchOn)` إلى **`(-216, 594)` (`278×44`) فوق `TouchScopeBtn` و`TouchCrouchBtn` بدون أي تداخل** على الموبايل، وإلى **`(-206, 266)` (`276×38`) فوق صف `[Q] CALL ALLIES`** على الكمبيوتر، مع مزامنة حالته مباشرة مع `_mobileTouchRoot.activeSelf` وتلوين واضح للوضع النشط (`AUTO-SNIPER` أخضر / `HEAVY BOLT` ذهبي).

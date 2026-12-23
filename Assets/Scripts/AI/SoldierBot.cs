@@ -186,6 +186,76 @@ namespace StrikeZone
             }
         }
 
+        private void EnsureTeamHumanVisual(TeamSide targetTeam)
+        {
+            if (visualRoot == null) return;
+            bool isSwatTarget = targetTeam == TeamSide.Swat;
+            bool currentlySwat = false;
+            foreach (Transform t in visualRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (t != null && t.name == "ArmorBlack_HelmetShell") { currentlySwat = true; break; }
+            }
+            if (currentlySwat == isSwatTarget) return;
+
+            string resPath = isSwatTarget ? "Characters/SwatVisual" : "Characters/HostileVisual";
+            GameObject prefab = Resources.Load<GameObject>(resPath);
+            if (prefab == null) return;
+
+            Vector3 oldLocalPos = visualRoot.transform.localPosition;
+            Quaternion oldLocalRot = visualRoot.transform.localRotation;
+            Vector3 oldLocalScale = visualRoot.transform.localScale;
+            Transform savedRifle = _botRifleMount != null ? _botRifleMount : visualRoot.transform.Find("BotRifleMount");
+            if (savedRifle != null) savedRifle.SetParent(transform, true);
+            Transform savedMuzzle = muzzlePoint;
+            if (savedMuzzle != null && savedMuzzle.IsChildOf(visualRoot.transform)) savedMuzzle.SetParent(transform, true);
+
+            GameObject oldVis = visualRoot;
+            GameObject newVis = Instantiate(prefab, transform);
+            newVis.name = "VisualRoot";
+            newVis.transform.localPosition = oldLocalPos;
+            newVis.transform.localRotation = oldLocalRot;
+            newVis.transform.localScale = oldLocalScale;
+
+            // Remove any extra BotRifleMount bundled inside the template prefab and keep our bot's own mount
+            Transform extraRifle = newVis.transform.Find("BotRifleMount");
+            if (extraRifle != null) Destroy(extraRifle.gameObject);
+
+            if (savedRifle != null)
+            {
+                savedRifle.SetParent(newVis.transform, false);
+                savedRifle.localPosition = new Vector3(0.14f, 1.25f, 0.25f);
+                savedRifle.localRotation = Quaternion.identity;
+                _botRifleMount = savedRifle;
+            }
+            if (savedMuzzle != null && savedMuzzle.parent == transform)
+                savedMuzzle.SetParent(newVis.transform, true);
+
+            oldVis.SetActive(false);
+            Destroy(oldVis);
+            visualRoot = newVis;
+            _origMats.Clear();
+            _zombieMats.Clear();
+            _animator = visualRoot.GetComponentInChildren<Animator>(true);
+            if (_animator != null)
+            {
+                _animator.applyRootMotion = false;
+                _animator.Rebind();
+            }
+            _ragdoll = visualRoot.GetComponent<RagdollHelper>();
+            if (_ragdoll == null) _ragdoll = visualRoot.AddComponent<RagdollHelper>();
+            _ragdoll.Initialize(_animator);
+
+            if (_botRifleMount != null && _animator != null && _animator.isHuman)
+            {
+                _weaponIk = _animator.gameObject.GetComponent<SoldierWeaponIK>();
+                if (_weaponIk == null) _weaponIk = _animator.gameObject.AddComponent<SoldierWeaponIK>();
+                _weaponIk.Initialize(_animator, this, _botRifleMount, muzzlePoint);
+            }
+            _origVisualY = visualRoot.transform.localPosition.y;
+            _hasOrigVisualY = true;
+            EnsureSkinnedMeshesAlwaysVisible();
+        }
+
         private void OnEnable()
         {
             if (!AllBots.Contains(this)) AllBots.Add(this);
@@ -252,6 +322,7 @@ namespace StrikeZone
                 if (_zombieBossObj != null) _zombieBossObj.SetActive(false);
                 _activeZombieRoot = null;
                 _activeZombieAnim = null;
+                EnsureTeamHumanVisual(assignedTeam);
             }
             transform.localScale = _isHorrorTitan ? Vector3.one * 1.85f : (_isBossZombie ? Vector3.one * 1.48f : Vector3.one);
 

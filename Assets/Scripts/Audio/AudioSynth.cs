@@ -456,6 +456,28 @@ namespace StrikeZone
                 case "minigun_500":
                     duration = 0.14f; basePitch = 118f; crackStrength = 0.90f; subDecay = 22f; seed = 134;
                     break;
+                case "barrett_m82_50":
+                    duration = 0.82f; basePitch = 96f; crackStrength = 1.0f; subDecay = 4.2f; seed = 505;
+                    break;
+                case "plasma_laser_x":
+                    // Clean harmonic sci-fi laser zap sweep!
+                    {
+                        int lc = Mathf.CeilToInt(SampleRate * 0.16f);
+                        float[] lData = new float[lc];
+                        float ph = 0f;
+                        for (int i = 0; i < lc; i++)
+                        {
+                            float lt = (float)i / lc;
+                            float secL = lt * 0.16f;
+                            float freq = Mathf.Lerp(1850f, 340f, Mathf.Pow(lt, 0.55f));
+                            ph += (2f * Mathf.PI * freq) / SampleRate;
+                            float env = Mathf.Exp(-14f * secL) * Mathf.Clamp01(secL / 0.003f);
+                            lData[i] = Mathf.Clamp((Mathf.Sin(ph) * 0.65f + Mathf.Sin(ph * 2f) * 0.25f) * env * 0.92f, -1f, 1f);
+                        }
+                        AudioClip lClip = AudioClip.Create("LaserZap_plasma_laser_x", lc, 1, SampleRate, false);
+                        lClip.SetData(lData, 0);
+                        return lClip;
+                    }
                 default: // hk416 tactical
                     duration = 0.20f; basePitch = 185f; crackStrength = 0.78f; subDecay = 19f; seed = 556;
                     break;

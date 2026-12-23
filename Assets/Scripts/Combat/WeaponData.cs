@@ -367,6 +367,66 @@ namespace StrikeZone
             sustainRecoilMult = 1.10f
         };
 
+        public static WeaponConfig CreatePulsarLaser() => new WeaponConfig
+        {
+            id = "plasma_laser_x",
+            displayName = "PULSAR LASER-X",
+            kind = WeaponKind.Rifle,
+            slotIndex = 0,
+            cost = 3800,
+            damage = 34,
+            headshotMultiplier = 2.6f,
+            fireInterval = 0.088f,
+            magSize = 40,
+            reserveMax = 160,
+            reloadDuration = 1.45f,
+            baseSpread = 0.0020f,
+            moveSpread = 0.008f,
+            recoilPitch = 0.42f,
+            recoilYaw = 0.14f,
+            range = 165f,
+            automatic = true,
+            moveSpeedMult = 0.96f,
+            audioPitch = 1.12f,
+            audioVolume = 0.95f,
+            zoomFov = 32f,
+            adsSpeed = 16f,
+            swayWeight = 0.85f,
+            sprintCant = 6.5f,
+            eyeReliefZ = 0.36f,
+            sustainRecoilMult = 1.02f
+        };
+
+        public static WeaponConfig CreateBarrettM82() => new WeaponConfig
+        {
+            id = "barrett_m82_50",
+            displayName = "TITAN .50 CAL",
+            kind = WeaponKind.Rifle,
+            slotIndex = 0,
+            cost = 4200,
+            damage = 150,
+            headshotMultiplier = 2.5f,
+            fireInterval = 0.92f,
+            magSize = 5,
+            reserveMax = 25,
+            reloadDuration = 2.35f,
+            baseSpread = 0.0014f,
+            moveSpread = 0.032f,
+            recoilPitch = 3.20f,
+            recoilYaw = 0.45f,
+            range = 220f,
+            automatic = false,
+            moveSpeedMult = 0.82f,
+            audioPitch = 0.84f,
+            audioVolume = 1.18f,
+            zoomFov = 15f,
+            adsSpeed = 10f,
+            swayWeight = 1.35f,
+            sprintCant = 9.5f,
+            eyeReliefZ = 0.48f,
+            sustainRecoilMult = 1.0f
+        };
+
         public static WeaponConfig CreateDesertEagle() => new WeaponConfig
         {
             id = "deagle_gold",

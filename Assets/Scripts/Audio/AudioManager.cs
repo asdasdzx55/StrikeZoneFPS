@@ -141,7 +141,7 @@ namespace StrikeZone
             _explosionClip = AudioSynth.CreateExplosionBoom();
             _shotgunClip = AudioSynth.CreateShotgunBlast();
             _footstepClip = AudioSynth.CreateFootstepClip();
-            string[] ids = { "hk416", "ak_heavy", "smg_mp", "awp_sniper", "m1911", "deagle_gold", "nf8_tactical", "m249_lmg", "glock18_auto", "hybrid_sniper_ar", "minigun_500" };
+            string[] ids = { "hk416", "ak_heavy", "smg_mp", "awp_sniper", "m1911", "deagle_gold", "nf8_tactical", "m249_lmg", "glock18_auto", "hybrid_sniper_ar", "minigun_500", "plasma_laser_x", "barrett_m82_50" };
             for (int i = 0; i < ids.Length; i++)
                 _weaponShots[ids[i]] = AudioSynth.CreateWeaponProfileShot(ids[i]);
             _winStingClip = AudioSynth.CreateMilestoneSting(true);

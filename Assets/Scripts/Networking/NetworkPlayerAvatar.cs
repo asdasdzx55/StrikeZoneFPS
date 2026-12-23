@@ -135,6 +135,7 @@ namespace StrikeZone
             }
             else
             {
+                EnsureTeamAvatarVisual((TeamSide)NetTeam.Value);
                 overheadHealthBar?.Initialize((TeamSide)NetTeam.Value);
                 RefreshTeamColor();
                 ApplyRemoteWeaponVisual(NetWeaponId.Value.ToString());
@@ -684,6 +685,7 @@ namespace StrikeZone
             }
             else
             {
+                EnsureTeamAvatarVisual((TeamSide)nextTeam);
                 RefreshTeamColor();
                 overheadHealthBar?.SetTeamColor((TeamSide)nextTeam);
                 RefreshRemoteHealthBar();
@@ -739,19 +741,82 @@ namespace StrikeZone
             }
         }
 
+        private void EnsureTeamAvatarVisual(TeamSide targetTeam)
+        {
+            if (visualRoot == null) return;
+            bool isSwatTarget = targetTeam == TeamSide.Swat;
+            bool currentlySwat = false;
+            foreach (Transform t in visualRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (t != null && t.name == "ArmorBlack_HelmetShell") { currentlySwat = true; break; }
+            }
+            if (currentlySwat == isSwatTarget) return;
+
+            string resPath = isSwatTarget ? "Characters/SwatVisual" : "Characters/HostileVisual";
+            GameObject prefab = Resources.Load<GameObject>(resPath);
+            if (prefab == null) return;
+
+            if (rifleProp != null && rifleProp.transform.IsChildOf(visualRoot.transform))
+                rifleProp.transform.SetParent(transform, true);
+
+            GameObject oldVis = visualRoot;
+            GameObject newVis = Instantiate(prefab, transform);
+            newVis.name = "VisualRoot";
+            newVis.transform.localPosition = oldVis.transform.localPosition;
+            newVis.transform.localRotation = oldVis.transform.localRotation;
+            newVis.transform.localScale = oldVis.transform.localScale;
+
+            Transform extraRifle = newVis.transform.Find("BotRifleMount");
+            if (extraRifle != null) Destroy(extraRifle.gameObject);
+
+            if (rifleProp != null)
+            {
+                rifleProp.transform.SetParent(newVis.transform, false);
+                rifleProp.transform.localPosition = new Vector3(0.14f, 1.25f, 0.25f);
+                rifleProp.transform.localRotation = Quaternion.identity;
+            }
+
+            oldVis.SetActive(false);
+            Destroy(oldVis);
+            visualRoot = newVis;
+            animator = visualRoot.GetComponentInChildren<Animator>(true);
+            if (animator != null)
+            {
+                animator.applyRootMotion = false;
+                animator.Rebind();
+            }
+            if (animator != null && animator.isHuman)
+            {
+                _avatarIk = animator.gameObject.GetComponent<AvatarWeaponIK>();
+                if (_avatarIk == null) _avatarIk = animator.gameObject.AddComponent<AvatarWeaponIK>();
+                _avatarIk.Initialize(animator, this, rifleProp != null ? rifleProp.transform : null, _remoteMuzzlePoint);
+            }
+            var tintList = new List<Renderer>();
+            foreach (Renderer r in visualRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (rifleProp != null && r.transform.IsChildOf(rifleProp.transform)) continue;
+                string rn = r.name.ToLowerInvariant();
+                if (rn.Contains("shirt") || rn.Contains("pants") || rn.Contains("vest") || r.name.StartsWith("ArmorGold_"))
+                    tintList.Add(r);
+            }
+            teamTintRenderers = tintList.ToArray();
+        }
+
         private void OnPlayerSkinNetChanged(FixedString32Bytes _, FixedString32Bytes __) => RefreshTeamColor();
 
         private void RefreshTeamColor()
         {
             if (teamTintRenderers == null) return;
             PlayerSkinDef sk = PlayerSkinCatalog.GetSkin(NetPlayerSkinId.Value.ToString());
-            bool keepSignatureGold = sk.id == "swat_default" || sk.id == "gold_commander";
+            bool isHostile = (TeamSide)NetTeam.Value == TeamSide.Hostile;
+            bool keepNative = sk.id == "swat_default" || (!isHostile && sk.id == "gold_commander");
             MaterialPropertyBlock mpb = new MaterialPropertyBlock();
             for (int i = 0; i < teamTintRenderers.Length; i++)
             {
                 Renderer r = teamTintRenderers[i];
                 if (r == null) continue;
-                if (keepSignatureGold)
+                if (keepNative)
                 {
                     r.SetPropertyBlock(null);
                     continue;

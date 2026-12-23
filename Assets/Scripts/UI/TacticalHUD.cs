@@ -111,6 +111,18 @@ namespace StrikeZone
                 id = "minigun_500", title = "VULCAN M134 MINIGUN", category = "PRIMARY • 500-RD HEAVY", spritePath = "LobbyUI/Wep_Minigun500",
                 arabicDesc = "رشاش ثقيل جداً بـ 500 طلقة! سعر غالٍ وبطء حركة وإعادة تعبئة أطول (4.6 ثانية)",
                 factory = WeaponConfig.CreateVulcanMinigun500
+            },
+            new MenuWeaponEntry
+            {
+                id = "plasma_laser_x", title = "PULSAR LASER-X", category = "PRIMARY • ENERGY LASER", spritePath = "LobbyUI/Wep_LaserX",
+                arabicDesc = "سلاح ليزر متطور يطلق أشعة طاقة زرقاء فورية بدقة عالية وارتداد شبه معدوم (40 طلقة)",
+                factory = WeaponConfig.CreatePulsarLaser
+            },
+            new MenuWeaponEntry
+            {
+                id = "barrett_m82_50", title = "TITAN .50 CAL", category = "PRIMARY • ANTI-MATERIEL", spritePath = "LobbyUI/Wep_Barrett50",
+                arabicDesc = "قناصة ثقيلة عيار .50 تخترق الدروع بقوة نارية هائلة (150 ضرر!) وصوت انفجاري قوي",
+                factory = WeaponConfig.CreateBarrettM82
             }
         };
 
@@ -3413,6 +3425,8 @@ namespace StrikeZone
                 "m249_lmg" => 7,
                 "hybrid_sniper_ar" => 8,
                 "minigun_500" => 9,
+                "plasma_laser_x" => 10,
+                "barrett_m82_50" => 11,
                 _ => 0
             };
             return _draftPrimary == expectedIdx;

@@ -597,6 +597,8 @@ namespace StrikeZone
                 7 => WeaponConfig.CreateM249Lmg(),
                 8 => WeaponConfig.CreateOmniHybrid(),
                 9 => WeaponConfig.CreateVulcanMinigun500(),
+                10 => WeaponConfig.CreatePulsarLaser(),
+                11 => WeaponConfig.CreateBarrettM82(),
                 _ => WeaponConfig.CreateHK416()
             };
         }
@@ -790,11 +792,29 @@ namespace StrikeZone
                     swatAnchors.Add(anchorPos);
             }
 
-            // Include scene's default Player start inside SWAT anchors (sorted so Team Slot 0 gets dedicated HQ point)
+            // Include scene's default Player start inside SWAT anchors and STRICTLY reject mid-street anchors
+            // whenever both sides have opposite bases (so one team spawns at one end, enemy at the opposite end!)
             swatAnchors.Sort((a, b) => a.z.CompareTo(b.z));
-            swatAnchors.Insert(0, playerInitial);
-
+            if (playerInitial.z < -8f || swatAnchors.Count == 0)
+                swatAnchors.Insert(0, playerInitial);
             hostileAnchors.Sort((a, b) => b.z.CompareTo(a.z));
+
+            // Keep only genuine back-base anchors per side (far from z=0 center street / bomb site!)
+            var cleanSwat = new List<Vector3>();
+            var cleanHostile = new List<Vector3>();
+            float minZ = swatAnchors.Count > 0 ? swatAnchors[0].z : playerInitial.z;
+            float maxZ = hostileAnchors.Count > 0 ? hostileAnchors[0].z : -minZ;
+            if (maxZ - minZ >= 24f)
+            {
+                float midZ = (minZ + maxZ) * 0.5f;
+                float swatCeiling = midZ - Mathf.Max(8f, (maxZ - minZ) * 0.18f);
+                float hostileFloor = midZ + Mathf.Max(8f, (maxZ - minZ) * 0.18f);
+                foreach (var a in swatAnchors) if (a.z <= swatCeiling) cleanSwat.Add(a);
+                foreach (var a in hostileAnchors) if (a.z >= hostileFloor) cleanHostile.Add(a);
+            }
+            if (cleanSwat.Count > 0) swatAnchors = cleanSwat;
+            if (cleanHostile.Count > 0) hostileAnchors = cleanHostile;
+
             if (hostileAnchors.Count == 0)
             {
                 Vector3 opposite = new Vector3(-playerInitial.x, playerInitial.y, -playerInitial.z);
@@ -1202,6 +1222,8 @@ namespace StrikeZone
             if (IsWeaponUnlocked(sel.id)) return sel;
 
             WeaponConfig[] order = {
+                WeaponConfig.CreateBarrettM82(),
+                WeaponConfig.CreatePulsarLaser(),
                 WeaponConfig.CreateVulcanMinigun500(),
                 WeaponConfig.CreateOmniHybrid(),
                 WeaponConfig.CreateSniperAwp(),
