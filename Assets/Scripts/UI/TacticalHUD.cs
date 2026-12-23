@@ -135,7 +135,8 @@ namespace StrikeZone
             "المعقل التكتيكي (أبراج وسيارات وزحف)",
             "قرية الوادي (10 بيوت قابلة للدخول)",
             "المجمع الصناعي (هناجر وجسور)",
-            "ساحة المصنع (Asset Store — Map 1)"
+            "ساحة المصنع (Asset Store — Map 1)",
+            "البيت القديم (خريطة وسط)"
         };
 
         private static readonly string[] ArenaDescsAr =
@@ -147,7 +148,8 @@ namespace StrikeZone
             "ساحة تكتيكية متكاملة فيها أبراج قنص عالية، سيارات للاحتماء، دروع ثقيلة، وأنفاق زحف ومنخفضات تحميك — مثالية لوضع زرع وفك القنبلة!",
             "قرية جبلية واقعية تضم 10 بيوت حجرية متعددة الطوابق والغرف قابلة للدخول، أرصفة وشوارع متقاطعة، مصابيح، سيارات جيب وأشجار!",
             "مجمع صناعي ثلاثي الأبعاد ضخم بمبانٍ وهناجر وجسور علوية وطرق متشابكة وخزانات وقود وحاويات وسواتر حقيقية!",
-            "ساحة مصنع جديدة من متجر يونتي (Map_v1) بمخازن وممرات وسواتر مفتوحة وإضاءة نهارية واضحة!"
+            "ساحة مصنع جديدة من متجر يونتي (Map_v1) بمخازن وممرات وسواتر مفتوحة وإضاءة نهارية واضحة!",
+            "خريطة وسط متوازنة تضم بيتين قديمين بتفاصيل واقعية عالية حول ساحة قنبلة مركزية محاطة بسواتر وجدران حجرية — مثالية لـ 4v4 والزومبي!"
         };
 
         private Sprite _whiteSprite;
@@ -166,8 +168,8 @@ namespace StrikeZone
         private GameObject _lobbyPageMaps;
         private GameObject _lobbyPageOnline;
         private GameObject _lobbyPageProfile;
-        private const int CurrentAppVersionNum = 44;
-        private const string CurrentAppVersionTag = "v44";
+        private const int CurrentAppVersionNum = 45;
+        private const string CurrentAppVersionTag = "v45";
         private UnityEngine.UI.Button _updateCheckBtn;
         private TMP_Text _updateCheckLabel;
         private string _latestReleaseUrl = "https://github.com/asdasdzx55/StrikeZoneFPS/releases/latest";
@@ -202,7 +204,7 @@ namespace StrikeZone
         private UnityEngine.UI.Button _onlineModeTdmBtn;
         private UnityEngine.UI.Button _onlineModeBombBtn;
         private UnityEngine.UI.Button _onlineModeZomBtn;
-        private readonly UnityEngine.UI.Button[] _onlineMapBtns = new UnityEngine.UI.Button[8];
+        private readonly UnityEngine.UI.Button[] _onlineMapBtns = new UnityEngine.UI.Button[GameLoop.MapSceneNames.Length];
         private readonly UnityEngine.UI.Button[] _onlineMaxBtns = new UnityEngine.UI.Button[3];
         private UnityEngine.UI.Button _onlineBotZeroBtn;
         private UnityEngine.UI.Button _onlineBotTenBtn;
@@ -2181,11 +2183,16 @@ namespace StrikeZone
             SetTabFontSize(_onlineModeBombBtn, 14);
             SetTabFontSize(_onlineModeZomBtn, 14);
 
-            string[] mapShort = { "HANGAR", "DESERT", "MEGA", "LAB", "FORT", "VILLAGE", "INDUST", "FACTORY" };
-            for (int i = 0; i < 8; i++)
+            string[] mapShort = { "HANGAR", "DESERT", "MEGA", "LAB", "FORT", "VILLAGE", "INDUST", "FACTORY", "HOUSE" };
+            int mapCount = GameLoop.MapSceneNames.Length;
+            float mbGap = 4f;
+            float mbW = Mathf.Floor((700f - (mapCount - 1) * mbGap) / mapCount);
+            float mbStartX = -(mapCount * mbW + (mapCount - 1) * mbGap) * 0.5f + mbW * 0.5f;
+            for (int i = 0; i < mapCount; i++)
             {
                 int idx = i;
-                _onlineMapBtns[i] = CreateButton(leftCard.rectTransform, $"OnMapBtn_{i}", mapShort[i], new Vector2(-318f + i * 91f, 180f), new Vector2(86f, 42f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMapIdx = idx; RefreshOnlineRoomVisuals(); });
+                string label = i < mapShort.Length ? mapShort[i] : GameLoop.MapSceneNames[i].ToUpperInvariant();
+                _onlineMapBtns[i] = CreateButton(leftCard.rectTransform, $"OnMapBtn_{i}", label, new Vector2(mbStartX + i * (mbW + mbGap), 180f), new Vector2(mbW, 42f), () => { AudioManager.Instance?.PlayUiClick(); _onlineMapIdx = idx; RefreshOnlineRoomVisuals(); });
                 SetTabFontSize(_onlineMapBtns[i], 9);
             }
 
@@ -3623,8 +3630,8 @@ namespace StrikeZone
                 }
                 else
                 {
-                    float w = 166f;
                     float gap = 10f;
+                    float w = Mathf.Min(166f, Mathf.Floor((1360f - (count - 1) * gap) / Mathf.Max(1, count)));
                     float totalW = count * w + (count - 1) * gap;
                     float startX = -totalW * 0.5f + w * 0.5f;
                     for (int i = 0; i < count; i++)
@@ -3687,6 +3694,7 @@ namespace StrikeZone
                 "PubgVillage" => "LobbyUI/Map_5",
                 "IndustrialDistrict" => "LobbyUI/Map_6",
                 "FactoryYard" => "LobbyUI/Map_7",
+                "CountryHouse" => "LobbyUI/Map_8",
                 _ => "LobbyUI/Map_Story"
             };
         }

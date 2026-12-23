@@ -939,7 +939,29 @@ namespace StrikeZone
             _rifleChargingHandle = hkCharge.transform;
             _rifleChargeRestPos = hkCharge.transform.localPosition;
 
-            // 1. AK-47 Vanguard: Full Dedicated Sculpted Kalashnikov Body (Base AR-15 mesh hidden!)
+            // 1. AK-47 Vanguard: Real 4K PBR Asset Store model (ArtStore3D Ak47.fbx) with procedural fallback
+            GameObject realAkPrefab = Resources.Load<GameObject>("Weapons/AK47_FPS");
+            if (realAkPrefab != null)
+            {
+                GameObject realAk = Instantiate(realAkPrefab, rifleRoot);
+                realAk.name = "AK47_Real4K";
+                realAk.transform.localPosition = Vector3.zero;
+                realAk.transform.localRotation = Quaternion.identity;
+                realAk.transform.localScale = Vector3.one;
+                foreach (Collider c in realAk.GetComponentsInChildren<Collider>(true))
+                    Destroy(c);
+                foreach (Renderer r in realAk.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.gameObject.name = "AK_Real4K_Mesh";
+                }
+                _akParts.Add(realAk);
+                _akMagTransform = null;
+                _akBoltTransform = null;
+            }
+            else
+            {
             _akParts.Add(MakeMeshPart(rifleRoot, "AK_Receiver", boxBevel, new Vector3(0.032f, 0.016f, -0.0028f), new Vector3(0.175f, 0.044f, 0.028f), Vector3.zero, steelMat));
             _akParts.Add(MakeMeshPart(rifleRoot, "AK_DustCover", boxBevel, new Vector3(0.024f, 0.040f, -0.0028f), new Vector3(0.145f, 0.014f, 0.024f), Vector3.zero, steelMat));
             GameObject akBolt = MakeMeshPart(rifleRoot, "AK_BoltCarrier", boxBevel, new Vector3(0.042f, 0.028f, 0.013f), new Vector3(0.042f, 0.011f, 0.012f), Vector3.zero, bronzeMat);
@@ -972,6 +994,7 @@ namespace StrikeZone
             _akParts.Add(akMag);
             _akMagTransform = akMag.transform;
             _akMagRestPos = akMag.transform.localPosition;
+            }
 
             // 2. Spectre Suppressed SMG: Multi-ring baffled matte suppressor, knurled collar, Sleek Circular Micro Reflex Optic, Welded Vertical Grip, Chamfered Stick Mag
             _smgParts.Add(MakePart(rifleRoot, "SMG_Suppressor", PrimitiveType.Cylinder, new Vector3(0.320f, 0.024f, -0.0028f), new Vector3(0.021f, 0.068f, 0.021f), new Vector3(0f, 0f, 90f), Palette.WeaponSuppressor));
@@ -1594,7 +1617,7 @@ namespace StrikeZone
 
         private static bool IsVariantPartName(string n)
         {
-            return n.StartsWith("HK_") || n.StartsWith("AK_") || n.StartsWith("SMG_") ||
+            return n.StartsWith("HK_") || n.StartsWith("AK_") || n.StartsWith("AK47_") || n == "Ak47" || n.StartsWith("SMG_") ||
                    n.StartsWith("AWP_") || n.StartsWith("Shotgun_") || n.StartsWith("AUG_") ||
                    n.StartsWith("NF8_") || n.StartsWith("M249_") || n.StartsWith("OMNI_") || n.StartsWith("MGUN_") || n.StartsWith("LASER_") || n.StartsWith("B50_") || n.StartsWith("G18C_") ||
                    n.StartsWith("Deagle_") || n.StartsWith("Pistol_");

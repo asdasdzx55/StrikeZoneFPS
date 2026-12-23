@@ -1,6 +1,6 @@
 # StrikeZoneFPS — AI & Developer Handoff Guide (ملف متابعة المشروع)
 
-> **آخر تحديث:** 2026-12-21 (`v39` — 6 Purchasable Player/Operator Skins + Multiplayer Sync, Realistic Valley Village w/ Perlin Mountain Range & Zero PUBG Branding, True Full-Auto Scoped OMNI-X Sniper-AR)  
+> **آخر تحديث:** 2026-12-23 (`v45` — Real Unity Asset Store Imports: Country House Estate Map #9, 4K PBR Insurgent Urban Hostiles, 4K PBR AK-47 FPS Viewmodel, Space Soldier & Mutant 1 Boss Zombie)  
 > **للمستخدم:** تقدر تعطي هذا الملف (`HANDOFF_AI.md`) لأي AI جديد أو تفتحه في محادثة جديدة، وهيفهم فوراً إحنا وصلنا لفين، بنية المشروع، إزاي يبني APK/EXE بدون مشاكل، وإزاي يكمّل شغل على اللعبة مباشرة.
 
 ---
@@ -161,7 +161,16 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v44)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v45)
+
+- **تحديث `v45` — استيراد ودمج 5 حزم حقيقية من `Unity Asset Store` تم تنزيلها من حساب المستخدم (`Country House FREE`, `Insurgent (Urban)`, `Sci Fi Space Soldier PolygonR`, `FREE Sci-Fi Trooper Man v3`, `Morbid Creatures Mutant 1`) وتحويل 35 خامة بالكامل إلى `URP/Lit` (صفر مواد وردية):**
+  - **الخريطة التاسعة الجديدة — البيت القديم (`Assets/Scenes/CountryHouse.unity`, Map Index `8`, `البيت القديم (خريطة وسط)`):** ساحة ريفية `88m × 88m` تضم بيتين قديمين أصليين (`House_Prefab.prefab`) بدقة 4K PBR ومداخل مفتوحة حول ساحة قنبلة مركزية مرصوفة، أسوار حجرية نظيفة بأعمدة، أرضية عشب ريفية خضراء وتلال خضراء خارجية، سيارتي `Jeep Renegade` حقيقيتين، براميل وسواتر وأشجار، نزول متقابل (`minCrossDist=53.5m`, `midStreet=0`, `bombDist=0.00m`) و`NavMesh` مخبوز بالكامل. تم استثناؤها من `EnvironmentRealismEnhancer` للحفاظ على خاماتها الريفية، وتوليد صورة المعاينة الحقيقية `Assets/Resources/LobbyUI/Map_8.png`.
+  - **توحيد الأعداء على شخصية `Insurgent (Urban)` الحقيقية بدقة 4K PBR (`Assets/Resources/Characters/HostileVisual.prefab`):** ربط `Assets/Animations/SoldierAnimator.controller` وتحديث `SoldierBot.EnsureTeamHumanVisual` لاستبدال كل بوتات الأشرار تلقائياً بمجسم المسلح الملثم المتحرك بوضعية قتالية كاملة وسلاح IK (صفر A-Pose).
+  - **سلاح `VANGUARD AK-47` حقيقي بدقة 4K PBR (`Assets/Resources/Weapons/AK47_FPS.prefab`):** استبدال مجسم `AK-47` الإجرائي بمجسم `Ak47.fbx` الأصلي عالي الدقة في منظور اللاعب الأول داخل `WeaponArsenal.cs` (مع إصلاح `IsVariantPartName` ليدعم `AK_Real4K_Mesh` و`AK47_`).
+  - **زعيم الزومبي الجديد (`Assets/Resources/Zombies/Mutant1Zombie.prefab`):** ربط `Morbid Creatures Mutant 1` الحقيقي مع `ZombieAnimController.controller` لـ `GIANT BOSS MUTANT` مع إبقاء `FatZombie.FBX` المتوهج بالبرتقالي للزومبي المتفجر (`EXPLOSIVE BOOMER`).
+  - **تجهيز شخصية `SpaceSoldierVisual.prefab`** (`Sci_Fi_Space_Soldier`, `SoldierAnimator.controller`, `scale=0.88`)، وتحديث **`TacticalHUD.cs`** لدعم **9 خرائط** ديناميكياً في اللوبي والأونلاين ورفع `CurrentAppVersionNum=45` (`UPDATES (v45)`).
+  - **نتائج الفحص التلقائي والبصري (Win64 GPU — 3 جولات):** `CONTENT_R2_EXIT=0`, `WIN64_R3_EXIT=0`, `EXE_EXIT=0`, **`SHADERS totalRenderers=330 badShaders=0`**, **`MATCH bombDist=0.00 swatBots=4 hostiles=5 midStreet=0 minCrossDist=53.5`**, **`DONE errors=0`**.
+  - **البناء النهائي والشحن:** `SHIP_WIN64_EXIT=0` (`1,044,852,531` B), `SHIP_APK_EXIT=0` (**`StrikeZoneFPS.apk`: `451,693,510` B**, `sha256: f59fdeed4320a8807eec880d9fdf99f74fa59cb4cc2971b945ca449cf4fa3b49`).
 
 - **تحديث `v44` — إصلاح توقف البوتات في `TeamDeathmatch` + قنبلة `C4` بنظام `Counter-Strike` + تصميمان مستقلّان بالكامل لـ `PULSAR LASER-X` و`TITAN .50 CAL` + زومبي متفجر تخين (`EXPLOSIVE BOOMER`) + زر فحص التحديثات الحي في اللوبي (`UPDATES v44`):**
   - **حركة البوتات النشطة (`SoldierBot.MoveToNextWaypoint`):** رجوع تلقائي لـ `GameObject.Find("Waypoints")` عند غياب مراجع الدورية + ذكاء مطاردة ومناورة نشط (`72%`) يتجه نحو أقرب عدو حي من بداية الجيم. النتيجة: **`botsMoved=7/7`, `maxMove=11.7m` في 3 ثوانٍ**.
@@ -224,6 +233,6 @@
 أكمل معي العمل على مشروع لعبة StrikeZoneFPS في المسار:
 C:\Users\ghfra\Downloads\لعبة حرب\StrikeZoneFPS
 
-اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v39 — متجر 6 سكنات لاعبين تُطبَّق على أذرع FPS ومجسم الأونلاين + 6 سكنات أسلحة، قرية الوادي الواقعية من 10 بيوت قابلة للدخول مع جبال Perlin Noise Mesh وبدون أي ذكر لكلمة ببجي/PUBG، وسلاح OMNI-X يطلق رشاشًا أوتوماتيكًا سريعًا حتى مع فتح السكوب، إضافة لأنظمة v25–v38) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
+اقرأ أولاً ملف HANDOFF_AI.md وملف NETWORKING.md الموجودين داخل مجلد المشروع بالكامل لفهم آخر ما وصلنا إليه (v45 — استيراد 5 حزم حقيقية من Unity Asset Store: خريطة البيت القديم CountryHouse.unity التاسعة، أعداء Insurgent Urban 4K PBR متحركين، سلاح AK-47 حقيقي 4K PBR، زعيم Mutant 1، وتجهيز SpaceSoldier، إضافة لكل أنظمة v25–v44) وفهم قاعدة الـ Junction الخاصة بمسار اللعبة العربي عند تشغيل Unity Batchmode.
 بعد قراءة الملفين، لخّص لي في سطرين أنك فهمت الحالة الحالية واسألني عن التعديل أو الإضافة الجديدة المطلوبة.
 ```

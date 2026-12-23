@@ -84,6 +84,7 @@ namespace StrikeZone
         private float _baseSpeed = 3.8f;
         private GameObject _zombieWalkerObj;
         private GameObject _zombieBossObj;
+        private GameObject _zombieMutantObj;
         private GameObject _activeZombieRoot;
         private Animator _activeZombieAnim;
         private Coroutine _emergeRoutine;
@@ -194,11 +195,14 @@ namespace StrikeZone
             if (visualRoot == null) return;
             bool isSwatTarget = targetTeam == TeamSide.Swat;
             bool currentlySwat = false;
+            bool currentlyNewHostile = false;
             foreach (Transform t in visualRoot.GetComponentsInChildren<Transform>(true))
             {
-                if (t != null && t.name == "ArmorBlack_HelmetShell") { currentlySwat = true; break; }
+                if (t == null) continue;
+                if (t.name == "ArmorBlack_HelmetShell") { currentlySwat = true; break; }
+                if (t.name == "UrbanInsurgent_ArtStore3D") { currentlyNewHostile = true; break; }
             }
-            if (currentlySwat == isSwatTarget) return;
+            if (isSwatTarget ? currentlySwat : currentlyNewHostile) return;
 
             string resPath = isSwatTarget ? "Characters/SwatVisual" : "Characters/HostileVisual";
             GameObject prefab = Resources.Load<GameObject>(resPath);
@@ -319,11 +323,12 @@ namespace StrikeZone
             _isExplosiveZombie = zombie && !_isBossZombie && isExplosive;
             IsTutorialGuard = false;
 
-            bool hasCustomZombieMesh = zombie && EnsureZombieVisual(_isBossZombie || _isExplosiveZombie, _isHorrorTitan);
+            bool hasCustomZombieMesh = zombie && EnsureZombieVisual(_isBossZombie, _isHorrorTitan, _isExplosiveZombie);
             if (!zombie)
             {
                 if (_zombieWalkerObj != null) _zombieWalkerObj.SetActive(false);
                 if (_zombieBossObj != null) _zombieBossObj.SetActive(false);
+                if (_zombieMutantObj != null) _zombieMutantObj.SetActive(false);
                 _activeZombieRoot = null;
                 _activeZombieAnim = null;
                 EnsureTeamHumanVisual(assignedTeam);
@@ -504,24 +509,36 @@ namespace StrikeZone
             return hostPool[Mathf.Abs(GetInstanceID()) % hostPool.Length];
         }
 
-        private bool EnsureZombieVisual(bool boss, bool horrorTitan)
+        private bool EnsureZombieVisual(bool boss, bool horrorTitan, bool explosive = false)
         {
             if (_zombieWalkerObj != null) _zombieWalkerObj.SetActive(false);
             if (_zombieBossObj != null) _zombieBossObj.SetActive(false);
+            if (_zombieMutantObj != null) _zombieMutantObj.SetActive(false);
             _activeZombieAnim = null;
             _activeZombieRoot = null;
 
-            GameObject targetObj = boss ? _zombieBossObj : _zombieWalkerObj;
+            bool useMutant = boss && !horrorTitan && !explosive;
+            bool useBoss = horrorTitan || explosive;
+
+            GameObject targetObj = useMutant ? _zombieMutantObj : (useBoss ? _zombieBossObj : _zombieWalkerObj);
             if (targetObj == null)
             {
-                GameObject prefab = Resources.Load<GameObject>(boss ? "Zombies/ZombieBoss" : "Zombies/ZombieWalker");
+                string resPath = useMutant ? "Zombies/Mutant1Zombie" : (useBoss ? "Zombies/ZombieBoss" : "Zombies/ZombieWalker");
+                GameObject prefab = Resources.Load<GameObject>(resPath);
+                if (prefab == null && useMutant)
+                {
+                    useMutant = false;
+                    useBoss = true;
+                    prefab = Resources.Load<GameObject>("Zombies/ZombieBoss");
+                }
                 if (prefab == null) return false;
                 targetObj = Instantiate(prefab, transform);
                 targetObj.transform.localPosition = Vector3.zero;
                 targetObj.transform.localRotation = Quaternion.identity;
                 foreach (Collider c in targetObj.GetComponentsInChildren<Collider>(true))
                     Destroy(c);
-                if (boss) _zombieBossObj = targetObj;
+                if (useMutant) _zombieMutantObj = targetObj;
+                else if (useBoss) _zombieBossObj = targetObj;
                 else _zombieWalkerObj = targetObj;
             }
 

@@ -150,7 +150,7 @@ namespace StrikeZone
         private float _lastRallyCallTime = -10f;
         public bool CanTriggerRally => State == GameState.Playing && Player != null && !Player.IsDead && SelectedMode != GameModeType.StoryCampaign && Time.time - _lastRallyCallTime >= 3.5f;
 
-        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "PubgVillage", "IndustrialDistrict", "FactoryYard" };
+        public static readonly string[] MapSceneNames = { "ArenaDepot", "DesertOutpost", "MegaOutpost", "SecretLabCore", "TacticalStronghold", "PubgVillage", "IndustrialDistrict", "FactoryYard", "CountryHouse" };
 
         public const int MaxRevivesPerMatch = 3;
         public bool UsesLimitedRevives => !NetworkSessionService.IsOnlineActive && (SelectedMode == GameModeType.StoryCampaign || SelectedMode == GameModeType.ZombieSurvival);

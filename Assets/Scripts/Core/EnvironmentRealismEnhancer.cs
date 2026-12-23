@@ -49,7 +49,7 @@ namespace StrikeZone
             bool isStory = sName == "StoryCampaign";
             bool isStronghold = sName == "TacticalStronghold";
             bool isHouse = sName == "TacticalHouse";
-            bool isIndustrial = sName == "IndustrialDistrict" || sName == "FactoryYard" || sName == "PubgVillage";
+            bool isIndustrial = sName == "IndustrialDistrict" || sName == "FactoryYard" || sName == "PubgVillage" || sName == "CountryHouse";
 
             if (!isIndustrial)
                 ApplyPbrSurfaceTextures(isMega, isDesert, isLab, isStory || isStronghold || isHouse);
