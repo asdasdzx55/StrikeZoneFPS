@@ -161,7 +161,15 @@
 
 ---
 
-## 6. حالة البناء والتحقق الحالية (Verified Build Status — v42)
+## 6. حالة البناء والتحقق الحالية (Verified Build Status — v43)
+
+- **تحديث `v43` — إصلاح عطل انهيار بناء اللوبي في `v42` (`IndexOutOfRangeException`) وجميع الأعطال المرتبطة به:**
+  - **السبب الجذري (`TacticalHUD.cs:274`):** مصفوفة أزرار شريط الأسلحة `_wepStripBtns` كانت محددة بحجم ثابت **`13`** بينما أصبح عدد الأسلحة **`15`** بعد إضافة `PULSAR LASER-X` و`TITAN .50 CAL` في `v42`. أدى ذلك لحدوث `IndexOutOfRangeException` أثناء بناء الواجهة، فأوقف بناء صفحة **الخرائط (`MAPS/STORY`)** و**الأونلاين** و**التقدم** وزر **بدء الجيم (`DEPLOY — START MISSION`)**!
+  - **الإصلاحات الشاملة:**
+    - جعل أحجام جميع مصفوفات الأشرطة ديناميكية (`new Button[MenuWeapons.Length]`, `MenuGrenades.Length`, `WeaponSkinCatalog.Skins.Length`, `PlayerSkinCatalog.Skins.Length`) وتوزيع أزرار الـ 15 سلاحاً ديناميكياً داخل الشاشة بدون خروج عن الحواف.
+    - رفع حد فهرس السلاح الأساسي `SelectedPrimaryIndex` في `GameLoop.cs` من `0..9` إلى **`0..11`** وإضافة `plasma_laser_x => 10` و`barrett_m82_50 => 11` في حفظ واختيار السلاح.
+    - تحديث عنوان التبويب الفرعي من `WEAPONS (13)` إلى `$"WEAPONS ({MenuWeapons.Length})"` (`15`) وإزالة كلمة `PUBGVILLAGE` المتبقية من بطاقة معاينة صفحة `PLAY` (`VALLEYVILLAGE`).
+- **نتائج الفحص الشامل (`VerifyV43AllPages`, Win64):** `WIN64_V43_BUILD_EXIT=0`, **`errors=0`**, `play=True`, `wep=True`, `wepBtns=15`, `map=True/True`, `online=True`, `prof=True` — فحص بصري لجميع الصفحات الخمس، كلها كاملة وواضحة وبصفر أخطاء.
 
 - **تحديث `v42` — توحيد هوية فرق الشرطة والأشرار + إتاحة الصعود لسطوح كل بيوت قرية الوادي (`10/10`) + فصل نزول الفريقين ووضع القنبلة بالمركز + إضافة سلاحين جديدين (`PULSAR LASER-X` و`TITAN .50 CAL`):**
   - **توحيد الهوية (`Assets/Resources/Characters/SwatVisual.prefab` & `HostileVisual.prefab`, `SoldierBot.EnsureTeamHumanVisual`, `NetworkPlayerAvatar.EnsureTeamAvatarVisual`):** ضمان أن **كل فريق الشرطة** (`Swat`) يرتدي المدرع الأسود والذهبي، و**كل فريق الأشرار** (`Hostile`) — بمن فيهم اللاعب أونلاين عند اختيار الأشرار — يرتدي مجسم المسلحين الموحد.

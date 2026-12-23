@@ -271,10 +271,10 @@ namespace StrikeZone
         private UnityEngine.UI.Button _wepActionBtn;
         private TMP_Text _wepActionBtnText;
         private TMP_Text _wepStatusFeedbackText;
-        private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[13];
-        private readonly UnityEngine.UI.Button[] _grenadeStripBtns = new UnityEngine.UI.Button[5];
-        private readonly UnityEngine.UI.Button[] _skinStripBtns = new UnityEngine.UI.Button[6];
-        private readonly UnityEngine.UI.Button[] _playerSkinStripBtns = new UnityEngine.UI.Button[6];
+        private readonly UnityEngine.UI.Button[] _wepStripBtns = new UnityEngine.UI.Button[MenuWeapons.Length];
+        private readonly UnityEngine.UI.Button[] _grenadeStripBtns = new UnityEngine.UI.Button[MenuGrenades.Length];
+        private readonly UnityEngine.UI.Button[] _skinStripBtns = new UnityEngine.UI.Button[WeaponSkinCatalog.Skins.Length];
+        private readonly UnityEngine.UI.Button[] _playerSkinStripBtns = new UnityEngine.UI.Button[PlayerSkinCatalog.Skins.Length];
         private readonly TMP_Text[] _wepStatLabels = new TMP_Text[4];
         private UnityEngine.UI.Button _armoryCatWeaponsBtn;
         private UnityEngine.UI.Button _armoryCatGrenadesBtn;
@@ -1845,8 +1845,8 @@ namespace StrikeZone
             var card = CreatePanel(rt, "WeaponShowcaseCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 38f), new Vector2(1380f, 488f), new Color(0.08f, 0.11f, 0.16f, 0.96f));
             CreatePanel(card.rectTransform, "WepTopBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(0f, 4f), Palette.Accent).raycastTarget = false;
 
-            // Top Armory 4-Sub-Tab Toggle: WEAPONS (13) / GRENADES & ARMOR (5) / WEAPON SKINS (6) / PLAYER SKINS (6)
-            _armoryCatWeaponsBtn = CreateButton(rt, "ArmoryCatWeapons", "WEAPONS (13)", new Vector2(-498f, 314f), new Vector2(318f, 42f), () =>
+            // Top Armory 4-Sub-Tab Toggle: WEAPONS / GRENADES & ARMOR / WEAPON SKINS / PLAYER SKINS
+            _armoryCatWeaponsBtn = CreateButton(rt, "ArmoryCatWeapons", $"WEAPONS ({MenuWeapons.Length})", new Vector2(-498f, 314f), new Vector2(318f, 42f), () =>
             {
                 AudioManager.Instance?.PlayUiClick();
                 _armoryCategory = 0;
@@ -1951,16 +1951,19 @@ namespace StrikeZone
             _wepStatusFeedbackText = CreateText(card.rectTransform, "WepFeedback", "", 15, Palette.Accent, TextAlignmentOptions.Center, FontStyles.Bold);
             SetRect(_wepStatusFeedbackText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-375f, 24f), new Vector2(630f, 24f));
 
-            // Bottom Strip: Weapons (13)
+            // Bottom Strip: Weapons (dynamic fit inside 1480px so ALL 15+ weapons stay centered on screen!)
             _wepStripRowObj = new GameObject("WepStripRow");
             RectTransform wsRt = _wepStripRowObj.AddComponent<RectTransform>();
             wsRt.SetParent(rt, false);
             wsRt.anchoredPosition = new Vector2(0f, -274f);
-            wsRt.sizeDelta = new Vector2(1460f, 92f);
+            wsRt.sizeDelta = new Vector2(1500f, 92f);
+            float wStep = 1480f / Mathf.Max(1, MenuWeapons.Length);
+            float wStartX = -0.5f * wStep * (MenuWeapons.Length - 1);
+            float wBtnW = Mathf.Clamp(wStep - 5f, 76f, 108f);
             for (int i = 0; i < MenuWeapons.Length; i++)
             {
                 int idx = i;
-                var b = CreateButton(wsRt, $"WepStrip_{i}", MenuWeapons[i].title.Split(' ')[0], new Vector2(-660f + i * 110f, 0f), new Vector2(104f, 86f), () =>
+                var b = CreateButton(wsRt, $"WepStrip_{i}", MenuWeapons[i].title.Split(' ')[0], new Vector2(wStartX + i * wStep, 0f), new Vector2(wBtnW, 86f), () =>
                 {
                     AudioManager.Instance?.PlayUiClick();
                     _weaponCarouselIndex = idx;
@@ -1972,7 +1975,7 @@ namespace StrikeZone
                     lbl.fontSize = 10;
                     SetRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 17f), new Vector2(0f, 32f));
                 }
-                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuWeapons[i].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -25f), new Vector2(84f, 38f), Color.white);
+                var thumb = CreateSpriteImg(b.GetComponent<RectTransform>(), "Thumb", LoadLobbySprite(MenuWeapons[i].spritePath), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -25f), new Vector2(Mathf.Min(82f, wBtnW - 12f), 36f), Color.white);
                 thumb.preserveAspect = true;
                 thumb.raycastTarget = false;
                 _wepStripBtns[i] = b;
@@ -2964,7 +2967,7 @@ namespace StrikeZone
                 int mi = Mathf.Clamp(_draftMap, 0, ArenaTitlesAr.Length - 1);
                 if (_playPreviewImg != null) _playPreviewImg.sprite = LoadLobbySprite($"LobbyUI/Map_{mi}");
                 string modeLabel = _draftMode == GameModeType.ZombieSurvival ? "ZOMBIE" : (_draftMode == GameModeType.BombDefusal ? "BOMB DEFUSAL" : "TEAM MATCH");
-                if (_playPreviewTagText != null) _playPreviewTagText.text = $"{modeLabel}  •  {GameLoop.MapSceneNames[mi].Replace("District", "").Replace("Yard", "").ToUpperInvariant()}";
+                if (_playPreviewTagText != null) _playPreviewTagText.text = $"{modeLabel}  •  {GameLoop.MapSceneNames[mi].Replace("PubgVillage", "ValleyVillage").Replace("District", "").Replace("Yard", "").ToUpperInvariant()}";
                 if (_playStageTitleAr != null) _playStageTitleAr.text = ArabicShaper.Shape(ArenaTitlesAr[mi]);
                 string modeRuleAr = _draftMode switch
                 {

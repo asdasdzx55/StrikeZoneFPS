@@ -236,7 +236,7 @@ namespace StrikeZone
             SelectedPlayersPerTeam = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_TeamSize", 4), 1, 5);
             SelectedZombieAllies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieAllies", 1), 0, 3);
             SelectedZombieEnemies = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_ZombieEnemies", 7), 4, 12);
-            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 9);
+            SelectedPrimaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Primary", 2), 0, 11);
             SelectedSecondaryIndex = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_Secondary", 0), 0, 2);
             SelectedGrenadeType = (GrenadeType)Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_GrenadeType", 0), 0, 2);
             BonusGrenades = Mathf.Clamp(PlayerPrefs.GetInt("StrikeZone_BonusGrenades", 0), 0, 2);
@@ -509,6 +509,8 @@ namespace StrikeZone
                     "m249_lmg" => 7,
                     "hybrid_sniper_ar" => 8,
                     "minigun_500" => 9,
+                    "plasma_laser_x" => 10,
+                    "barrett_m82_50" => 11,
                     _ => 0
                 };
                 PlayerPrefs.SetInt("StrikeZone_Primary", SelectedPrimaryIndex);
@@ -559,7 +561,7 @@ namespace StrikeZone
             SelectedDurationSeconds = Mathf.Clamp(durationSeconds, 60f, 600f);
             if (mapIndex >= 0 && mapIndex < MapSceneNames.Length)
                 SelectedMapIndex = mapIndex;
-            if (primaryIndex >= 0 && primaryIndex <= 9)
+            if (primaryIndex >= 0 && primaryIndex <= 11)
                 SelectedPrimaryIndex = primaryIndex;
             if (secondaryIndex >= 0 && secondaryIndex <= 2)
                 SelectedSecondaryIndex = secondaryIndex;
